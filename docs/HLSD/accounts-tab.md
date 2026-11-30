@@ -52,17 +52,24 @@ picks one to use:
   session or an Eiger key pair carried by the job). An Elegoo token refreshed on the way is saved
   back with `CloudAccountSet::update`, because Elegoo rotates refresh tokens. The active account is
   left as it is.
-- On this tab each account's row says it is signed in and has only **Sign out**; the Device tab's
-  **Accounts** menu only adds accounts and signs out of them. The send dialog's footer lists every
-  account and has **Add account**.
+- The send dialog's footer lists every account and has **Add account**.
 
 Opening another account's printer page still makes that account active. Creality and Markforged
 jobs carry their sign-in, but an Elegoo print to the old active account that is still uploading at
 that moment goes through `ElegooCloud::instance()`, loses its sign-in and fails.
 
-Bambu's network plug-in holds one user, and its print dialog lists only that account's printers, so
-Bambu keeps choosing: on this tab the active account says so, the others have **Use**, and each has
-**Sign out**.
+### Bambu
+
+Bambu's network plug-in holds one user, and its print dialog, Printer page and MakerWorld use only
+that account. Its accounts still all stay signed in, and the user never picks one: the Device tab
+lists every account's printers with their state, and opening one makes its account the plug-in's
+(`use_account_of`), so the Printer page and the print dialog then work with that printer. The print
+dialog lists the active account's printers only.
+
+### On this tab and the Device tab
+
+For every service each account's row says it is signed in and has only **Sign out**, and the Device
+tab's **Accounts** menu only adds accounts and signs out of them; nothing switches accounts by hand.
 
 For every service the service row's own button becomes **Add account**, which sets the active
 account aside, runs the sign-in, and goes back to it when the sign-in is cancelled. Signing out of

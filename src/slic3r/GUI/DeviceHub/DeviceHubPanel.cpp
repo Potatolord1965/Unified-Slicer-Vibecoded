@@ -30,7 +30,6 @@
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
-#include "slic3r/GUI/MsgDialog.hpp"
 #include "slic3r/GUI/format.hpp"
 #include "slic3r/GUI/wxExtensions.hpp"
 #include "slic3r/GUI/Widgets/Button.hpp"
@@ -597,25 +596,10 @@ void CloudProviderPage::open_printer(const std::string& provider_id, const std::
 
 void CloudProviderPage::show_accounts_menu()
 {
-    // Every account: pick one to make it active (for a service that uses one at a time), add
-    // another, or sign out of one.
+    // Every account stays signed in: add another, or sign out of one. Opening a printer switches a
+    // service that takes one account at a time (Bambu) to that printer's account.
     std::function<void()> action;
     wxMenu                menu;
-    for (const CloudAccountInfo& a : m_provider->accounts_at_once() ? std::vector<CloudAccountInfo>() : m_provider->accounts()) {
-        wxMenuItem* item = menu.AppendCheckItem(wxID_ANY, a.label);
-        item->Check(a.active);
-        const std::string key = a.key;
-        menu.Bind(wxEVT_MENU, [this, key, &action](wxCommandEvent&) {
-            action = [this, key] {
-                if (!m_provider->switch_account(key))
-                    MessageDialog(this, _L("This account's sign-in no longer works. Sign out of it and sign in again."),
-                                  m_provider->display_name(), wxOK | wxICON_WARNING)
-                        .ShowModal();
-            };
-        }, item->GetId());
-    }
-    if (menu.GetMenuItemCount() > 0)
-        menu.AppendSeparator();
     wxMenuItem* add = menu.Append(wxID_ANY, _L("Add account…"));
     menu.Bind(wxEVT_MENU, [this, &action](wxCommandEvent&) { action = [this] { m_provider->add_account(this); }; }, add->GetId());
     menu.AppendSeparator();
