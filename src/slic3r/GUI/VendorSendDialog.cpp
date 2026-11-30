@@ -4,9 +4,11 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstddef>
 #include <cmath>
 #include <exception>
 #include <thread>
+#include <vector>
 
 #include <boost/filesystem/path.hpp>
 #include <boost/log/trivial.hpp>

@@ -30,6 +30,7 @@
 #include "slic3r/Utils/CrealityPrint.hpp"
 #include "slic3r/Utils/ElegooCloud.hpp"
 #include "slic3r/Utils/MarkforgedEiger.hpp"
+#include "slic3r/Utils/PrintHost.hpp"
 #include "slic3r/Utils/CloudProvider.hpp"
 #include "slic3r/Utils/SnapmakerCloud.hpp"
 
