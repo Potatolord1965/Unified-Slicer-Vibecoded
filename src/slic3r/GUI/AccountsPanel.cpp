@@ -185,6 +185,14 @@ void AccountsPanel::rebuild()
             acc.name   = a.label;
             acc.brand  = p->brand_colour();
             acc.indent = true;
+            if (p->accounts_at_once()) {
+                // Every account is in use at once: nothing to switch to, only to sign out of.
+                acc.purpose   = _L("Its printers show on the Device tab and in the print dialog.");
+                acc.signed_in = [] { return true; };
+                acc.sign_out  = [wp, key = a.key] { if (auto s = wp.lock()) s->sign_out(key); };
+                add_row(std::move(acc));
+                continue;
+            }
             acc.purpose = a.active ? _L("In use: sending and the Printer page use this account") :
                                      _L("Its printers show on the Device tab. Opening or printing to one switches to it.");
             if (!a.active) {
@@ -287,7 +295,7 @@ std::string AccountsPanel::accounts_signature() const
     for (const CloudPrinterProviderPtr& p : CloudPrinterProviders::all())
         if (p->supports_multiple_accounts() && p->is_logged_in())
             for (const CloudAccountInfo& a : p->accounts())
-                sig += p->id() + "/" + a.key + (a.active ? "*" : "") + into_u8(a.label) + "\n";
+                sig += p->id() + "/" + a.key + (a.active && !p->accounts_at_once() ? "*" : "") + into_u8(a.label) + "\n";
     return sig;
 }
 

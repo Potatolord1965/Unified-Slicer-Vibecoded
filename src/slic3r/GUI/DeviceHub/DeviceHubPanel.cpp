@@ -417,7 +417,7 @@ void CloudProviderPage::update_header()
     } else if (m_provider->is_logged_in()) {
         wxString name = m_provider->account_name();
         if (m_provider->supports_multiple_accounts()) {
-            // Every signed-in account, the active one (used for sending) first.
+            // Every signed-in account, the active one (the Printer page's) first.
             std::vector<CloudAccountInfo> accounts = m_provider->accounts();
             std::stable_partition(accounts.begin(), accounts.end(), [](const CloudAccountInfo& a) { return a.active; });
             if (accounts.size() > 1) {
@@ -573,7 +573,8 @@ void CloudProviderPage::open_printer(const std::string& provider_id, const std::
     for (wxWindow* w = GetParent(); w != nullptr && hub == nullptr; w = w->GetParent())
         hub = dynamic_cast<DeviceHubPanel*>(w);
     // A printer of a saved account other than the active one: that account becomes active first,
-    // since the service's own pages and sending work with the active account.
+    // since the service's printer page works with the active account. (Sending doesn't need this
+    // for a service whose accounts work at once: its send dialog uses each printer's account.)
     if (auto it = m_printers.find(provider_id); it != m_printers.end())
         for (const CloudPrinter& p : it->second)
             if (p.id == printer_id) {
@@ -596,10 +597,11 @@ void CloudProviderPage::open_printer(const std::string& provider_id, const std::
 
 void CloudProviderPage::show_accounts_menu()
 {
-    // Every account: pick one to make it active, add another, or sign out of one.
+    // Every account: pick one to make it active (for a service that uses one at a time), add
+    // another, or sign out of one.
     std::function<void()> action;
     wxMenu                menu;
-    for (const CloudAccountInfo& a : m_provider->accounts()) {
+    for (const CloudAccountInfo& a : m_provider->accounts_at_once() ? std::vector<CloudAccountInfo>() : m_provider->accounts()) {
         wxMenuItem* item = menu.AppendCheckItem(wxID_ANY, a.label);
         item->Check(a.active);
         const std::string key = a.key;
@@ -612,7 +614,8 @@ void CloudProviderPage::show_accounts_menu()
             };
         }, item->GetId());
     }
-    menu.AppendSeparator();
+    if (menu.GetMenuItemCount() > 0)
+        menu.AppendSeparator();
     wxMenuItem* add = menu.Append(wxID_ANY, _L("Add account…"));
     menu.Bind(wxEVT_MENU, [this, &action](wxCommandEvent&) { action = [this] { m_provider->add_account(this); }; }, add->GetId());
     menu.AppendSeparator();

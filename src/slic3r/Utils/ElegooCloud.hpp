@@ -128,6 +128,11 @@ public:
     // neither reads nor writes the saved sign-in, so read refreshed tokens back with account().
     // Only for the REST calls (printers, state, Canvas); printing and live status go through instance().
     static std::unique_ptr<ElegooCloud> for_account(const ElegooCloudAccount& account);
+    // A saved account as JSON and back (CloudAccountSet keeps them so), and the key that tells
+    // accounts apart: the user id, or the e-mail of a sign-in saved without one.
+    static nlohmann::json     account_to_json(const ElegooCloudAccount& account);
+    static ElegooCloudAccount account_from_json(const nlohmann::json& j);
+    static std::string        account_key(const ElegooCloudAccount& account);
 
     bool               signed_in() const;
     ElegooCloudAccount account() const;
@@ -253,6 +258,10 @@ public:
     static void               to_extended_info(const std::string& serial, const ElegooPrintOptions& options,
                                                std::map<std::string, std::string>& info);
     static ElegooPrintOptions from_extended_info(const PrintHostUpload& upload, std::string& serial);
+
+protected:
+    // upload() through `cloud`: instance(), or a client of another saved account.
+    static bool upload_with(ElegooCloud& cloud, const PrintHostUpload& upload_data, ProgressFn progress_fn, ErrorFn error_fn, InfoFn info_fn);
 };
 
 } // namespace Slic3r

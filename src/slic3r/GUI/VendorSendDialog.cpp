@@ -439,7 +439,10 @@ private:
         gc->GetTextExtent(m_printer.name, &w, &h);
         gc->DrawText(m_printer.name, x, sz.y / 2.0 - h - 1);
         gc->SetFont(GetFont(), m_theme.subtext);
-        gc->DrawText(m_printer.detail, x, sz.y / 2.0 + 1);
+        gc->DrawText(m_printer.account.empty() ? m_printer.detail :
+                     m_printer.detail.empty()  ? m_printer.account :
+                                                 m_printer.detail + wxString::FromUTF8("  \xC2\xB7  ") + m_printer.account,
+                     x, sz.y / 2.0 + 1);
         gc->GetTextExtent(m_printer.status, &w, &h);
         gc->SetFont(GetFont(), m_printer.busy ? wxColour("#F5A623") : m_theme.subtext);
         gc->DrawText(m_printer.status, sz.x - pad - w, (sz.y - h) / 2);
@@ -610,14 +613,15 @@ private:
             m_account_btn->SetCursor(wxCursor(wxCURSOR_HAND));
             m_account_btn->Bind(wxEVT_LEFT_UP, [this](wxMouseEvent&) { on_account_link(); });
             footer->Add(m_account_btn, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(8));
-            // Several accounts of the service: pick the one to print with.
-            m_switch_btn = make_text(this, _L("Switch account"), m_theme.accent);
-            m_switch_btn->SetCursor(wxCursor(wxCURSOR_HAND));
-            m_switch_btn->Bind(wxEVT_LEFT_UP, [this](wxMouseEvent& e) {
+            // A service with several accounts: every account's printers are listed, so another
+            // account is added here rather than switched to.
+            m_add_account_btn = make_text(this, _L("Add account"), m_theme.accent);
+            m_add_account_btn->SetCursor(wxCursor(wxCURSOR_HAND));
+            m_add_account_btn->Bind(wxEVT_LEFT_UP, [this](wxMouseEvent& e) {
                 e.Skip();
-                CallAfter([this] { on_switch_account(); });
+                CallAfter([this] { on_add_account(); });
             });
-            footer->Add(m_switch_btn, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(12));
+            footer->Add(m_add_account_btn, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(12));
             update_account();
         }
         footer->AddStretchSpacer();
@@ -681,14 +685,30 @@ private:
     {
         if (m_account == nullptr)
             return;
-        const bool in = m_backend.signed_in();
-        m_account->SetLabel(in ? wxString::Format(_L("Signed in as %s"), m_backend.account_label()) : _L("Not signed in"));
-        m_account_btn->SetLabel(in ? _L("Sign out") : _L("Sign in"));
+        const bool              in       = m_backend.signed_in();
         CloudPrinterProviderPtr provider = account_provider();
-        m_switch_btn->Show(in && provider && provider->accounts().size() > 1);
+        wxString                names    = m_backend.account_label();
+        size_t                  count    = 1;
+        if (in && provider) {
+            const std::vector<CloudAccountInfo> accounts = provider->accounts();
+            count = accounts.size();
+            if (count > 1) {
+                names.clear();
+                for (const CloudAccountInfo& a : accounts)
+                    names += (names.empty() ? "" : ", ") + a.label;
+            }
+        }
+        m_account->SetLabel(in ? wxString::Format(_L("Signed in as %s"), names) : _L("Not signed in"));
+        m_account->SetToolTip(in ? names : wxString());
+        // With several accounts, which one "Sign out" meant would be unclear: that is done on the
+        // Accounts tab, account by account.
+        m_account_btn->SetLabel(in ? _L("Sign out") : _L("Sign in"));
+        m_account_btn->Show(!in || count < 2);
+        m_add_account_btn->Show(in && provider != nullptr);
         Layout();
     }
 
+    // The service's accounts, when it keeps several that all work at once.
     CloudPrinterProviderPtr account_provider() const
     {
         const std::string id = m_backend.provider_id();
@@ -696,29 +716,13 @@ private:
             return nullptr;
         CloudPrinterProviders::register_builtin();
         CloudPrinterProviderPtr provider = CloudPrinterProviders::get(id);
-        return provider && provider->supports_multiple_accounts() ? provider : nullptr;
+        return provider && provider->supports_multiple_accounts() && provider->accounts_at_once() ? provider : nullptr;
     }
 
-    void on_switch_account()
+    void on_add_account()
     {
-        CloudPrinterProviderPtr provider = account_provider();
-        if (!provider)
-            return;
-        std::string chosen;
-        wxMenu      menu;
-        for (const CloudAccountInfo& a : provider->accounts()) {
-            wxMenuItem* item = menu.AppendCheckItem(wxID_ANY, a.label);
-            item->Check(a.active);
-            const std::string key = a.key;
-            menu.Bind(wxEVT_MENU, [&chosen, key](wxCommandEvent&) { chosen = key; }, item->GetId());
-        }
-        PopupMenu(&menu, m_switch_btn->GetPosition() + wxPoint(0, m_switch_btn->GetSize().y));
-        if (chosen.empty())
-            return;
-        if (!provider->switch_account(chosen))
-            MessageDialog(this, _L("This account's sign-in no longer works. Sign out of it and sign in again."), provider->display_name(),
-                          wxOK | wxICON_WARNING)
-                .ShowModal();
+        if (CloudPrinterProviderPtr provider = account_provider())
+            provider->add_account(this);
         update_account();
         load_printers();
     }
@@ -726,7 +730,7 @@ private:
     void on_account_link()
     {
         if (m_backend.signed_in()) {
-            // Several accounts: the provider signs this one out and makes the next one active.
+            // Several accounts: the provider forgets this one and makes the next one active.
             if (CloudPrinterProviderPtr provider = account_provider())
                 provider->sign_out();
             else
@@ -800,6 +804,8 @@ private:
                 wxString label = p.name;
                 if (!p.detail.empty())
                     label += "  (" + p.detail + ")";
+                if (!p.account.empty())
+                    label += wxString::FromUTF8("  \xC2\xB7  ") + p.account;
                 if (!p.group.empty())
                     label = p.group + ": " + label;
                 m_printer_choice->Append(label);
@@ -1201,7 +1207,7 @@ private:
     wxStaticText*         m_error{nullptr};
     wxStaticText*         m_account{nullptr};
     wxStaticText*         m_account_btn{nullptr};
-    wxStaticText*         m_switch_btn{nullptr};
+    wxStaticText*         m_add_account_btn{nullptr};
     FlatButton*           m_print_btn{nullptr};
     FlatButton*           m_send_btn{nullptr};
     Toggle*               m_upload_and_print{nullptr};

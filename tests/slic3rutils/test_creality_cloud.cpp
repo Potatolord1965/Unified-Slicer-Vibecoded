@@ -40,6 +40,24 @@ TEST_CASE("Creality Cloud login reply fills the session", "[CrealityCloud]")
     }
 }
 
+TEST_CASE("Creality Cloud session survives being saved as an account", "[CrealityCloud]")
+{
+    CC::Session session;
+    session.user_id  = "12345";
+    session.token    = "tok";
+    session.nickname = "Maker";
+    session.avatar   = "a.png";
+    session.region   = CC::Region::China;
+    const CC::Session back = CC::session_from_json(CC::session_to_json(session));
+    CHECK(back.user_id == "12345");
+    CHECK(back.token == "tok");
+    CHECK(back.nickname == "Maker");
+    CHECK(back.avatar == "a.png");
+    CHECK(back.region == CC::Region::China);
+    CHECK_FALSE(CC::session_from_json(json()).valid());
+    CHECK_FALSE(CC::session_from_json(json::array()).valid());
+}
+
 TEST_CASE("Creality Cloud device list keeps cloud printers only", "[CrealityCloud]")
 {
     const std::string body = R"({"code":0,"result":{"totalCount":3,"list":[

@@ -17,13 +17,16 @@ the same action.
 ## Several accounts of one service
 
 Bambu Lab, Elegoo, Creality and Markforged can each be signed in to several accounts at once. Each
-service's own code works with one account at a time, the **active** one: sending from the Plater, the
-Printer page and the service's model site (MakerWorld, Nexprint) use it. The others stay signed in:
+service's own code holds one sign-in at a time, the **active** one, which its own pages use: the
+Printer page, the service's model site (MakerWorld, Nexprint) and Bambu's print dialog. The others
+stay signed in:
 
 - `CloudAccountSet` (`DeviceHub/CloudAccounts.{hpp,cpp}`) keeps every account the service was signed
   in to, with what it takes to sign in to it again (tokens, API keys), sealed with `SecretBox` in
   `<data_dir>/cloud_accounts/<provider id>.bin`. It learns the active account from the service on
   every look (`sync()`), so a sign-in anywhere in the app is kept, and refreshed tokens are saved.
+  `saved()` reads the list without asking the service, for the worker threads that list printers
+  and send prints.
 - A provider gives the set five hooks: the active account's key and name, its sign-in data, how to
   make saved data the active sign-in, and a local sign-out that leaves the session valid on the
   server (so the account can be switched back to). Bambu's plug-in keeps its tokens to itself, so its
@@ -32,14 +35,38 @@ Printer page and the service's model site (MakerWorld, Nexprint) use it. The oth
 - `OtherAccountPrinters` lists the printers of the accounts that are not active, each with its own
   token, on a worker thread at most every 30 s; a token the service rejects is refreshed once and the
   new one saved. The Device tab shows them next to the active account's, with an Account column.
-- Opening one of those printers, or picking an account in a send dialog's **Switch account** link,
-  makes its account active first (`CloudPrinterProvider::use_account_of` / `switch_account`).
+- Opening one of those printers makes its account active first (`CloudPrinterProvider::use_account_of`),
+  since the Printer page works with the active account.
 
-On this tab a service signed in to two or more accounts has a row per account under its own row: the
-active one says so, the others have **Use**, and each has **Sign out**. The service's own button
-becomes **Add account**, which sets the active account aside, runs the sign-in, and goes back to it
-when the sign-in is cancelled. Signing out of the active account makes the next saved one active. On
-the Device tab the service page's **Accounts** button offers the same in a menu.
+### Accounts that work at once
+
+For Elegoo, Creality and Markforged the app's own client takes any account's sign-in, so their
+accounts all work at the same time (`CloudPrinterProvider::accounts_at_once()`), and the user never
+picks one to use:
+
+- The send dialog (`VendorSendBackends.cpp`) lists the printers of every saved account, each marked
+  with its account. A printer two accounts share is listed once, with the active account's.
+- The print job goes out with the account of the printer chosen: through the service's own store for
+  the active account (for Elegoo, `ElegooCloud::instance()`, which keeps the account's single
+  messaging login), else with that account's saved sign-in (`ElegooCloud::for_account`, a Creality
+  session or an Eiger key pair carried by the job). An Elegoo token refreshed on the way is saved
+  back with `CloudAccountSet::update`, because Elegoo rotates refresh tokens. The active account is
+  left as it is.
+- On this tab each account's row says it is signed in and has only **Sign out**; the Device tab's
+  **Accounts** menu only adds accounts and signs out of them. The send dialog's footer lists every
+  account and has **Add account**.
+
+Opening another account's printer page still makes that account active. Creality and Markforged
+jobs carry their sign-in, but an Elegoo print to the old active account that is still uploading at
+that moment goes through `ElegooCloud::instance()`, loses its sign-in and fails.
+
+Bambu's network plug-in holds one user, and its print dialog lists only that account's printers, so
+Bambu keeps choosing: on this tab the active account says so, the others have **Use**, and each has
+**Sign out**.
+
+For every service the service row's own button becomes **Add account**, which sets the active
+account aside, runs the sign-in, and goes back to it when the sign-in is cancelled. Signing out of
+the active account makes the next saved one active.
 
 Sign-ins finish in their own windows, so while the tab is shown it re-reads every row every two
 seconds, and also when a provider calls `CloudPrinterProviders::notify_changed`. A row is relaid out

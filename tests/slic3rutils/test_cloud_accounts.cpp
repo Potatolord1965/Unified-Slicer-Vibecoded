@@ -9,6 +9,7 @@
 
 #include "libslic3r/Utils.hpp"
 #include "slic3r/GUI/DeviceHub/CloudAccounts.hpp"
+#include "slic3r/Utils/ElegooCloud.hpp"
 
 using Slic3r::GUI::CloudAccountSet;
 
@@ -21,11 +22,15 @@ struct FakeService
     std::string                        active;
     std::map<std::string, std::string> tokens;
     int                                detached{0};
+    int                                asked{0}; // times the set asked which account is active
 
     CloudAccountSet::Hooks hooks()
     {
         CloudAccountSet::Hooks h;
-        h.active_key   = [this] { return active; };
+        h.active_key   = [this] {
+            ++asked;
+            return active;
+        };
         h.active_label = [this] { return active.empty() ? std::string() : "User " + active; };
         h.capture      = [this]() -> nlohmann::json { return {{"user", active}, {"token", tokens[active]}}; };
         h.apply        = [this](const nlohmann::json& d) {
@@ -148,4 +153,57 @@ TEST_CASE("Cloud accounts: a refresh doesn't replace a sign-in saved while it ra
     for (const auto& acc : set.accounts())
         if (acc.key == "a")
             CHECK(acc.data.value("token", std::string()) == "signed in again");
+}
+
+TEST_CASE("Cloud accounts: saved() lists the accounts without asking the service", "[CloudAccounts]")
+{
+    // Send dialogs and uploads read the accounts on worker threads, where the service's own
+    // sign-in must not be touched.
+    TempDataDir    dir;
+    FakeService    svc;
+    svc.active = "a";
+    CloudAccountSet set("test", svc.hooks());
+    set.add([&svc] { svc.active = "b"; });
+
+    svc.asked = 0;
+    svc.active = "c"; // signed in elsewhere in the app, not seen by the set yet
+    const auto saved = set.saved();
+    CHECK(svc.asked == 0);
+    REQUIRE(saved.size() == 2);
+    for (const auto& acc : saved)
+        CHECK(acc.data.value("token", std::string("missing")) != "missing");
+
+    // A set loaded from the file lists them too.
+    CloudAccountSet again("test", svc.hooks());
+    CHECK(again.saved().size() == 2);
+    CHECK(svc.asked == 0);
+}
+
+TEST_CASE("Cloud accounts: an Elegoo sign-in survives being saved as an account", "[CloudAccounts]")
+{
+    Slic3r::ElegooCloudAccount a;
+    a.region           = "CN";
+    a.access_token     = "access";
+    a.refresh_token    = "refresh";
+    a.access_expire_ms = 1800000000000LL;
+    a.user_id          = "42";
+    a.nickname         = "Maker";
+    a.email            = "maker@example.com";
+    a.avatar           = "a.png";
+    const Slic3r::ElegooCloudAccount back = Slic3r::ElegooCloud::account_from_json(Slic3r::ElegooCloud::account_to_json(a));
+    CHECK(back.region == "CN");
+    CHECK(back.access_token == "access");
+    CHECK(back.refresh_token == "refresh");
+    CHECK(back.access_expire_ms == 1800000000000LL);
+    CHECK(back.user_id == "42");
+    CHECK(back.nickname == "Maker");
+    CHECK(back.email == "maker@example.com");
+    CHECK(back.avatar == "a.png");
+    CHECK(Slic3r::ElegooCloud::account_key(back) == "42");
+
+    // A sign-in saved without a user id is told apart by its e-mail; anything else reads as signed out.
+    a.user_id.clear();
+    CHECK(Slic3r::ElegooCloud::account_key(a) == "maker@example.com");
+    CHECK(Slic3r::ElegooCloud::account_from_json(nlohmann::json()).access_token.empty());
+    CHECK(Slic3r::ElegooCloud::account_from_json(nlohmann::json::array()).region == "global");
 }

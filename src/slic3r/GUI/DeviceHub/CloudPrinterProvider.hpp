@@ -106,6 +106,13 @@ public:
     // Makes the account a printer belongs to active before printing to it or opening it; false when
     // that fails (the user is told).
     bool                          use_account_of(wxWindow* parent, const CloudPrinter& printer);
+    // Whether every saved account works at the same time: the service's send dialog lists all their
+    // printers and sends with each printer's own account, so the user never picks an account to use.
+    // False for a service whose own code takes one account at a time (Bambu's plug-in, whose print
+    // dialog and MakerWorld use the active account): the user switches between its accounts.
+    virtual bool                  accounts_at_once() const { return false; }
+    // The saved accounts, for the send backends; null for a provider with a single account.
+    std::shared_ptr<CloudAccountSet> account_set() const { return m_account_set; }
 
     // The printers bound to the account (and any found on the LAN).
     virtual void refresh_printers(PrintersCallback done) = 0;

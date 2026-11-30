@@ -13,6 +13,7 @@
 #include <set>
 #include <sstream>
 #include <thread>
+#include <utility>
 
 #include <boost/beast/core/detail/base64.hpp>
 #include <boost/filesystem.hpp>
@@ -765,6 +766,30 @@ std::unique_ptr<ElegooCloud> ElegooCloud::for_account(const ElegooCloudAccount& 
 {
     return std::unique_ptr<ElegooCloud>(new ElegooCloud(account));
 }
+
+json ElegooCloud::account_to_json(const ElegooCloudAccount& a)
+{
+    return {{"region", a.region},   {"access_token", a.access_token}, {"refresh_token", a.refresh_token}, {"access_expire_ms", a.access_expire_ms},
+            {"user_id", a.user_id}, {"nickname", a.nickname},         {"email", a.email},                 {"avatar", a.avatar}};
+}
+
+ElegooCloudAccount ElegooCloud::account_from_json(const json& j)
+{
+    ElegooCloudAccount a;
+    if (!j.is_object())
+        return a;
+    a.region           = j.value("region", std::string("global"));
+    a.access_token     = j.value("access_token", std::string());
+    a.refresh_token    = j.value("refresh_token", std::string());
+    a.access_expire_ms = j.value("access_expire_ms", int64_t(0));
+    a.user_id          = j.value("user_id", std::string());
+    a.nickname         = j.value("nickname", std::string());
+    a.email            = j.value("email", std::string());
+    a.avatar           = j.value("avatar", std::string());
+    return a;
+}
+
+std::string ElegooCloud::account_key(const ElegooCloudAccount& a) { return a.user_id.empty() ? a.email : a.user_id; }
 
 // At exit the Agora runtime may already be going away: leave a still-open session to the OS.
 ElegooCloud::~ElegooCloud() { (void) m_live.release(); }
@@ -1660,21 +1685,26 @@ ElegooPrintOptions ElegooCloudHost::from_extended_info(const PrintHostUpload& u,
 
 bool ElegooCloudHost::upload(PrintHostUpload upload_data, ProgressFn progress_fn, ErrorFn error_fn, InfoFn info_fn) const
 {
+    return upload_with(ElegooCloud::instance(), upload_data, std::move(progress_fn), std::move(error_fn), std::move(info_fn));
+}
+
+bool ElegooCloudHost::upload_with(ElegooCloud& cloud, const PrintHostUpload& upload_data, ProgressFn progress_fn, ErrorFn error_fn, InfoFn info_fn)
+{
     std::string              serial;
     const ElegooPrintOptions opt = from_extended_info(upload_data, serial);
     const std::string        dummy;
     try {
-        ElegooCloud::instance().send(upload_data.source_path, upload_data.upload_path.filename().string(), serial, opt,
-                                     [&](int pct, const std::string& status) {
-                                         if (!status.empty() && info_fn)
-                                             info_fn(L"set_status", wxString::FromUTF8(status));
-                                         bool cancel = false;
-                                         if (pct >= 0 && progress_fn)
-                                             progress_fn(Http::Progress(0, 0, 100, static_cast<size_t>(pct), dummy), cancel);
-                                         else if (progress_fn) // poll for cancel without moving the bar
-                                             progress_fn(Http::Progress(0, 0, 0, 0, dummy), cancel);
-                                         return cancel;
-                                     });
+        cloud.send(upload_data.source_path, upload_data.upload_path.filename().string(), serial, opt,
+                   [&](int pct, const std::string& status) {
+                       if (!status.empty() && info_fn)
+                           info_fn(L"set_status", wxString::FromUTF8(status));
+                       bool cancel = false;
+                       if (pct >= 0 && progress_fn)
+                           progress_fn(Http::Progress(0, 0, 100, static_cast<size_t>(pct), dummy), cancel);
+                       else if (progress_fn) // poll for cancel without moving the bar
+                           progress_fn(Http::Progress(0, 0, 0, 0, dummy), cancel);
+                       return cancel;
+                   });
         return true;
     } catch (const std::exception& e) {
         BOOST_LOG_TRIVIAL(error) << "ElegooCloud: send failed: " << e.what();
