@@ -697,7 +697,8 @@ private:
             if (count > 1) {
                 names.clear();
                 for (const CloudAccountInfo& a : accounts)
-                    names += (names.empty() ? "" : ", ") + a.label;
+                    if (a.enabled)
+                        names += (names.empty() ? "" : ", ") + a.label;
             }
         }
         m_account->SetLabel(in ? wxString::Format(_L("Signed in as %s"), names) : _L("Not signed in"));

@@ -58,8 +58,10 @@ bool CloudAccountSet::read_locked()
             continue;
         SavedCloudAccount acc;
         acc.key   = key;
-        acc.label = a.contains("label") && a["label"].is_string() ? a["label"].get<std::string>() : std::string();
-        acc.data  = a.contains("data") ? a["data"] : nlohmann::json();
+        acc.label    = a.contains("label") && a["label"].is_string() ? a["label"].get<std::string>() : std::string();
+        acc.nickname = a.contains("nickname") && a["nickname"].is_string() ? a["nickname"].get<std::string>() : std::string();
+        acc.enabled  = !a.contains("enabled") || !a["enabled"].is_boolean() || a["enabled"].get<bool>();
+        acc.data     = a.contains("data") ? a["data"] : nlohmann::json();
         m_accounts.push_back(std::move(acc));
     }
     return true;
@@ -85,15 +87,28 @@ void CloudAccountSet::save_locked()
     }
     nlohmann::json j = nlohmann::json::array();
     for (const SavedCloudAccount& a : m_accounts)
-        j.push_back({{"key", a.key}, {"label", a.label}, {"data", a.data}});
+        j.push_back({{"key", a.key}, {"label", a.label}, {"nickname", a.nickname}, {"enabled", a.enabled}, {"data", a.data}});
     try {
         SecretBox::write_private_file(accounts_file(m_provider).string(), SecretBox::seal(j.dump(), purpose(m_provider)));
     } catch (const std::exception& e) {
         BOOST_LOG_TRIVIAL(error) << "Cloud accounts: could not save the " << m_provider << " accounts: " << e.what();
     }
+    m_changed = true;
+}
+
+void CloudAccountSet::notify_changed()
+{
+    if (m_changed.exchange(false) && m_hooks.changed)
+        m_hooks.changed();
 }
 
 void CloudAccountSet::sync()
+{
+    sync_active();
+    notify_changed();
+}
+
+void CloudAccountSet::sync_active()
 {
     const std::string key = m_hooks.active_key();
     if (key.empty())
@@ -105,7 +120,11 @@ void CloudAccountSet::sync()
     load_locked();
     auto it = std::find_if(m_accounts.begin(), m_accounts.end(), [&key](const SavedCloudAccount& a) { return a.key == key; });
     if (it == m_accounts.end()) {
-        m_accounts.push_back({key, label, data});
+        SavedCloudAccount acc;
+        acc.key   = key;
+        acc.label = label;
+        acc.data  = data;
+        m_accounts.push_back(std::move(acc));
         save_locked();
         return;
     }
@@ -186,35 +205,93 @@ void CloudAccountSet::remove(const std::string& key, const std::function<void()>
     if (active)
         sign_out();
     nlohmann::json next;
+    bool           next_enabled = false;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         load_locked();
         m_accounts.erase(std::remove_if(m_accounts.begin(), m_accounts.end(), [&key](const SavedCloudAccount& a) { return a.key == key; }),
                          m_accounts.end());
         save_locked();
-        if (active)
+        if (active) {
+            // The next account that is on; one that is off only when no other is left.
             for (const SavedCloudAccount& a : m_accounts)
-                if (!a.data.is_null()) {
-                    next = a.data;
-                    break;
+                if (!a.data.is_null() && (next.is_null() || (a.enabled && !next_enabled))) {
+                    next         = a.data;
+                    next_enabled = a.enabled;
                 }
+            // That account is the only one left: it is on again.
+            if (!next_enabled && m_accounts.size() == 1)
+                m_accounts.front().enabled = true;
+        }
     }
     if (!next.is_null() && m_hooks.active_key().empty()) {
         m_hooks.apply(next);
-        sync();
+        sync_active();
     }
+    notify_changed();
+}
+
+void CloudAccountSet::set_nickname(const std::string& key, const std::string& nickname)
+{
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        load_locked();
+        for (SavedCloudAccount& a : m_accounts)
+            if (a.key == key && a.nickname != nickname) {
+                a.nickname = nickname;
+                save_locked();
+            }
+    }
+    notify_changed();
+}
+
+bool CloudAccountSet::set_enabled(const std::string& key, bool enabled)
+{
+    sync_active();
+    const std::string active = m_hooks.active_key();
+    std::string       next;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        load_locked();
+        auto it = std::find_if(m_accounts.begin(), m_accounts.end(), [&key](const SavedCloudAccount& a) { return a.key == key; });
+        if (it == m_accounts.end() || it->enabled == enabled)
+            return false;
+        if (!enabled) {
+            auto other = std::find_if(m_accounts.begin(), m_accounts.end(),
+                                      [&key](const SavedCloudAccount& a) { return a.key != key && a.enabled && !a.data.is_null(); });
+            if (other == m_accounts.end())
+                return false;
+            if (key == active)
+                next = other->key;
+        }
+        it->enabled = enabled;
+        save_locked();
+    }
+    // The service's own code (sending, the Printer page) keeps using an account that is on.
+    if (!next.empty() && !switch_to(next)) {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        for (SavedCloudAccount& a : m_accounts)
+            if (a.key == key)
+                a.enabled = true;
+        save_locked();
+    }
+    notify_changed();
+    return next.empty() || m_hooks.active_key() == next;
 }
 
 void CloudAccountSet::update(const std::string& key, const nlohmann::json& before, const nlohmann::json& data)
 {
-    std::lock_guard<std::mutex> lock(m_mutex);
-    load_locked();
-    for (SavedCloudAccount& a : m_accounts)
-        if (a.key == key && a.data == before && a.data != data) {
-            a.data = data;
-            save_locked();
-            return;
-        }
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        load_locked();
+        for (SavedCloudAccount& a : m_accounts)
+            if (a.key == key && a.data == before && a.data != data) {
+                a.data = data;
+                save_locked();
+                break;
+            }
+    }
+    notify_changed();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -235,8 +312,8 @@ std::vector<CloudPrinter> OtherAccountPrinters::merge(std::vector<CloudPrinter> 
     wxString                             active_label;
     for (const SavedCloudAccount& a : accounts) {
         if (a.key == active_key)
-            active_label = wxString::FromUTF8(a.label.empty() ? a.key : a.label);
-        else if (!a.data.is_null())
+            active_label = wxString::FromUTF8(a.display_name());
+        else if (!a.data.is_null() && a.enabled)
             others.push_back(a);
     }
     if (!active_key.empty())
@@ -256,7 +333,7 @@ std::vector<CloudPrinter> OtherAccountPrinters::merge(std::vector<CloudPrinter> 
             std::vector<CloudPrinter> found;
             wxString                  errors;
             for (const SavedCloudAccount& a : others) {
-                const wxString label = wxString::FromUTF8(a.label.empty() ? a.key : a.label);
+                const wxString label = wxString::FromUTF8(a.display_name());
                 nlohmann::json data  = a.data;
                 try {
                     for (CloudPrinter p : self->m_fetch(data)) {

@@ -17,9 +17,14 @@ namespace Slic3r { namespace GUI {
 // One account of a printer service that the app keeps signed in.
 struct SavedCloudAccount
 {
-    std::string    key;   // the service's user id (or API key), unique within the service
-    std::string    label; // name to show, UTF-8
-    nlohmann::json data;  // what the service needs to use this account again (tokens, keys); null when unknown
+    std::string    key;      // the service's user id (or API key), unique within the service
+    std::string    label;    // the service's name for the account (e-mail, user name), UTF-8
+    std::string    nickname; // the user's own name for it ("Work"), UTF-8; empty when none
+    bool           enabled{true}; // off: kept signed in, but its printers are not listed or used
+    nlohmann::json data;     // what the service needs to use this account again (tokens, keys); null when unknown
+
+    // The nickname, else the service's name, else the key.
+    std::string display_name() const { return !nickname.empty() ? nickname : !label.empty() ? label : key; }
 };
 
 // Several accounts of one printer service. The service's own code works with one signed-in account
@@ -39,6 +44,9 @@ public:
         std::function<nlohmann::json()>            capture;      // the active account's sign-in; null when unknown
         std::function<bool(const nlohmann::json&)> apply;        // makes a saved account the active one
         std::function<void()>                      detach;       // local sign-out that leaves the session valid
+        // Optional: the saved accounts changed (added, removed, renamed, turned on or off, new
+        // tokens). May run on any thread, never with the set's lock held.
+        std::function<void()>                      changed;
     };
 
     CloudAccountSet(std::string provider_id, Hooks hooks);
@@ -60,6 +68,11 @@ public:
     // Forgets an account. For the active one `sign_out` runs the service's own sign-out, then the next
     // saved account becomes active.
     void                           remove(const std::string& key, const std::function<void()>& sign_out);
+    // The user's own name for an account; empty goes back to the service's name.
+    void                           set_nickname(const std::string& key, const std::string& nickname);
+    // Turns an account on or off. The last account that is on can't be turned off, and turning off
+    // the active one makes the next account that is on active. False when nothing changed.
+    bool                           set_enabled(const std::string& key, bool enabled);
     // New sign-in data for a saved account that is not active (tokens a background fetch refreshed).
     // Written only while the saved data is still `before`, what the fetch started from: a sign-in
     // saved in the meantime (the user signed in again, or switched to the account) is newer.
@@ -71,6 +84,10 @@ private:
     bool read_locked();
     void load_locked();
     void save_locked();
+    // sync() without notify_changed(), for the methods that notify once at their end.
+    void sync_active();
+    // Runs Hooks::changed once for the saves made since the last call.
+    void notify_changed();
 
     std::string                    m_provider;
     Hooks                          m_hooks;
@@ -80,10 +97,11 @@ private:
     // aren't lost to a keychain that was locked once.
     bool                           m_unread{false};
     std::vector<SavedCloudAccount> m_accounts;
+    std::atomic<bool>              m_changed{false}; // saved since the last notify_changed()
 };
 
-// The printers of a service's saved accounts besides the active one, each listed with its own
-// sign-in on a worker thread, at most every 30 s.
+// The printers of a service's saved accounts besides the active one (those turned on), each listed
+// with its own sign-in on a worker thread, at most every 30 s.
 class OtherAccountPrinters : public std::enable_shared_from_this<OtherAccountPrinters>
 {
 public:

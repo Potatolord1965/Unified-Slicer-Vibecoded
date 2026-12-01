@@ -88,13 +88,13 @@ std::shared_ptr<CloudAccountSet> account_set_of(const std::string& provider_id)
     return provider && provider->accounts_at_once() ? provider->account_set() : nullptr;
 }
 
-// The saved accounts other than `active_key`, each with the sign-in it was saved with.
+// The saved accounts other than `active_key` that are turned on, each with the sign-in it was saved with.
 std::vector<SavedCloudAccount> other_accounts(const std::string& provider_id, const std::string& active_key)
 {
     std::vector<SavedCloudAccount> out;
     if (std::shared_ptr<CloudAccountSet> set = account_set_of(provider_id))
         for (SavedCloudAccount& a : set->saved())
-            if (a.key != active_key && !a.data.is_null())
+            if (a.key != active_key && !a.data.is_null() && a.enabled)
                 out.push_back(std::move(a));
     return out;
 }
@@ -108,7 +108,7 @@ std::optional<SavedCloudAccount> saved_account(const std::string& provider_id, c
     return std::nullopt;
 }
 
-wxString label_of(const SavedCloudAccount& a) { return wxString::FromUTF8(a.label.empty() ? a.key : a.label); }
+wxString label_of(const SavedCloudAccount& a) { return wxString::FromUTF8(a.display_name()); }
 
 // The active Elegoo account's key; empty while signed out.
 std::string active_elegoo_account()

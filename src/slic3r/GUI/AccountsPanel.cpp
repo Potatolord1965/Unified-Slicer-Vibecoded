@@ -3,6 +3,7 @@
 #include <map>
 #include <memory>
 #include <utility>
+#include <vector>
 
 #include <wx/colour.h>
 #include <wx/defs.h>
@@ -10,6 +11,7 @@
 #include <wx/panel.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
+#include <wx/textdlg.h>
 
 #include "slic3r/GUI/DeviceHub/CloudPrinterProvider.hpp"
 #include "slic3r/GUI/DeviceHub/DeviceHubPanel.hpp"
@@ -18,6 +20,7 @@
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/MainFrame.hpp"
 #include "slic3r/GUI/ModelSiteView.hpp"
+#include "slic3r/GUI/MsgDialog.hpp"
 #include "slic3r/GUI/PhoneSignInDialog.hpp"
 #include "slic3r/GUI/WebViewDialog.hpp"
 #include "slic3r/GUI/format.hpp"
@@ -191,6 +194,55 @@ void AccountsPanel::rebuild()
                                                     _L("Its printers show on the Device tab. Open one there to watch it or print to it.");
             acc.signed_in = [] { return true; };
             acc.sign_out  = [wp, key = a.key] { if (auto s = wp.lock()) s->sign_out(key); };
+            // Read when shown, so a rename or a switch on the Device tab shows without a rebuild.
+            auto info = [wp, key = a.key]() -> CloudAccountInfo {
+                if (auto s = wp.lock())
+                    for (const CloudAccountInfo& i : s->accounts())
+                        if (i.key == key)
+                            return i;
+                return {};
+            };
+            acc.signed_in_status = [info] {
+                const CloudAccountInfo i = info();
+                if (!i.enabled)
+                    return _L("Off: its printers are hidden");
+                // TRN %1% is the name of a signed-in account.
+                return i.has_nickname ? format_wxstr(_L("Signed in as %1%"), i.service_name) : _L("Signed in");
+            };
+            acc.extras.push_back({[] { return _L("Rename"); }, [wp, info](wxWindow* parent) {
+                                      auto s = wp.lock();
+                                      if (!s)
+                                          return;
+                                      const CloudAccountInfo i = info();
+                                      // TRN %1% is the account's own name at the service, e.g. an e-mail address.
+                                      wxTextEntryDialog dlg(parent, format_wxstr(_L("Name for %1%, such as \"Work\". Leave it empty to use the account's own name."), i.service_name),
+                                                            _L("Rename account"), i.has_nickname ? i.label : wxString());
+                                      if (dlg.ShowModal() == wxID_OK)
+                                          s->rename_account(i.key, dlg.GetValue());
+                                  }});
+            // The last account that is on can't be turned off: sign out of it instead.
+            acc.extras.push_back({[wp, info] {
+                                      const CloudAccountInfo i = info();
+                                      if (!i.enabled)
+                                          return _L("Turn on");
+                                      auto s = wp.lock();
+                                      int  on = 0;
+                                      if (s)
+                                          for (const CloudAccountInfo& o : s->accounts())
+                                              on += o.enabled ? 1 : 0;
+                                      return on > 1 ? _L("Turn off") : wxString();
+                                  },
+                                  [wp, info](wxWindow* parent) {
+                                      auto s = wp.lock();
+                                      if (!s)
+                                          return;
+                                      const CloudAccountInfo i = info();
+                                      if (!s->set_account_enabled(i.key, !i.enabled) && i.enabled && i.active)
+                                          // TRN %1% is a printer service such as "Bambu Lab".
+                                          MessageDialog(parent, format_wxstr(_L("Could not switch to another %1% account. Sign in to it again, then try again."), s->display_name()),
+                                                        s->display_name(), wxOK | wxICON_WARNING)
+                                              .ShowModal();
+                                  }});
             add_row(std::move(acc));
         }
     }
@@ -342,21 +394,22 @@ void AccountsPanel::add_row(Row row)
         // The rows may have been rebuilt meanwhile (a provider list change).
         CallAfter([this] { update_rows(); });
     });
-    line->Add(row.button, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(16));
-    if (row.secondary) {
-        auto* second = new Button(this, row.secondary_label);
-        second->SetMinSize(wxSize(FromDIP(100), -1));
-        second->SetStyle(ButtonStyle::Regular, ButtonType::Window);
-        second->Bind(wxEVT_BUTTON, [this, index](wxCommandEvent&) {
+    for (size_t e = 0; e < row.extras.size(); ++e) {
+        auto* extra = new Button(this, row.extras[e].label());
+        extra->SetMinSize(wxSize(FromDIP(100), -1));
+        extra->SetStyle(ButtonStyle::Regular, ButtonType::Window);
+        extra->Bind(wxEVT_BUTTON, [this, index, e](wxCommandEvent&) {
             ++m_busy;
-            if (index < m_rows.size() && m_rows[index].secondary)
-                m_rows[index].secondary();
+            if (index < m_rows.size() && e < m_rows[index].extras.size())
+                m_rows[index].extras[e].action(this);
             --m_busy;
             CallAfter([this] { update_rows(); });
         });
-        line->Add(second, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(8));
-        row.second_button = second;
+        line->Add(extra, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(8));
+        row.extras[e].button = extra;
     }
+    // The main button (Sign in / Sign out) last, where every row has it.
+    line->Add(row.button, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(row.extras.empty() ? 16 : 8));
 
     m_list->Add(line, 0, wxEXPAND | wxTOP | wxBOTTOM, FromDIP(8));
     m_rows.push_back(std::move(row));
@@ -396,7 +449,7 @@ void AccountsPanel::update_row(Row& row)
     } else if (row.signed_in()) {
         const wxString name = row.account ? row.account() : wxString();
         // TRN %1% is the name of a signed-in account.
-        status  = name.empty() ? _L("Signed in") : format_wxstr(_L("Signed in as %1%"), name);
+        status  = row.signed_in_status ? row.signed_in_status() : name.empty() ? _L("Signed in") : format_wxstr(_L("Signed in as %1%"), name);
         label   = row.add_account ? _L("Add account") : _L("Sign out");
         primary = false;
     } else {
@@ -405,10 +458,18 @@ void AccountsPanel::update_row(Row& row)
         primary = true;
     }
 
-    const wxString shown = status + "\n" + label + (primary ? "1" : "0");
+    wxString extras;
+    for (const Row::Extra& e : row.extras)
+        extras += "\n" + e.label();
+    const wxString shown = status + "\n" + label + (primary ? "1" : "0") + extras;
     if (shown == row.shown)
         return;
     row.shown = shown;
+    for (Row::Extra& e : row.extras) {
+        const wxString extra_label = e.label();
+        e.button->Show(!extra_label.empty());
+        e.button->SetLabel(extra_label);
+    }
 
     row.status->SetLabel(status);
     row.status->SetToolTip(status);
@@ -425,7 +486,10 @@ void AccountsPanel::msw_rescale()
     m_phone_button->SetMinSize(wxSize(FromDIP(100), -1));
     m_phone_button->Rescale();
     for (Row& row : m_rows) {
-        for (Button* b : {row.button, row.second_button})
+        std::vector<Button*> buttons{row.button};
+        for (const Row::Extra& e : row.extras)
+            buttons.push_back(e.button);
+        for (Button* b : buttons)
             if (b != nullptr) {
                 b->SetMinSize(wxSize(FromDIP(100), -1));
                 b->Rescale();
