@@ -31,5 +31,5 @@ Taken from Snapmaker Orca 2.4 (AGPL-3.0) and the web pages it ships. REST calls 
 ## Constraints
 
 - AWS IoT allows one connection per client id, and the account has one. The printer agent keeps a single shared link; a send from the dialog opens its own, which can drop the agent's link until its next poll reconnects.
-- Camera, filament mapping and print options are not offered for cloud printers.
+- Camera is not offered for cloud printers. Toolhead mapping and print options work as on the LAN; see `snapmaker-print-setup.md`.
 - The protocol has not been tested against a live printer.

@@ -1,6 +1,7 @@
 #include "SnapmakerCloud.hpp"
 #include "SecretBox.hpp"
 #include "SnapmakerMqtt.hpp"
+#include "SnapmakerTask.hpp"
 
 #include "Http.hpp"
 #include "slic3r/GUI/DeviceCore/DevStorage.h"
@@ -1023,6 +1024,40 @@ int Client::start_print(const Device& device, const Uploaded& file, bool start, 
     PrinterLink link(device, cert);
     json        result;
     return link.request(print_request(0, file, device.firmware, start, plate), result, std::chrono::seconds(30), error);
+}
+
+int Client::read_task(const Device& device, SnapmakerTask::Status& status, std::string& error)
+{
+    json      result;
+    const int code = rpc(device, "printer.objects.query", SnapmakerTask::status_query_params(), result, error);
+    if (code != CODE_OK)
+        return code;
+    if (!SnapmakerTask::parse_status(result, status)) {
+        error = "the printer did not report its toolheads";
+        return CODE_PRINTER;
+    }
+    return CODE_OK;
+}
+
+int Client::apply_task(const Device& device, const SnapmakerTask::Settings& settings, SnapmakerTask::Status& status,
+                       SnapmakerTask::Result& result, std::string& error)
+{
+    MqttCert  cert;
+    const int code = mqtt_cert(cert, error);
+    if (code != CODE_OK)
+        return code;
+    PrinterLink              link(device, cert);
+    SnapmakerTask::Transport transport;
+    transport.query = [&link](json& reply, std::string& err) {
+        return link.request(rpc_request(0, "printer.objects.query", SnapmakerTask::status_query_params()), reply,
+                            std::chrono::seconds(15), err) == CODE_OK;
+    };
+    transport.run = [&link](const std::string& script, std::string& err) {
+        json reply;
+        return link.request(rpc_request(0, "printer.gcode.script", {{"script", script}}), reply, std::chrono::seconds(20), err) == CODE_OK;
+    };
+    result = SnapmakerTask::apply(transport, settings, status, error);
+    return CODE_OK;
 }
 
 }} // namespace Slic3r::SnapmakerCloud
