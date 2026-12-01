@@ -14,6 +14,7 @@
 #include "slic3r/GUI/Plater.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
