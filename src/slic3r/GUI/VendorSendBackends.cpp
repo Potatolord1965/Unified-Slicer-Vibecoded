@@ -43,6 +43,7 @@
 #include "slic3r/Utils/Http.hpp"
 
 #include <boost/filesystem.hpp>
+#include <boost/filesystem/operations.hpp>
 #include <wx/app.h>
 #include <wx/choice.h>
 #include <wx/dialog.h>
