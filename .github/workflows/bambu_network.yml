@@ -39,7 +39,7 @@ jobs:
             os: ubuntu-24.04
             lib: libbambu_networking.so
           - plat: macos_arm64
-            os: macos-14
+            os: macos-15
             lib: libbambu_networking.dylib
     runs-on: ${{ matrix.os }}
     steps:
