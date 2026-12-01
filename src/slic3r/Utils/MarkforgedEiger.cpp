@@ -5,7 +5,9 @@
 #include <atomic>
 #include <chrono>
 #include <ctime>
+#include <functional>
 #include <iomanip>
+#include <mutex>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -124,7 +126,24 @@ json perform(Http&& http)
 
 } // namespace
 
-fs::path Eiger::settings_file() { return fs::path(data_dir()) / "orca_plugins" / "markforged_eiger" / "markforged_eiger_data" / "settings.json"; }
+fs::path Eiger::settings_file()
+{
+    const fs::path file = fs::path(data_dir()) / "markforged" / "settings.json";
+    // Earlier builds kept the file in the data folder of the Markforged agent plug-in, which is now
+    // built in: bring it over once.
+    static std::once_flag migrated;
+    std::call_once(migrated, [&file] {
+        const fs::path old = fs::path(data_dir()) / "orca_plugins" / "markforged_eiger" / "markforged_eiger_data" / "settings.json";
+        boost::system::error_code ec;
+        if (!fs::exists(file, ec) && fs::exists(old, ec)) {
+            fs::create_directories(file.parent_path(), ec);
+            fs::copy_file(old, file, ec);
+            if (ec)
+                BOOST_LOG_TRIVIAL(warning) << "Markforged: could not move the saved settings: " << ec.message();
+        }
+    });
+    return file;
+}
 
 json Eiger::read_settings()
 {
@@ -144,7 +163,7 @@ json Eiger::read_settings()
             j["secret_key"] = SecretBox::open(from_hex(j["secret_key_protected"].get<std::string>()), "markforged");
             j.erase("secret_key_protected");
 #ifndef _WIN32
-            // Sealed by an earlier build with the keychain key, which the agent plug-in can't read.
+            // Sealed by an earlier build with the keychain key; the file is owner-only here, see write_settings.
             write_settings(j);
 #endif
         } catch (const std::exception& e) {
@@ -160,14 +179,14 @@ bool Eiger::write_settings(json settings)
 {
     try {
 #ifdef _WIN32
-        // DPAPI, which the agent plug-in can undo for the same Windows user.
+        // DPAPI, for the current Windows user.
         if (settings.contains("secret_key") && settings["secret_key"].is_string()) {
             settings["secret_key_protected"] = to_hex(SecretBox::seal(settings["secret_key"].get<std::string>(), "markforged"));
             settings.erase("secret_key");
         }
 #endif
-        // Elsewhere the agent plug-in has no way to the app's keychain key, so the secret stays plain
-        // in the owner-only file.
+        // Elsewhere the secret stays plain in the owner-only file, so reading it never prompts for the
+        // keychain (the Accounts tab reads it every few seconds).
         fs::create_directories(settings_file().parent_path());
         SecretBox::write_private_file(settings_file().string(), settings.dump(2));
         secret_unreadable = false;
@@ -315,13 +334,8 @@ bool MarkforgedEigerHost::upload(PrintHostUpload u, ProgressFn progress_fn, Erro
         bool cancel = false;
         if (progress_fn)
             progress_fn(Http::Progress(0, 0, 100, size_t(pct), dummy), cancel);
-        if (cancel)
-            throw std::runtime_error(_u8L("Cancelled"));
+        return !cancel;
     };
-    const std::string device = u.extended("eiger_device");
-    const std::string action = u.extended("eiger_action", "now");
-    const std::string preset = u.extended("eiger_preset");
-    const std::string title  = u.extended("eiger_title", u.upload_path.stem().string());
     // The STL is a temporary file made for this upload: remove it however the upload ends.
     struct RemoveOnExit
     {
@@ -333,75 +347,8 @@ bool MarkforgedEigerHost::upload(PrintHostUpload u, ProgressFn progress_fn, Erro
         }
     } remove_stl{u.source_path};
     try {
-        Eiger api(m_keys);
-        step(10, _u8L("Uploading to Eiger…"));
-        const double started = double(std::time(nullptr));
-        const json   up      = api.upload_stl(u.source_path, title, preset);
-        std::string  job     = up.is_object() && up.contains("slice_job_id") ? up["slice_job_id"].is_string() ? up["slice_job_id"].get<std::string>() :
-                                                                                                                   up["slice_job_id"].dump() :
-                                                                             std::string();
-        const json part_id = up.is_object() && up.contains("id") ? up["id"] : json();
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(SLICE_TIMEOUT);
-        while (!job.empty()) {
-            std::string st = api.slice_status(job);
-            for (char& c : st)
-                c = char(toupper(c));
-            if (st == "COMPLETED")
-                break;
-            if (st == "ERROR" || st == "CANCELED")
-                throw std::runtime_error(_u8L("Eiger could not slice the part."));
-            if (std::chrono::steady_clock::now() > deadline)
-                throw std::runtime_error(_u8L("Eiger is still slicing after 20 minutes."));
-            step(40, _u8L("Eiger is slicing…"));
-            std::this_thread::sleep_for(std::chrono::seconds(3));
-        }
-
-        // The API cannot create a build: use the one Eiger made for this part, if it made one.
-        step(80, _u8L("Looking for the Eiger build…"));
-        std::string build_id;
-        const auto  wait_until = std::chrono::steady_clock::now() + std::chrono::seconds(BUILD_WAIT);
-        while (build_id.empty() && std::chrono::steady_clock::now() < wait_until) {
-            for (const json& b : api.builds_titled(title)) {
-                const double created = iso_time(b.value("created_at", ""));
-                if (!b.value("sliced", false) || created <= 0 || created < started - 120)
-                    continue;
-                // Two uploads with the same title can race: when the build lists its parts, it
-                // must hold the part this upload made.
-                if (!part_id.is_null() && b.contains("parts") && b["parts"].is_array()) {
-                    const json& parts = b["parts"];
-                    const bool  ours  = std::any_of(parts.begin(), parts.end(), [&part_id](const json& p) {
-                        return p == part_id || (p.is_object() && p.contains("id") && p["id"] == part_id);
-                    });
-                    if (!ours)
-                        continue;
-                }
-                {
-                    build_id = b["id"].is_string() ? b["id"].get<std::string>() : b["id"].dump();
-                    break;
-                }
-            }
-            if (build_id.empty()) {
-                step(80, std::string());
-                std::this_thread::sleep_for(std::chrono::seconds(5));
-            }
-        }
-        if (build_id.empty()) {
-            // This runs on the upload thread; wx may only open the browser from the UI thread.
-            if (wxTheApp != nullptr)
-                wxTheApp->CallAfter([] { wxLaunchDefaultBrowser(EIGER_WEB); });
-            throw std::runtime_error(_u8L("Eiger sliced the part but made no build for it. Add the part to a build in Eiger to print it."));
-        }
-
-        step(90, _u8L("Sending the build to the printer…"));
-        if (action == "backlog") {
-            api.post("/backlog/" + Http::url_encode(build_id), json::object());
-        } else {
-            const std::string state = action == "now" ? api.device(device).value("state", "") : std::string();
-            if (action == "now" && state == "Ready")
-                api.post("/devices/" + Http::url_encode(device), {{"build", build_id}});
-            else // queue, or the printer is busy
-                api.post("/devices/" + Http::url_encode(device) + "/queue", {{"build", build_id}});
-        }
+        Eiger(m_keys).run_job(u.source_path, u.extended("eiger_title", u.upload_path.stem().string()), u.extended("eiger_device"),
+                              u.extended("eiger_action", "now"), u.extended("eiger_preset"), step);
         step(100, std::string());
         return true;
     } catch (const std::exception& e) {
@@ -410,6 +357,90 @@ bool MarkforgedEigerHost::upload(PrintHostUpload u, ProgressFn progress_fn, Erro
             error_fn(wxString::FromUTF8(e.what()));
         return false;
     }
+}
+
+std::string Eiger::run_job(const fs::path&                                       stl,
+                           const std::string&                                    title,
+                           const std::string&                                    device,
+                           const std::string&                                    action,
+                           const std::string&                                    preset,
+                           const std::function<bool(int, const std::string&)>&  step)
+{
+    auto report = [&](int pct, const std::string& status) {
+        if (step && !step(pct, status))
+            throw std::runtime_error(_u8L("Cancelled"));
+    };
+    report(10, _u8L("Uploading to Eiger…"));
+    const double started = double(std::time(nullptr));
+    const json   up      = upload_stl(stl, title, preset);
+    std::string  job     = up.is_object() && up.contains("slice_job_id") ? up["slice_job_id"].is_string() ? up["slice_job_id"].get<std::string>() :
+                                                                                                           up["slice_job_id"].dump() :
+                                                                     std::string();
+    const json part_id = up.is_object() && up.contains("id") ? up["id"] : json();
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(SLICE_TIMEOUT);
+    while (!job.empty()) {
+        std::string st = slice_status(job);
+        for (char& c : st)
+            c = char(toupper(c));
+        if (st == "COMPLETED")
+            break;
+        if (st == "ERROR" || st == "CANCELED")
+            throw std::runtime_error(_u8L("Eiger could not slice the part."));
+        if (std::chrono::steady_clock::now() > deadline)
+            throw std::runtime_error(_u8L("Eiger is still slicing after 20 minutes."));
+        report(40, _u8L("Eiger is slicing…"));
+        std::this_thread::sleep_for(std::chrono::seconds(3));
+    }
+    if (action == "slice")
+        return _u8L("Sliced in Eiger; the part is in your Eiger library.");
+
+    // The API cannot create a build: use the one Eiger made for this part, if it made one.
+    report(80, _u8L("Looking for the Eiger build…"));
+    std::string build_id;
+    const auto  wait_until = std::chrono::steady_clock::now() + std::chrono::seconds(BUILD_WAIT);
+    while (build_id.empty() && std::chrono::steady_clock::now() < wait_until) {
+        for (const json& b : builds_titled(title)) {
+            const double created = iso_time(b.value("created_at", ""));
+            if (!b.value("sliced", false) || created <= 0 || created < started - 120)
+                continue;
+            // Two uploads with the same title can race: when the build lists its parts, it
+            // must hold the part this upload made.
+            if (!part_id.is_null() && b.contains("parts") && b["parts"].is_array()) {
+                const json& parts = b["parts"];
+                const bool  ours  = std::any_of(parts.begin(), parts.end(), [&part_id](const json& p) {
+                    return p == part_id || (p.is_object() && p.contains("id") && p["id"] == part_id);
+                });
+                if (!ours)
+                    continue;
+            }
+            build_id = b["id"].is_string() ? b["id"].get<std::string>() : b["id"].dump();
+            break;
+        }
+        if (build_id.empty()) {
+            report(80, std::string());
+            std::this_thread::sleep_for(std::chrono::seconds(5));
+        }
+    }
+    if (build_id.empty()) {
+        // This runs on a worker thread; wx may only open the browser from the UI thread.
+        if (wxTheApp != nullptr)
+            wxTheApp->CallAfter([] { wxLaunchDefaultBrowser(EIGER_WEB); });
+        throw std::runtime_error(_u8L("Eiger sliced the part but made no build for it. Add the part to a build in Eiger to print it."));
+    }
+
+    report(90, _u8L("Sending the build to the printer…"));
+    if (action == "backlog") {
+        post("/backlog/" + Http::url_encode(build_id), json::object());
+        return _u8L("Sent to the Eiger backlog.");
+    }
+    const std::string state = action == "now" ? this->device(device).value("state", "") : std::string();
+    if (action == "now" && state == "Ready") {
+        post("/devices/" + Http::url_encode(device), {{"build", build_id}});
+        return _u8L("Print started");
+    }
+    // queue, or the printer is busy
+    post("/devices/" + Http::url_encode(device) + "/queue", {{"build", build_id}});
+    return _u8L("Added to the printer's queue.");
 }
 
 } // namespace Slic3r

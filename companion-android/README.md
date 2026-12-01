@@ -12,7 +12,7 @@ Companion app for Unified Slicer: watches every printer from your phone in one l
 
 Features: send sliced files to a printer (see below), live status (progress, time left, layer, temperatures, stage) refreshed every few seconds while open, notifications when a print finishes, fails or pauses (checked every 15 minutes in the background), brand-coloured accents, dark theme by default.
 
-The protocols are the ones Unified Slicer's desktop code uses (`src/slic3r/Utils/ElegooCloud.cpp`, `CrealityCloud.cpp`, `MarkforgedEiger.cpp`, `resources/plugins/elegoo_cc2_lan.py`); Bambu Cloud uses Bambu's public account API.
+The protocols are the ones Unified Slicer's desktop code uses (`src/slic3r/Utils/ElegooCloud.cpp`, `CrealityCloud.cpp`, `MarkforgedEiger.cpp`, `ElegooCC2LanPrinterAgent.cpp`); Bambu Cloud uses Bambu's public account API.
 
 ## Sign in from the computer
 

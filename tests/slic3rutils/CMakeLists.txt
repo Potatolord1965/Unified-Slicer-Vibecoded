@@ -10,6 +10,7 @@ add_executable(${_TEST_NAME}_tests
     test_creality_cfs_match.cpp
     test_creality_cloud.cpp
     test_creality_print.cpp
+    test_builtin_printer_links.cpp
     test_snapmaker_cloud.cpp
     test_update_signature.cpp
     test_dev_mapping.cpp

@@ -12,6 +12,8 @@
 #include "CrealityPrintAgent.hpp"
 #include "CrealityCloudPrinterAgent.hpp"
 #include "SnapmakerCloudPrinterAgent.hpp"
+#include "ElegooCC2LanPrinterAgent.hpp"
+#include "MarkforgedEigerPrinterAgent.hpp"
 #include <algorithm>
 #include <boost/log/trivial.hpp>
 #include <chrono>
@@ -222,6 +224,12 @@ void NetworkAgentFactory::register_all_agents()
     // Unified Slicer: printers on a Snapmaker account, signed in to under the "snapmaker" provider.
     register_agent<SnapmakerCloudPrinterAgent>();
     set_agent_cloud_provider(SnapmakerCloudPrinterAgent::AGENT_ID, SNAPMAKER_CLOUD_PROVIDER);
+
+    // Unified Slicer: an Elegoo Centauri Carbon 2 on the local network.
+    register_agent<ElegooCC2LanPrinterAgent>();
+
+    // Unified Slicer: Markforged printers through the Eiger cloud API.
+    register_agent<MarkforgedEigerPrinterAgent>();
 
     // Keep BBL as a built-in option. Python printer-agent plugins with the
     // same AgentInfo ID are listed separately under the plugin registry key.

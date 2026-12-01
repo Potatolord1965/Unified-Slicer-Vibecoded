@@ -70,16 +70,16 @@ build_win.bat
 
 Run the tests with `cd build && ctest -C Release --output-on-failure`.
 
-### Bundled plugins
+### Built-in printer links and tools
 
-Plugins in `resources/plugins/` are copied into your data folder (`orca_plugins/`) on first start:
+All of these are part of the app; nothing is installed as a plugin:
 
-| Plugin | Purpose |
+| Feature | Where |
 | --- | --- |
-| `elegoo_cc2_lan.py` | Centauri Carbon 2 over your network: Device tab status and printing |
-| `elegoo_cloud_cc2.py` | Centauri Carbon 2 through the Elegoo cloud |
-| `markforged_eiger.py` | Markforged printers through Eiger |
-| `filament_tracker.py` | Spool inventory and usage tracking |
+| Centauri Carbon 2 over your network: Device tab status and printing | `src/slic3r/Utils/ElegooCC2LanPrinterAgent.*` |
+| Centauri Carbon 2 through the Elegoo cloud | `src/slic3r/Utils/ElegooCloud.*` |
+| Markforged printers through Eiger | `src/slic3r/Utils/MarkforgedEiger*.*` |
+| Filament Tracker: spool inventory and usage (File > Filament Tracker) | `src/slic3r/Utils/FilamentTracker.*`, `src/slic3r/GUI/FilamentTrackerDialog.*` |
 
 ## Credits
 

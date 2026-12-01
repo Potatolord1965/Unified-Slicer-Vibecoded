@@ -138,6 +138,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/ActionRegistry.hpp
     GUI/NativeCommands.cpp
     GUI/NativeCommands.hpp
+    GUI/FilamentTrackerDialog.cpp
+    GUI/FilamentTrackerDialog.hpp
     GUI/PluginsConfigDialog.cpp
     GUI/PluginsConfigDialog.hpp
     GUI/ProcessRunner.cpp
@@ -811,6 +813,12 @@ set(SLIC3R_GUI_SOURCES
     Utils/SnapmakerCloudServiceAgent.hpp
     Utils/SnapmakerMqtt.cpp
     Utils/SnapmakerMqtt.hpp
+    Utils/ElegooCC2LanPrinterAgent.cpp
+    Utils/ElegooCC2LanPrinterAgent.hpp
+    Utils/FilamentTracker.cpp
+    Utils/FilamentTracker.hpp
+    Utils/MarkforgedEigerPrinterAgent.cpp
+    Utils/MarkforgedEigerPrinterAgent.hpp
     Utils/CrealityHostDiscovery.cpp
     Utils/CrealityHostDiscovery.hpp
     Utils/Duet.cpp

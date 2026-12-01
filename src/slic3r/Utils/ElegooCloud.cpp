@@ -54,7 +54,7 @@ constexpr const char* AGORA_APP_ID    = "d035320941e34cd5bc4ec106eff05580"; // p
 constexpr const char* ELEGOO_LINK_RAW =
     "https://raw.githubusercontent.com/ELEGOO-3D/elegoo-link/ec2d2269b588608a1b9ccb4ff9627ddb758ea482/thirdparty/agora";
 
-// Printer methods, shared with the LAN protocol (see resources/plugins/elegoo_cc2_lan.py).
+// Printer methods, shared with the LAN protocol (see ElegooCC2LanPrinterAgent.cpp).
 constexpr int M_PRINTER_STATUS    = 1002;
 constexpr int M_START_PRINT       = 1020;
 constexpr int M_PAUSE_PRINT       = 1021;
@@ -1333,7 +1333,7 @@ ElegooPrinterStatus ElegooCloud::live_status(const std::string& serial)
     const json ps = obj("print_status");
 
     ElegooPrinterStatus s;
-    // Same mapping as the CC2 LAN plug-in (elegoo_cc2_lan.py, gcode_state) and the phone app
+    // Same mapping as the CC2 LAN agent (ElegooCC2LanPrinterAgent::gcode_state) and the phone app
     // (ElegooStatus.kt). A missing or unlisted code is unknown, never idle.
     const int st  = ms.contains("status") && ms["status"].is_number() ? int(num(ms, "status")) : -1;
     const int sub = int(num(ms, "sub_status"));
