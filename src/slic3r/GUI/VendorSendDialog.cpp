@@ -62,6 +62,8 @@ static SendVendor vendor_from_name(std::string name)
         return SendVendor::Markforged;
     if (name.find("snapmaker") != std::string::npos)
         return SendVendor::Snapmaker;
+    if (name.find("ultimaker") != std::string::npos)
+        return SendVendor::UltiMaker;
     return SendVendor::None;
 }
 
@@ -165,6 +167,19 @@ Theme theme_for(SendVendor vendor, bool dark)
         t.error       = wxColour("#F04438");
         t.track_off   = dark ? wxColour("#4A4D52") : wxColour("#C2C7CE");
         t.radius      = 6;
+        break;
+    case SendVendor::UltiMaker: // UltiMaker Cura "Print over network"
+        t.title       = _L("Print over network");
+        t.bg          = dark ? wxColour("#1D1F22") : wxColour("#FFFFFF");
+        t.panel       = dark ? wxColour("#2A2D31") : wxColour("#F5F5F5");
+        t.text        = dark ? wxColour("#F0F0F0") : wxColour("#191919");
+        t.subtext     = dark ? wxColour("#A0A4A8") : wxColour("#666666");
+        t.border      = dark ? wxColour("#3C4045") : wxColour("#D4D4D4");
+        t.accent      = wxColour("#196EF0");
+        t.accent_text = *wxWHITE;
+        t.error       = wxColour("#C40D36");
+        t.track_off   = dark ? wxColour("#4A4D52") : wxColour("#C2C2C2");
+        t.radius      = 4;
         break;
     default:
         t.title       = _L("Print");

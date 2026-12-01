@@ -8,6 +8,7 @@ When the selected printer comes from a vendor that has its own slicer app, **Pri
 | Elegoo | ElegooSlicer's print-send page | Elegoo cloud printers of the signed-in account, plus the LAN printer set in the preset | Canvas |
 | Creality | Creality Print's send dialog | LAN printer set in the preset, plus the printers of the signed-in Creality Cloud account | CFS ("Enable CFS") |
 | Markforged | Eiger's print panel | Eiger organization printers (state, material, queue) | none (material comes from the Eiger settings preset) |
+| UltiMaker (S-series, Factor 4, UM3, Method, Sketch) | Cura's print-over-network panel | LAN printers (preset host and mDNS), plus the Digital Factory printers of the saved API token | none (materials go in the Griffin header) |
 | Snapmaker (U1 only) | Snapmaker Orca's send page | LAN printer set in the preset, plus the printers of the signed-in Snapmaker ID | none |
 
 ## Pieces

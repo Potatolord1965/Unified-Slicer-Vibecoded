@@ -1,0 +1,20 @@
+{
+	"type": "machine",
+	"name": "UltiMaker S3 0.4 nozzle",
+	"inherits": "UltiMaker S5 0.4 nozzle",
+	"from": "system",
+	"setting_id": "7zgjxDvC4cLh4tz7",
+	"instantiation": "true",
+	"printer_model": "UltiMaker S3",
+	"default_print_profile": "0.18mm Standard @UltiMaker S5",
+	"default_filament_profile": [
+		"Generic PLA @UltiMaker S"
+	],
+	"printable_area": [
+		"0x0",
+		"230x0",
+		"230x190",
+		"0x190"
+	],
+	"printable_height": "200"
+}

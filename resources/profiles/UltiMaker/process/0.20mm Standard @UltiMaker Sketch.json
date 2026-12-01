@@ -1,0 +1,15 @@
+{
+	"type": "process",
+	"name": "0.20mm Standard @UltiMaker Sketch",
+	"inherits": "0.18mm Standard @UltiMaker S5",
+	"from": "system",
+	"setting_id": "BKUd9xG74UVJBnvV",
+	"instantiation": "true",
+	"layer_height": "0.2",
+	"initial_layer_print_height": "0.2",
+	"compatible_printers": [
+		"UltiMaker Sketch 0.4 nozzle",
+		"UltiMaker Sketch Large 0.4 nozzle",
+		"UltiMaker Sketch Sprint 0.4 nozzle"
+	]
+}

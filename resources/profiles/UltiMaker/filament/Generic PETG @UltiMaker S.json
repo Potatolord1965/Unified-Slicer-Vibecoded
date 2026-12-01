@@ -1,0 +1,17 @@
+{
+	"type": "filament",
+	"name": "Generic PETG @UltiMaker S",
+	"inherits": "Generic PETG @UltiMaker 2 0.4 nozzle",
+	"from": "system",
+	"setting_id": "f3YSFtfxY05FDSeA",
+	"instantiation": "true",
+	"compatible_printers": [
+		"UltiMaker S3 0.4 nozzle",
+		"UltiMaker S5 0.4 nozzle",
+		"UltiMaker S5 0.4 nozzle - Single Extruder",
+		"UltiMaker S6 0.4 nozzle",
+		"UltiMaker S7 0.4 nozzle",
+		"UltiMaker S8 0.4 nozzle",
+		"UltiMaker Factor 4 0.4 nozzle"
+	]
+}

@@ -52,6 +52,7 @@ wxString provider_purpose(const std::string& id)
         {"elegoo", L("Elegoo printers and Nexprint")},
         {"creality", L("Creality Cloud printers")},
         {"snapmaker", L("Snapmaker printers")},
+        {"ultimaker", L("UltiMaker printers (Digital Factory)")},
         {"markforged", L("Markforged printers (Eiger)")},
     };
     const auto it = purposes.find(id);

@@ -8,5 +8,5 @@
 	"bed_model": "ultimaker_s5_buildplate_model.stl",
 	"bed_texture": "ultimaker_s5_buildplate_texture.svg",
 	"hotend_model": "ultimaker_hotend.stl",
-	"default_materials": "Generic ABS @System;Generic PETG @System;Generic PLA @System"
+	"default_materials": "Generic ABS @UltiMaker S;Generic PETG @UltiMaker S;Generic PLA @UltiMaker S"
 }

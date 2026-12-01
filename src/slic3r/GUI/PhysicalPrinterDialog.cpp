@@ -219,7 +219,8 @@ void PhysicalPrinterDialog::build_printhost_settings(ConfigOptionsGroup* m_optgr
                 return;
             }
 
-            BonjourDialog dialog(this, Preset::printer_technology(*m_config));
+            const bool ultimaker = m_config->opt_enum<PrintHostType>("host_type") == htUltiMaker;
+            BonjourDialog dialog(this, Preset::printer_technology(*m_config), ultimaker ? "ultimaker" : "octoprint");
             if (dialog.show_and_lookup()) {
                 m_optgroup->set_value("print_host", dialog.get_selected(), true);
                 m_optgroup->get_field("print_host")->field_changed();

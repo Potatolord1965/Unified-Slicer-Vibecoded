@@ -1,0 +1,10 @@
+{
+	"type": "machine_model",
+	"name": "UltiMaker Sketch Sprint",
+	"model_id": "UltiMaker-Sketch-Sprint",
+	"nozzle_diameter": "0.4",
+	"machine_tech": "FFF",
+	"family": "UltiMaker",
+	"hotend_model": "ultimaker_hotend.stl",
+	"default_materials": "Generic ABS @System;Generic PETG @System;Generic PLA @System"
+}
