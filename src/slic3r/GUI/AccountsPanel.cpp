@@ -13,6 +13,7 @@
 #include <wx/stattext.h>
 #include <wx/textdlg.h>
 
+#include "slic3r/GUI/DeviceHub/BambuLiveAccounts.hpp"
 #include "slic3r/GUI/DeviceHub/CloudPrinterProvider.hpp"
 #include "slic3r/GUI/DeviceHub/DeviceHubPanel.hpp"
 #include "slic3r/GUI/GUI.hpp"
@@ -171,6 +172,22 @@ void AccountsPanel::rebuild()
         // Several accounts: the service row adds one, and each account has a row of its own.
         const std::vector<CloudAccountInfo> accounts = p->is_logged_in() ? p->accounts() : std::vector<CloudAccountInfo>();
         row.add_account = [wp](wxWindow* parent) { if (auto s = wp.lock()) s->add_account(parent); };
+        // Bambu Lab's plug-in connects one account; Open Bambu Networking connects them all.
+        if (p->id() == BBL_CLOUD_PROVIDER && BambuLiveAccounts::available())
+            row.extras.push_back({[wp] {
+                                      auto s = wp.lock();
+                                      if (!s || !s->is_available() || !s->is_logged_in())
+                                          return wxString();
+                                      if (BambuLiveAccounts::loaded())
+                                          return _L("Use Bambu plug-in");
+                                      return s->accounts().size() > 1 ? _L("Keep all live") : wxString();
+                                  },
+                                  [](wxWindow* parent) {
+                                      if (BambuLiveAccounts::loaded())
+                                          BambuLiveAccounts::restore(parent);
+                                      else
+                                          BambuLiveAccounts::install(parent);
+                                  }});
         if (accounts.size() > 1)
             row.account = [wp] {
                 wxString names;

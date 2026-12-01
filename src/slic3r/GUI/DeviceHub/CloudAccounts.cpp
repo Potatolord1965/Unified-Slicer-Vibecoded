@@ -205,24 +205,23 @@ void CloudAccountSet::remove(const std::string& key, const std::function<void()>
     if (active)
         sign_out();
     nlohmann::json next;
-    bool           next_enabled = false;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         load_locked();
         m_accounts.erase(std::remove_if(m_accounts.begin(), m_accounts.end(), [&key](const SavedCloudAccount& a) { return a.key == key; }),
                          m_accounts.end());
-        save_locked();
         if (active) {
-            // The next account that is on; one that is off only when no other is left.
-            for (const SavedCloudAccount& a : m_accounts)
-                if (!a.data.is_null() && (next.is_null() || (a.enabled && !next_enabled))) {
-                    next         = a.data;
-                    next_enabled = a.enabled;
-                }
-            // That account is the only one left: it is on again.
-            if (!next_enabled && m_accounts.size() == 1)
-                m_accounts.front().enabled = true;
+            // The next account that is on, else the first one left, which is turned on.
+            auto it = std::find_if(m_accounts.begin(), m_accounts.end(), [](const SavedCloudAccount& a) { return !a.data.is_null() && a.enabled; });
+            if (it == m_accounts.end()) {
+                it = std::find_if(m_accounts.begin(), m_accounts.end(), [](const SavedCloudAccount& a) { return !a.data.is_null(); });
+                if (it != m_accounts.end())
+                    it->enabled = true;
+            }
+            if (it != m_accounts.end())
+                next = it->data;
         }
+        save_locked();
     }
     if (!next.is_null() && m_hooks.active_key().empty()) {
         m_hooks.apply(next);
@@ -302,7 +301,8 @@ OtherAccountPrinters::OtherAccountPrinters(std::string provider_id, Fetch fetch)
 
 std::vector<CloudPrinter> OtherAccountPrinters::merge(std::vector<CloudPrinter>                active,
                                                       const std::shared_ptr<CloudAccountSet>& set,
-                                                      wxString&                               error)
+                                                      wxString&                               error,
+                                                      bool                                    active_lists_all)
 {
     if (!set)
         return active;
@@ -363,9 +363,18 @@ std::vector<CloudPrinter> OtherAccountPrinters::merge(std::vector<CloudPrinter> 
     std::set<std::string> keys, ids;
     for (const SavedCloudAccount& a : others)
         keys.insert(a.key);
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (active_lists_all)
+        for (CloudPrinter& p : active)
+            for (const CloudPrinter& o : m_printers)
+                if (o.id == p.id && keys.count(o.account_key)) {
+                    p.name          = o.name;
+                    p.account_key   = o.account_key;
+                    p.account_label = o.account_label;
+                    break;
+                }
     for (const CloudPrinter& p : active)
         ids.insert(p.id);
-    std::lock_guard<std::mutex> lock(m_mutex);
     for (const CloudPrinter& p : m_printers)
         if (keys.count(p.account_key) && ids.insert(p.id).second)
             active.push_back(p);

@@ -15,4 +15,7 @@ bool verify(const std::string& message, const std::string& signature_base64, con
 // `file_name`, and returns false unless both are present.
 bool parse_checksum(const std::string& body, std::string& digest, std::string& file_name);
 
+// The SHA-256 of a file as lower-case hex, as sha256sum prints it; empty when it can't be read.
+std::string sha256_of_file(const std::string& path);
+
 }} // namespace Slic3r::UpdateSignature

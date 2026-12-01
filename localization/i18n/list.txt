@@ -46,6 +46,7 @@ src/slic3r/GUI/DeviceCore/DevNozzleRack.cpp
 src/slic3r/GUI/DeviceCore/DevNozzleRackCtrl.cpp
 src/slic3r/GUI/DeviceCore/DevUtil.h
 src/slic3r/GUI/DeviceCore/DevUtil.cpp
+src/slic3r/GUI/DeviceHub/BambuLiveAccounts.cpp
 src/slic3r/GUI/DeviceHub/BuiltinCloudProviders.cpp
 src/slic3r/GUI/DeviceHub/CloudPrinterProvider.cpp
 src/slic3r/GUI/DeviceHub/DeviceHubPanel.cpp

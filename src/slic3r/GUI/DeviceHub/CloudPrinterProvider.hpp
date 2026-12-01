@@ -119,6 +119,9 @@ public:
     // dialog, Printer page and MakerWorld use the active account): opening a printer makes its
     // account the active one (use_account_of()).
     virtual bool                  accounts_at_once() const { return false; }
+    // True when the service's own printer page reaches every account's printers, so opening one
+    // never makes its account the active one.
+    virtual bool                  opens_any_account() const { return false; }
     // The saved accounts, for the send backends; null for a provider with a single account.
     std::shared_ptr<CloudAccountSet> account_set() const { return m_account_set; }
 

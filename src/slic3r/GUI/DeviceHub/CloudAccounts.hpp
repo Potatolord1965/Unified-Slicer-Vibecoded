@@ -114,7 +114,12 @@ public:
     // The active account's printers (tagged with it) followed by the other accounts' printers known
     // now. Starts a fetch when one is due; the provider is notified when it ends. `error` gets the
     // accounts whose printers could not be listed. A printer two accounts share is listed once.
-    std::vector<CloudPrinter> merge(std::vector<CloudPrinter> active, const std::shared_ptr<CloudAccountSet>& set, wxString& error);
+    // `active_lists_all`: the active list holds the other accounts' printers too (Open Bambu
+    // Networking); each of those is tagged with, and named as, the account whose own list has it.
+    std::vector<CloudPrinter> merge(std::vector<CloudPrinter>                active,
+                                    const std::shared_ptr<CloudAccountSet>& set,
+                                    wxString&                               error,
+                                    bool                                    active_lists_all = false);
     // Fetches again on the next merge(), e.g. after the active account changed.
     void                      invalidate() { m_last_fetch = 0; }
 

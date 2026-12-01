@@ -4,9 +4,10 @@
 # nothing taken from Bambu's software is compiled in (OBN_EMBED_SECRET=OFF).
 #
 # Pull requests only build and test it. On main (and by hand) it is published to the
-# bambu-network-latest prerelease, one file per platform, each with a .sha256 signed by the
-# UPDATE_SIGNING_KEY secret (as release_unified.yml signs app releases). The app installs a file
-# only when that signature checks out against RELEASE_PUBLIC_KEY. See docs/HLSD/bambu-network.md.
+# bambu-network-latest prerelease, one file per platform named with its plug-in series, each with
+# a .sha256 signed by the UPDATE_SIGNING_KEY secret (as release_unified.yml signs app releases).
+# The app installs a file only when that signature checks out against RELEASE_PUBLIC_KEY.
+# See docs/HLSD/bambu-network.md.
 
 name: Bambu network library
 
@@ -128,13 +129,15 @@ jobs:
         with:
           path: artifacts
 
+      # The plug-in series is in each name: the app takes only a library of the series it calls.
       - name: Name the files
         run: |
           set -euo pipefail
+          source bambu-network/upstream.env
           mkdir -p dist
-          cp artifacts/lib-win_x64/bambu_networking.dll dist/bambu_networking-win_x64.dll
-          cp artifacts/lib-linux_x64/libbambu_networking.so dist/libbambu_networking-linux_x64.so
-          cp artifacts/lib-macos_arm64/libbambu_networking.dylib dist/libbambu_networking-macos_arm64.dylib
+          cp artifacts/lib-win_x64/bambu_networking.dll "dist/bambu_networking_${OBN_ABI}-win_x64.dll"
+          cp artifacts/lib-linux_x64/libbambu_networking.so "dist/libbambu_networking_${OBN_ABI}-linux_x64.so"
+          cp artifacts/lib-macos_arm64/libbambu_networking.dylib "dist/libbambu_networking_${OBN_ABI}-macos_arm64.dylib"
           (cd dist && for f in *; do sha256sum "$f" > "$f.sha256"; done)
           ls -l dist
 

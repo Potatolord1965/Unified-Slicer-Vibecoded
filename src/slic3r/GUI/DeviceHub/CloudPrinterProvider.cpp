@@ -86,7 +86,7 @@ bool CloudPrinterProvider::set_account_enabled(const std::string& key, bool enab
 
 bool CloudPrinterProvider::use_account_of(wxWindow* parent, const CloudPrinter& printer)
 {
-    if (!m_account_set || printer.account_key.empty() || printer.account_key == m_account_set->active_key())
+    if (!m_account_set || opens_any_account() || printer.account_key.empty() || printer.account_key == m_account_set->active_key())
         return true;
     if (switch_account(printer.account_key))
         return true;

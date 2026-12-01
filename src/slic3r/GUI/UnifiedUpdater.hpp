@@ -8,6 +8,9 @@
 
 namespace Slic3r { namespace GUI {
 
+// The GitHub repository whose releases this build follows.
+inline constexpr const char* UNIFIED_UPDATE_REPO = "Potatolord1965/Unified-Slicer-Vibecoded";
+
 // Keeps Unified Slicer up to date from this project's own GitHub releases.
 //
 // Every engine change (OrcaSlicer, the Elegoo, Creality, Bambu and Unlayered code) reaches users

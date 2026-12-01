@@ -64,6 +64,7 @@
 #include <libslic3r/Config.hpp>
 #include "slic3r/GUI/Widgets/StateColor.hpp"
 #include "slic3r/GUI/AccentColor.hpp"
+#include "slic3r/GUI/DeviceHub/BambuLiveAccounts.hpp"
 #include <ostream>
 #include <new>
 #include "libslic3r/Exception.hpp"
@@ -2356,6 +2357,9 @@ void GUI_App::init_networking_callbacks()
                 if (is_closing())
                     return;
                 BOOST_LOG_TRIVIAL(trace) << "static: server connected";
+                // Open Bambu Networking connects the other saved accounts next to this one.
+                if (provider == BBL_CLOUD_PROVIDER)
+                    BambuLiveAccounts::sync();
                 if (provider != this->get_printer_cloud_provider()) {
                     return;
                 }
