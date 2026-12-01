@@ -9,15 +9,18 @@
 #include "libslic3r/Preset.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "slic3r/Utils/FilamentTracker.hpp"
+#include "Widgets/WebViewHostDialog.hpp"
 
 #include <algorithm>
 #include <exception>
+#include <iterator>
 #include <set>
 #include <string>
 #include <vector>
 
 #include <boost/log/trivial.hpp>
 #include <wx/app.h>
+#include <wx/event.h>
 #include <wx/gdicmn.h>
 #include <wx/window.h>
 
