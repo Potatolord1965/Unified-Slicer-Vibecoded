@@ -1,0 +1,174 @@
+# Builds the Bambu network library the Accounts tab can install in place of Bambu Lab's plug-in:
+# Open Bambu Networking at the commit in bambu-network/upstream.env with the patches in
+# bambu-network/patches, which keep every saved Bambu account connected at once. Clean-room build:
+# nothing taken from Bambu's software is compiled in (OBN_EMBED_SECRET=OFF).
+#
+# Pull requests only build and test it. On main (and by hand) it is published to the
+# bambu-network-latest prerelease, one file per platform, each with a .sha256 signed by the
+# UPDATE_SIGNING_KEY secret (as release_unified.yml signs app releases). The app installs a file
+# only when that signature checks out against RELEASE_PUBLIC_KEY. See docs/HLSD/bambu-network.md.
+
+name: Bambu network library
+
+on:
+  push:
+    branches: [main]
+    paths: ['bambu-network/**', '.github/workflows/bambu_network.yml']
+  pull_request:
+    paths: ['bambu-network/**', '.github/workflows/bambu_network.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bambu-network-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - plat: win_x64
+            os: windows-2022
+            lib: bambu_networking.dll
+          - plat: linux_x64
+            os: ubuntu-24.04
+            lib: libbambu_networking.so
+          - plat: macos_arm64
+            os: macos-14
+            lib: libbambu_networking.dylib
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: self
+
+      - name: Read the upstream pin
+        id: pin
+        shell: bash
+        run: grep -E '^OBN_(REPO|COMMIT|ABI)=' self/bambu-network/upstream.env >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.pin.outputs.OBN_REPO }}
+          ref: ${{ steps.pin.outputs.OBN_COMMIT }}
+          path: obn
+
+      - name: Apply the patches
+        shell: bash
+        working-directory: obn
+        run: |
+          set -e
+          for p in ../self/bambu-network/patches/*.patch; do echo "applying $p"; git apply "$p"; done
+
+      - name: Dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake pkg-config git \
+            libcjson-dev uthash-dev libcurl4-openssl-dev libssl-dev zlib1g-dev
+
+      - name: Dependencies (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          for pkg in pkg-config cmake openssl@3 uthash; do brew list "$pkg" &>/dev/null || brew install "$pkg"; done
+          echo "OPENSSL_ROOT_DIR=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
+          echo "PKG_CONFIG_PATH=$(brew --prefix openssl@3)/lib/pkgconfig" >> "$GITHUB_ENV"
+
+      - name: Build and test (Linux, macOS)
+        if: runner.os != 'Windows'
+        working-directory: obn
+        run: |
+          ./configure --build-type=Release --enable-tests --no-conf-patch \
+            --with-version="${{ steps.pin.outputs.OBN_ABI }}.99" --cmake-arg=-DOBN_EMBED_SECRET=OFF
+          make -j"$( (nproc || sysctl -n hw.ncpu) 2>/dev/null )"
+          make test
+          mkdir -p ../out && cp "build/${{ matrix.lib }}" ../out/
+          # macOS loads an unsigned dylib only with an (ad-hoc) signature.
+          if [ "$RUNNER_OS" = macOS ]; then codesign --force -s - "../out/${{ matrix.lib }}"; fi
+
+      - name: Build and test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: obn
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $staging = Join-Path $env:GITHUB_WORKSPACE "install"
+          .\configure.ps1 -ClientType bambu_studio -WithVersion "${{ steps.pin.outputs.OBN_ABI }}.99" -Prefix $staging `
+            -Architecture x64 -VcpkgRoot $env:VCPKG_INSTALLATION_ROOT -VcpkgTriplet x64-windows-static-md `
+            -PatchConf:$false -RegisterDShowFilter:$false -EnableTests:$true -CMakeArg @('-DOBN_EMBED_SECRET=OFF')
+          cmake --build build --config Release --parallel
+          Push-Location build; ctest -C Release --output-on-failure; if ($LASTEXITCODE) { exit $LASTEXITCODE }; Pop-Location
+          cmake --install build --config Release
+          New-Item -ItemType Directory -Force -Path ..\out | Out-Null
+          Copy-Item (Join-Path $staging 'plugins\${{ matrix.lib }}') ..\out\
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lib-${{ matrix.plat }}
+          path: out/${{ matrix.lib }}
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Name the files
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp artifacts/lib-win_x64/bambu_networking.dll dist/bambu_networking-win_x64.dll
+          cp artifacts/lib-linux_x64/libbambu_networking.so dist/libbambu_networking-linux_x64.so
+          cp artifacts/lib-macos_arm64/libbambu_networking.dylib dist/libbambu_networking-macos_arm64.dylib
+          (cd dist && for f in *; do sha256sum "$f" > "$f.sha256"; done)
+          ls -l dist
+
+      - name: Sign the checksums
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$UPDATE_SIGNING_KEY" ]; then
+            echo "::error::No UPDATE_SIGNING_KEY secret: the app installs only signed files."
+            exit 1
+          fi
+          key="$RUNNER_TEMP/update_signing_key.pem"
+          (umask 077 && printf '%s\n' "$UPDATE_SIGNING_KEY" > "$key")
+          expected=$(sed -n 's/.*RELEASE_PUBLIC_KEY = "\([^"]*\)".*/\1/p' src/slic3r/Utils/UpdateSignature.cpp)
+          actual=$(openssl pkey -in "$key" -pubout -outform DER | tail -c 32 | base64 -w0)
+          if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
+            rm -f "$key"
+            echo "::error::UPDATE_SIGNING_KEY does not match RELEASE_PUBLIC_KEY in src/slic3r/Utils/UpdateSignature.cpp."
+            exit 1
+          fi
+          openssl pkey -in "$key" -pubout -out "$RUNNER_TEMP/pub.pem"
+          for sum in dist/*.sha256; do
+            openssl pkeyutl -sign -inkey "$key" -rawin -in "$sum" | base64 -w0 > "$sum.sig"
+            base64 -d "$sum.sig" > "$RUNNER_TEMP/sig.bin"
+            openssl pkeyutl -verify -pubin -inkey "$RUNNER_TEMP/pub.pem" -rawin -in "$sum" -sigfile "$RUNNER_TEMP/sig.bin"
+          done
+          rm -f "$key"
+
+      - name: Update the bambu-network-latest prerelease
+        run: |
+          set -euo pipefail
+          source bambu-network/upstream.env
+          gh release delete bambu-network-latest --repo "$REPO" --yes --cleanup-tag || true
+          gh release create bambu-network-latest dist/* --repo "$REPO" --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "Bambu network library (all accounts at once) – latest" \
+            --notes "Open Bambu Networking ${OBN_COMMIT:0:7} ($OBN_REPO) with the patches in bambu-network/patches, built from $GITHUB_SHA. Clean-room build. Installed from the Accounts tab of Unified Slicer; AGPL-3.0, source: https://github.com/$OBN_REPO and this repository."

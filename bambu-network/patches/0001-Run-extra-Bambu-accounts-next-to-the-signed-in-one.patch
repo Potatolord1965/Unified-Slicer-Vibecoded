@@ -1,0 +1,925 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Unified Slicer <noreply@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 17:16:13 +0000
+Subject: [PATCH] Run extra Bambu accounts next to the signed-in one
+
+A slicer that keeps several Bambu accounts (Unified Slicer) hands their
+tokens over with obn_multi_account_set(). The library keeps them in memory
+only; storing and refreshing them stays the slicer's job.
+
+- One CloudSession per extra account, configured when the account is set
+  and started and stopped with the signed-in session. It never reports to
+  on_server_connected.
+- get_user_print_info appends each account's printers ("[label] name"),
+  skipping printers an earlier account lists, and records their owner.
+  An extra account's HTTP errors never reach on_http_error.
+- Subscribe, unsubscribe, publish, the pushall kickstart, cloud print, the
+  /user/ttcode camera mint, rename, unbind and print history use the
+  owning account's session or token.
+- Exports obn_multi_account_version / _set / _status (C types only).
+
+Without extra accounts nothing changes.
+---
+ CMakeLists.txt                |   3 +
+ include/obn/agent.hpp         |  38 +++++
+ include/obn/multi_account.hpp |  42 ++++++
+ src/abi_http.cpp              |  84 ++++++++---
+ src/agent.cpp                 |  54 +++++--
+ src/bind_cloud.cpp            |   9 +-
+ src/cloud_print.cpp           |   3 +-
+ src/multi_account.cpp         | 263 ++++++++++++++++++++++++++++++++++
+ tests/agent_test.cpp          |  78 ++++++++++
+ 9 files changed, 537 insertions(+), 37 deletions(-)
+ create mode 100644 include/obn/multi_account.hpp
+ create mode 100644 src/multi_account.cpp
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 58eeadc..8c0871d 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -386,6 +386,7 @@ add_library(bambu_networking SHARED
+     src/abi_track.cpp
+     src/abi_ft.cpp
+     src/agent.cpp
++    src/multi_account.cpp
+     src/auth.cpp
+     src/camera_probe.cpp
+     src/camera_url.cpp
+@@ -1026,6 +1027,7 @@ if(OBN_BUILD_TESTS)
+     # whole core has to be linked in.
+     set(OBN_TEST_CORE_SOURCES
+         src/agent.cpp
++        src/multi_account.cpp
+         src/appcert_cipher.cpp
+         src/appcert_fetch.cpp
+         src/auth.cpp
+@@ -1251,6 +1253,7 @@ if(OBN_BUILD_TESTS AND NOT WIN32)
+ 
+     add_executable(lan_live_test tests/lan_live_test.cpp
+         src/agent.cpp
++        src/multi_account.cpp
+         src/appcert_cipher.cpp
+         src/appcert_fetch.cpp
+         src/auth.cpp
+diff --git a/include/obn/agent.hpp b/include/obn/agent.hpp
+index 7bcbca3..6ddbfe8 100644
+--- a/include/obn/agent.hpp
++++ b/include/obn/agent.hpp
+@@ -14,6 +14,7 @@
+ #include <vector>
+ 
+ #include "obn/auth.hpp"
++#include "obn/multi_account.hpp"
+ #include "obn/state.hpp"
+ #include "obn/bambu_networking.hpp"
+ #include "obn/mqtt_client.hpp"
+@@ -492,6 +493,26 @@ public:
+     // Studio's load_user_preset().
+     std::string cloud_user_id() const;
+ 
++    // ------------------------------------------------------------------
++    // Extra Bambu accounts (multi_account.hpp)
++    // ------------------------------------------------------------------
++    // Replaces the extra accounts. An account whose token changed gets a new
++    // cloud session; one equal to the signed-in account is skipped. Sessions
++    // run while the signed-in account's runs. Returns how many are kept.
++    int set_extra_accounts(std::vector<multi_account::Account> accounts);
++    std::vector<multi_account::Account> extra_accounts() const;
++    // dev_id -> user id of the extra account that lists it, from
++    // get_user_print_info. Printers not in it are the signed-in account's.
++    void set_extra_device_owners(std::map<std::string, std::string> owners);
++    bool is_extra_device(const std::string& dev_id) const;
++    // The signed-in session, with the user id and token of the account that
++    // dev_id belongs to.
++    obn::auth::Session session_for_device(const std::string& dev_id) const;
++    // cloud_api_http_headers() with that account's Bearer.
++    std::map<std::string, std::string> cloud_api_http_headers_for(const std::string& dev_id) const;
++    // The status JSON of obn_multi_account_status().
++    std::string extra_accounts_status() const;
++
+ private:
+     BBL::OnMessageFn           make_cloud_message_callback();
+     BBL::GetSubscribeFailureFn make_cloud_subscribe_failure_callback();
+@@ -617,6 +638,23 @@ private:
+     void shutdown_lan_session();
+     std::shared_ptr<ssdp::Discovery> discovery_;
+     std::shared_ptr<CloudSession>   cloud_session_;
++    // Extra accounts by user id. Each session is configured as soon as the
++    // account is set, so subscriptions made before it starts are kept, and is
++    // started and stopped with cloud_session_ (same take-out-then-stop() rule).
++    struct ExtraCloud {
++        multi_account::Account        account;
++        std::shared_ptr<CloudSession> session;
++    };
++    std::map<std::string, ExtraCloud>  extra_clouds_;
++    std::map<std::string, std::string> extra_dev_owner_; // dev_id -> user id
++    // The session MQTT traffic for dev_id goes through. Caller holds mu_.
++    std::shared_ptr<CloudSession> cloud_session_for_locked_(const std::string& dev_id) const;
++    // cloud_session_ and the extra accounts' sessions. Caller holds mu_.
++    std::vector<std::shared_ptr<CloudSession>> cloud_sessions_locked_() const;
++    // Starts the extra accounts' sessions that are not running.
++    void start_extra_sessions_();
++    // Stops them (they keep their subscriptions for the next start).
++    void stop_extra_sessions_();
+     // Lazy localhost HTTP server that hands cover PNGs to Studio's
+     // wxWebRequest. Only spun up when we first mint a synthetic
+     // subtask id; destructor joins its accept loop.
+diff --git a/include/obn/multi_account.hpp b/include/obn/multi_account.hpp
+new file mode 100644
+index 0000000..1eff798
+--- /dev/null
++++ b/include/obn/multi_account.hpp
+@@ -0,0 +1,42 @@
++#pragma once
++
++// Bambu accounts that run next to the signed-in one.
++//
++// The slicer signs in to one Bambu account. A slicer that keeps more (Unified
++// Slicer does) hands their tokens over with obn_multi_account_set(); the
++// library keeps them in memory only and never writes them to disk, so storing
++// and refreshing them stays the slicer's job. For each account the agent runs
++// a cloud MQTT session of its own, get_user_print_info lists the account's
++// printers after the signed-in account's ones, and everything for one of those
++// printers (MQTT commands, cloud print, the camera, rename, unbind, print
++// history) goes through that account's session and token. An HTTP error on an
++// extra account's printer is not passed to on_http_error, so it can never sign
++// the slicer out. Without extra accounts nothing changes.
++//
++// Exports (C linkage, plain C types):
++//   int obn_multi_account_version(void)                  -> 1
++//   int obn_multi_account_set(const char* accounts_json) -> accounts kept, < 0 on error
++//   int obn_multi_account_status(char* buf, int size)    -> length of the status JSON
++// accounts_json: {"accounts":[{"user_id":"..","access_token":"..","label":".."}]}
++// status JSON:   {"accounts":[{"user_id":"..","started":true,"connected":true,"printers":2}]}
++
++#include <string>
++#include <vector>
++
++namespace obn::multi_account {
++
++struct Account {
++    std::string user_id;
++    std::string access_token;
++    // Shown before the account's printer names ("[Work] P1S"); empty for none.
++    std::string label;
++};
++
++// Reads the accounts_json above. Entries without a user id or a token, and
++// repeats of a user id, are skipped. False when the text is not that shape.
++bool parse_accounts(const std::string& json, std::vector<Account>& out, std::string* err = nullptr);
++
++// "[label] name", or the name alone when the label is empty.
++std::string labelled_name(const std::string& label, const std::string& name);
++
++} // namespace obn::multi_account
+diff --git a/src/abi_http.cpp b/src/abi_http.cpp
+index 80f9a3f..373b5dc 100644
+--- a/src/abi_http.cpp
++++ b/src/abi_http.cpp
+@@ -1,4 +1,5 @@
+ #include <map>
++#include <set>
+ #include <sstream>
+ #include <string>
+ #include <vector>
+@@ -13,6 +14,7 @@
+ #include "obn/http_client.hpp"
+ #include "obn/json_lite.hpp"
+ #include "obn/log.hpp"
++#include "obn/multi_account.hpp"
+ #include "obn/queue_api.hpp"
+ 
+ using obn::as_agent;
+@@ -100,20 +102,26 @@ std::string dump_or_null(const obn::json::Value& v)
+ //
+ // Security note: dev_access_code is the LAN MQTT password (also shown
+ // on the printer display). It is returned in plaintext from this endpoint.
+-std::string remap_bind_payload(
++//
++// Returns the device objects, comma-separated, without the envelope, so the
++// lists of several accounts can be joined (multi_account.hpp). A dev_id
++// already in `seen` is skipped, and each one listed is added to it; `label`
++// goes before every dev_name.
++std::string remap_bind_devices(
+     const std::string& raw_body,
+     std::vector<std::string>* out_dev_ids,
+-    std::vector<std::pair<std::string, std::string>>* out_access_codes)
++    std::vector<std::pair<std::string, std::string>>* out_access_codes,
++    std::set<std::string>* seen = nullptr,
++    const std::string& label = {})
+ {
+     std::string perr;
+     auto root = obn::json::parse(raw_body, &perr);
+     if (!root) {
+         OBN_WARN("get_user_print_info: bad JSON from server: %s", perr.c_str());
+-        return R"({"devices":[]})";
++        return {};
+     }
+ 
+     std::ostringstream out;
+-    out << "{\"message\":\"success\",\"devices\":[";
+     // Copy the devices array out of the temporary Value to avoid
+     // dangling reference (as_array() returns a reference to storage
+     // owned by the temporary returned from find()).
+@@ -121,17 +129,18 @@ std::string remap_bind_payload(
+     const auto& devs = devs_v.as_array();
+     bool first = true;
+     for (const auto& d : devs) {
++        // Required by Studio's parser.
++        const auto dev_id = d.find("dev_id").as_string();
++        if (seen && !dev_id.empty() && !seen->insert(dev_id).second) continue;
+         if (!first) out << ',';
+         first = false;
+         out << '{';
+-        // Required by Studio's parser.
+-        const auto dev_id = d.find("dev_id").as_string();
+         if (out_dev_ids && !dev_id.empty()) out_dev_ids->push_back(dev_id);
+         out << "\"dev_id\":"          << obn::json::escape(dev_id) << ',';
+         {
+             auto dn = d.find("dev_name");
+-            out << "\"dev_name\":" << obn::json::escape(
+-                !dn.is_null() ? dn.as_string() : d.find("name").as_string()) << ',';
++            out << "\"dev_name\":" << obn::json::escape(obn::multi_account::labelled_name(
++                label, !dn.is_null() ? dn.as_string() : d.find("name").as_string())) << ',';
+         }
+         {
+             auto on = d.find("dev_online");
+@@ -161,10 +170,14 @@ std::string remap_bind_payload(
+             out << ",\"dev_structure\":" << obn::json::escape(v.as_string());
+         out << '}';
+     }
+-    out << "]}";
+     return out.str();
+ }
+ 
++std::string devices_envelope(const std::string& devices)
++{
++    return "{\"message\":\"success\",\"devices\":[" + devices + "]}";
++}
++
+ // Count devices in a /print or /bind response envelope.
+ size_t count_devices(const std::string& raw_body)
+ {
+@@ -178,12 +191,15 @@ size_t count_devices(const std::string& raw_body)
+ 
+ namespace {
+ 
++// out_devices gets the device objects without the envelope (remap_bind_devices).
+ bool fetch_user_print_info(obn::Agent* a,
+                            const obn::auth::Session& s,
+                            const std::string& path,
+                            obn::http::Response* out_resp,
+-                           std::string* out_mapped,
+-                           std::vector<std::string>* out_dev_ids)
++                           std::string* out_devices,
++                           std::vector<std::string>* out_dev_ids,
++                           std::set<std::string>* seen = nullptr,
++                           const std::string& label = {})
+ {
+     const std::string url = obn::cloud::api_host(a->cloud_region()) + path;
+     std::map<std::string, std::string> hdrs{
+@@ -193,10 +209,10 @@ bool fetch_user_print_info(obn::Agent* a,
+     if (out_resp) *out_resp = resp;
+     if (resp.status_code != 200 || resp.body.empty()) return false;
+ 
+-    std::vector<std::pair<std::string, std::string>> access_codes;
+-    std::string mapped = remap_bind_payload(resp.body, out_dev_ids,
+-                                            &access_codes);
+     if (count_devices(resp.body) == 0) return false;
++    std::vector<std::pair<std::string, std::string>> access_codes;
++    std::string mapped = remap_bind_devices(resp.body, out_dev_ids,
++                                            &access_codes, seen, label);
+ 
+     // Remember the LAN access code per device so camera_url_for() can mint
+     // bambu:///local URLs (file browser / liveview over LAN) even when no
+@@ -206,7 +222,7 @@ bool fetch_user_print_info(obn::Agent* a,
+ 
+     obn::queue::note_devices_from_cloud(resp.body);
+ 
+-    if (out_mapped) *out_mapped = std::move(mapped);
++    if (out_devices) *out_devices = std::move(mapped);
+     return true;
+ }
+ 
+@@ -254,8 +270,40 @@ OBN_ABI int bambu_network_get_user_print_info(void* agent,
+     }
+     if (!ok) {
+         OBN_WARN("get_user_print_info: both endpoints returned no devices");
+-        mapped = R"({"message":"success","devices":[]})";
++        mapped.clear();
++    }
++
++    // The extra accounts' printers after the signed-in account's ones, each
++    // remembered as that account's (multi_account.hpp). A printer an earlier
++    // account lists is not listed again. A failing extra account is left out
++    // quietly: its errors never reach on_http_error.
++    std::set<std::string>              seen(dev_ids.begin(), dev_ids.end());
++    std::map<std::string, std::string> owners;
++    for (const auto& acc : a->extra_accounts()) {
++        obn::auth::Session es;
++        es.user_id      = acc.user_id;
++        es.access_token = acc.access_token;
++        obn::http::Response      er;
++        std::vector<std::string> ids;
++        std::string              devices;
++        if (!fetch_user_print_info(a, es, print_path, &er, &devices, &ids, &seen, acc.label) &&
++            er.error.empty() && er.status_code == 200) {
++            ids.clear();
++            fetch_user_print_info(a, es, bind_path, &er, &devices, &ids, &seen, acc.label);
++        }
++        if (!er.error.empty() || er.status_code != 200) {
++            OBN_WARN("get_user_print_info: extra account %s: HTTP %ld %s",
++                     acc.user_id.c_str(), er.status_code, er.error.c_str());
++            continue;
++        }
++        if (!devices.empty()) mapped += (mapped.empty() ? "" : ",") + devices;
++        for (const auto& d : ids) {
++            owners[d] = acc.user_id;
++            dev_ids.push_back(d);
++        }
+     }
++    a->set_extra_device_owners(std::move(owners));
++    mapped = devices_envelope(mapped);
+ 
+     OBN_INFO("get_user_print_info: mapped %zu -> %zu bytes, %zu device(s)",
+              resp.body.size(), mapped.size(), dev_ids.size());
+@@ -317,7 +365,9 @@ OBN_ABI int bambu_network_get_user_tasks(void* agent,
+         path << "&deviceId=" << obn::http::url_encode(params.dev_id);
+ 
+     const std::string url = obn::cloud::api_host(a->cloud_region()) + path.str();
+-    auto hdrs = a->cloud_api_http_headers();
++    // A printer of an extra account: its history is that account's.
++    auto hdrs = params.dev_id.empty() ? a->cloud_api_http_headers()
++                                      : a->cloud_api_http_headers_for(params.dev_id);
+     OBN_INFO("get_user_tasks limit=%d offset=%d status=%d dev=%s",
+              params.limit, params.offset, params.status,
+              params.dev_id.empty() ? "-" : params.dev_id.c_str());
+diff --git a/src/agent.cpp b/src/agent.cpp
+index 1d8110d..b7a8b16 100644
+--- a/src/agent.cpp
++++ b/src/agent.cpp
+@@ -126,6 +126,7 @@ Agent::~Agent()
+     if (lan_watchdog_thread_.joinable()) lan_watchdog_thread_.join();
+     if (discovery_) discovery_->stop();
+     if (cloud_session_) cloud_session_->stop();
++    stop_extra_sessions_();
+ }
+ 
+ void Agent::schedule_deferred_disconnect()
+@@ -2031,7 +2032,9 @@ std::string Agent::remote_camera_url(const std::string& dev_id)
+         return {};
+     }
+ 
+-    const auto session = user_session_snapshot();
++    // The token of the account the printer belongs to (multi_account.hpp).
++    const auto session = session_for_device(
++        obn::camera::parse_packed_dev_key(dev_id).serial);
+     if (session.access_token.empty()) {
+         OBN_WARN("camera_url(remote): no cloud token for dev=%s", dev_id.c_str());
+         return {};
+@@ -3628,7 +3631,9 @@ int Agent::connect_cloud()
+ 
+     auto on_sub_fail_cb = make_cloud_subscribe_failure_callback();
+ 
+-    return session->start(on_connected_cb, on_msg_cb, on_sub_fail_cb);
++    const int rc = session->start(on_connected_cb, on_msg_cb, on_sub_fail_cb);
++    start_extra_sessions_();
++    return rc;
+ }
+ 
+ int Agent::disconnect_cloud()
+@@ -3659,6 +3664,7 @@ int Agent::disconnect_cloud()
+         }
+     }
+     if (sess) sess->stop();
++    stop_extra_sessions_();
+     // Release cached RSA pubkeys learned during this cloud session.
+     for (const auto& d : devs) cert_store::forget_printer(d);
+     for (const auto& d : devs) obn::queue::note_disconnected(d);
+@@ -3700,20 +3706,28 @@ int Agent::cloud_add_subscribe(const std::vector<std::string>& dev_ids)
+ {
+     std::shared_ptr<CloudSession> sess;
+     std::vector<std::string> filtered;
++    // Printers of extra accounts subscribe on their own account's session.
++    std::map<std::shared_ptr<CloudSession>, std::vector<std::string>> extra;
+     {
+         std::lock_guard<std::mutex> lk(mu_);
+         sess = cloud_session_;
+         // Do not skip devices under LAN priority: cloud subscription
+         // is required for Option B cloud print rescue (84033543 interception).
+         for (const auto& d : dev_ids) {
+-            filtered.push_back(d);
++            auto owner = cloud_session_for_locked_(d);
++            if (owner && owner != cloud_session_) extra[owner].push_back(d);
++            else filtered.push_back(d);
+         }
+     }
+-    if (!sess) {
++    for (auto& [owner, devs] : extra) owner->add_subscribe(devs);
++    if (!sess && !filtered.empty()) {
+         OBN_WARN("cloud_add_subscribe: no active cloud session");
+         return BAMBU_NETWORK_ERR_INVALID_HANDLE;
+     }
+-    if (filtered.empty()) return BAMBU_NETWORK_SUCCESS;
++    if (filtered.empty()) {
++        if (!extra.empty()) kickstart_cloud_status();
++        return BAMBU_NETWORK_SUCCESS;
++    }
+     int rc = sess->add_subscribe(filtered);
+     // Covers the other ordering: Studio subscribes on an already-connected
+     // session (device list refresh, LAN failback, multi-device page). When it
+@@ -3725,11 +3739,11 @@ int Agent::cloud_add_subscribe(const std::vector<std::string>& dev_ids)
+ 
+ int Agent::cloud_del_subscribe(const std::vector<std::string>& dev_ids)
+ {
+-    std::shared_ptr<CloudSession> sess;
++    std::map<std::shared_ptr<CloudSession>, std::vector<std::string>> by_session;
+     {
+         std::lock_guard<std::mutex> lk(mu_);
+-        sess = cloud_session_;
+         for (const auto& d : dev_ids) {
++            if (auto owner = cloud_session_for_locked_(d)) by_session[owner].push_back(d);
+             cloud_connected_devs_.erase(d);
+             cloud_notified_devs_.erase(d);
+             cloud_kickstarted_devs_.erase(d);
+@@ -3737,8 +3751,12 @@ int Agent::cloud_del_subscribe(const std::vector<std::string>& dev_ids)
+             app_cert_install_cooldown_.erase(d);
+         }
+     }
+-    if (!sess) return BAMBU_NETWORK_SUCCESS;
+-    return sess->del_subscribe(dev_ids);
++    int rc = BAMBU_NETWORK_SUCCESS;
++    for (auto& [sess, devs] : by_session) {
++        const int r = sess->del_subscribe(devs);
++        if (r != BAMBU_NETWORK_SUCCESS) rc = r;
++    }
++    return rc;
+ }
+ 
+ // Stock kickstart shape (research/06.02 + research/12.01): constant
+@@ -3751,18 +3769,23 @@ void Agent::kickstart_cloud_status()
+ {
+     if (!obn::config::current().cloud_pushall_on_connect) return;
+ 
+-    std::shared_ptr<CloudSession> sess;
++    std::vector<std::shared_ptr<CloudSession>> sessions;
+     {
+         std::lock_guard<std::mutex> lk(mu_);
+-        sess = cloud_session_;
++        // The signed-in account's session and the extra accounts' ones.
++        sessions = cloud_sessions_locked_();
+     }
+     // Only bootstrap devices whose report subscription is already live: a
+     // reply to a topic nobody listens on is lost, which is exactly the trap
+     // of publishing straight after add_subscribe (that runs before CONNACK).
+-    if (!sess || !sess->is_connected()) return;
+-
+     // Queried before taking mu_ so the two mutexes are never nested.
+-    const std::vector<std::string> active = sess->active_devices();
++    std::vector<std::string> active;
++    for (const auto& sess : sessions) {
++        if (!sess->is_connected()) continue;
++        const std::vector<std::string> devs = sess->active_devices();
++        active.insert(active.end(), devs.begin(), devs.end());
++    }
++    if (active.empty()) return;
+     std::vector<std::string>       pending;
+     {
+         std::lock_guard<std::mutex> lk(mu_);
+@@ -3792,7 +3815,8 @@ int Agent::cloud_send_message(const std::string& dev_id,
+     std::shared_ptr<CloudSession> sess;
+     {
+         std::lock_guard<std::mutex> lk(mu_);
+-        sess = cloud_session_;
++        // An extra account's printer goes through that account's session.
++        sess = cloud_session_for_locked_(dev_id);
+     }
+     if (!sess) {
+         OBN_WARN("cloud_send_message: no active cloud session for %s",
+diff --git a/src/bind_cloud.cpp b/src/bind_cloud.cpp
+index fd525ae..45c1bca 100644
+--- a/src/bind_cloud.cpp
++++ b/src/bind_cloud.cpp
+@@ -231,7 +231,8 @@ int modify_printer_name(Agent* agent, const std::string& dev_id,
+ {
+     if (!agent || !agent->user_logged_in())
+         return BAMBU_NETWORK_ERR_MODIFY_PRINTER_NAME_FAILED;
+-    auto hdrs = agent->cloud_api_http_headers();
++    // A printer of an extra account is renamed with that account's token.
++    auto hdrs = agent->cloud_api_http_headers_for(dev_id);
+     std::ostringstream body;
+     body << '{'
+          << "\"dev_id\":" << obn::json::escape(dev_id) << ','
+@@ -241,7 +242,7 @@ int modify_printer_name(Agent* agent, const std::string& dev_id,
+         api_base(agent) + "/v1/iot-service/api/user/device/info";
+     auto resp = http_patch(url, body.str(), hdrs);
+     OBN_INFO("modify_printer_name PATCH device/info http=%ld", resp.status_code);
+-    fire_http_error(agent, resp.status_code, resp.body);
++    if (!agent->is_extra_device(dev_id)) fire_http_error(agent, resp.status_code, resp.body);
+     if (!resp.error.empty()) return BAMBU_NETWORK_ERR_MODIFY_PRINTER_NAME_FAILED;
+     if (http_json_success(resp.body, resp.status_code)) return BAMBU_NETWORK_SUCCESS;
+     return BAMBU_NETWORK_ERR_MODIFY_PRINTER_NAME_FAILED;
+@@ -250,7 +251,7 @@ int modify_printer_name(Agent* agent, const std::string& dev_id,
+ int unbind_device(Agent* agent, const std::string& dev_id)
+ {
+     if (!agent || !agent->user_logged_in()) return BAMBU_NETWORK_ERR_UNBIND_FAILED;
+-    auto hdrs = agent->cloud_api_http_headers();
++    auto hdrs = agent->cloud_api_http_headers_for(dev_id);
+     // Stock: DELETE /v1/iot-service/api/user/bind body {"dev_id","force":false}
+     const std::string url = api_base(agent) + "/v1/iot-service/api/user/bind";
+     std::ostringstream body;
+@@ -259,7 +260,7 @@ int unbind_device(Agent* agent, const std::string& dev_id)
+          << "\"force\":false}";
+     auto resp = http_delete_json(url, body.str(), hdrs);
+     OBN_INFO("unbind DELETE /user/bind http=%ld", resp.status_code);
+-    fire_http_error(agent, resp.status_code, resp.body);
++    if (!agent->is_extra_device(dev_id)) fire_http_error(agent, resp.status_code, resp.body);
+     if (!resp.error.empty()) return BAMBU_NETWORK_ERR_UNBIND_FAILED;
+     if (http_json_success(resp.body, resp.status_code)) return BAMBU_NETWORK_SUCCESS;
+     return BAMBU_NETWORK_ERR_UNBIND_FAILED;
+diff --git a/src/cloud_print.cpp b/src/cloud_print.cpp
+index a7d5737..63b8c08 100644
+--- a/src/cloud_print.cpp
++++ b/src/cloud_print.cpp
+@@ -957,7 +957,8 @@ int Agent::run_cloud_print_job(const BBL::PrintParams& p,
+         return BAMBU_NETWORK_ERR_INVALID_HANDLE;
+     }
+ 
+-    auto session = user_session_snapshot();
++    // The account the printer belongs to (multi_account.hpp).
++    auto session = session_for_device(p.dev_id);
+     if (session.access_token.empty() || session.user_id.empty()) {
+         if (update_fn) update_fn(BBL::PrintingStageERROR,
+                                  BAMBU_NETWORK_ERR_INVALID_HANDLE,
+diff --git a/src/multi_account.cpp b/src/multi_account.cpp
+new file mode 100644
+index 0000000..c6c7f22
+--- /dev/null
++++ b/src/multi_account.cpp
+@@ -0,0 +1,263 @@
++// Extra Bambu accounts next to the signed-in one; see obn/multi_account.hpp.
++
++#include "obn/multi_account.hpp"
++
++#include <map>
++#include <memory>
++#include <set>
++#include <sstream>
++#include <string>
++#include <utility>
++#include <vector>
++
++#include "obn/abi_export.hpp"
++#include "obn/agent.hpp"
++#include "obn/cloud_ca_bundle.hpp"
++#include "obn/cloud_session.hpp"
++#include "obn/config.hpp"
++#include "obn/json_lite.hpp"
++#include "obn/log.hpp"
++
++namespace obn::multi_account {
++
++bool parse_accounts(const std::string& json, std::vector<Account>& out, std::string* err)
++{
++    out.clear();
++    auto root = obn::json::parse(json, err);
++    if (!root || !root->is_object()) return false;
++    auto list = root->find("accounts");
++    if (!list.is_array()) {
++        if (err) *err = "no accounts array";
++        return false;
++    }
++    std::set<std::string> seen;
++    for (const auto& v : list.as_array()) {
++        Account a;
++        a.user_id      = v.find("user_id").as_string();
++        a.access_token = v.find("access_token").as_string();
++        a.label        = v.find("label").as_string();
++        if (a.user_id.empty() || a.access_token.empty() || !seen.insert(a.user_id).second) continue;
++        out.push_back(std::move(a));
++    }
++    return true;
++}
++
++std::string labelled_name(const std::string& label, const std::string& name)
++{
++    return label.empty() ? name : "[" + label + "] " + name;
++}
++
++} // namespace obn::multi_account
++
++namespace obn {
++
++int Agent::set_extra_accounts(std::vector<multi_account::Account> accounts)
++{
++    // Read before mu_ is taken: both lock it.
++    const std::string primary = cloud_user_id();
++    const std::string region  = cloud_region();
++    std::string       ca;
++#if defined(_WIN32)
++    // Same trust anchor as connect_cloud(): Windows' static OpenSSL has none.
++    ca = obn::tls::ensure_cloud_ca_bundle_file(config_dir());
++#endif
++
++    std::vector<std::shared_ptr<CloudSession>> stop;
++    std::vector<std::pair<std::shared_ptr<CloudSession>, std::vector<std::string>>> resubscribe;
++    bool start = false;
++    int  kept  = 0;
++    {
++        std::lock_guard<std::mutex> lk(mu_);
++        std::map<std::string, ExtraCloud> next;
++        for (auto& a : accounts) {
++            if (a.user_id == primary) continue;
++            ExtraCloud e;
++            auto it = extra_clouds_.find(a.user_id);
++            if (it != extra_clouds_.end() && it->second.session &&
++                it->second.account.access_token == a.access_token) {
++                e.session = it->second.session; // same sign-in: keep the connection
++            } else {
++                if (it != extra_clouds_.end() && it->second.session) stop.push_back(it->second.session);
++                e.session = std::make_shared<CloudSession>();
++                e.session->configure(region, a.user_id, a.access_token, ca);
++                // A new token for a known account: its printers stay subscribed.
++                std::vector<std::string> devs;
++                for (const auto& [dev, owner] : extra_dev_owner_)
++                    if (owner == a.user_id) devs.push_back(dev);
++                if (!devs.empty()) resubscribe.emplace_back(e.session, std::move(devs));
++            }
++            e.account = std::move(a);
++            const std::string uid = e.account.user_id;
++            next.emplace(uid, std::move(e));
++        }
++        for (auto& [uid, e] : extra_clouds_)
++            if (!next.count(uid) && e.session) stop.push_back(e.session);
++        extra_clouds_.swap(next);
++        // Printers of an account that is gone are nobody's until the next device list.
++        for (auto it = extra_dev_owner_.begin(); it != extra_dev_owner_.end();) {
++            if (extra_clouds_.count(it->second)) ++it;
++            else it = extra_dev_owner_.erase(it);
++        }
++        start = cloud_session_ && cloud_session_->is_started();
++        kept  = static_cast<int>(extra_clouds_.size());
++    }
++    for (auto& s : stop) s->stop();
++    for (auto& [s, devs] : resubscribe) s->add_subscribe(devs);
++    OBN_INFO("accounts: %d extra account(s) set", kept);
++    if (start) start_extra_sessions_();
++    return kept;
++}
++
++std::vector<multi_account::Account> Agent::extra_accounts() const
++{
++    std::vector<multi_account::Account> out;
++    std::lock_guard<std::mutex> lk(mu_);
++    for (const auto& [uid, e] : extra_clouds_) out.push_back(e.account);
++    return out;
++}
++
++void Agent::set_extra_device_owners(std::map<std::string, std::string> owners)
++{
++    std::lock_guard<std::mutex> lk(mu_);
++    extra_dev_owner_ = std::move(owners);
++}
++
++bool Agent::is_extra_device(const std::string& dev_id) const
++{
++    std::lock_guard<std::mutex> lk(mu_);
++    return extra_dev_owner_.count(dev_id) != 0;
++}
++
++obn::auth::Session Agent::session_for_device(const std::string& dev_id) const
++{
++    obn::auth::Session s = user_session_snapshot();
++    std::lock_guard<std::mutex> lk(mu_);
++    auto owner = extra_dev_owner_.find(dev_id);
++    if (owner == extra_dev_owner_.end()) return s;
++    auto e = extra_clouds_.find(owner->second);
++    if (e == extra_clouds_.end()) return s;
++    // Only the fields an extra account has; the region is the slicer's.
++    obn::auth::Session x;
++    x.region       = s.region;
++    x.user_id      = e->second.account.user_id;
++    x.access_token = e->second.account.access_token;
++    return x;
++}
++
++std::map<std::string, std::string> Agent::cloud_api_http_headers_for(const std::string& dev_id) const
++{
++    auto h = cloud_api_http_headers();
++    const auto s = session_for_device(dev_id);
++    if (!s.access_token.empty()) h["Authorization"] = "Bearer " + s.access_token;
++    return h;
++}
++
++std::string Agent::extra_accounts_status() const
++{
++    std::ostringstream out;
++    std::lock_guard<std::mutex> lk(mu_);
++    out << "{\"accounts\":[";
++    bool first = true;
++    for (const auto& [uid, e] : extra_clouds_) {
++        int printers = 0;
++        for (const auto& [dev, owner] : extra_dev_owner_)
++            if (owner == uid) ++printers;
++        out << (first ? "" : ",") << "{\"user_id\":" << obn::json::escape(uid)
++            << ",\"started\":" << (e.session && e.session->is_started() ? "true" : "false")
++            << ",\"connected\":" << (e.session && e.session->is_connected() ? "true" : "false")
++            << ",\"printers\":" << printers << '}';
++        first = false;
++    }
++    out << "]}";
++    return out.str();
++}
++
++std::shared_ptr<CloudSession> Agent::cloud_session_for_locked_(const std::string& dev_id) const
++{
++    auto owner = extra_dev_owner_.find(dev_id);
++    if (owner != extra_dev_owner_.end()) {
++        auto e = extra_clouds_.find(owner->second);
++        if (e != extra_clouds_.end()) return e->second.session;
++    }
++    return cloud_session_;
++}
++
++std::vector<std::shared_ptr<CloudSession>> Agent::cloud_sessions_locked_() const
++{
++    std::vector<std::shared_ptr<CloudSession>> out;
++    if (cloud_session_) out.push_back(cloud_session_);
++    for (const auto& [uid, e] : extra_clouds_)
++        if (e.session) out.push_back(e.session);
++    return out;
++}
++
++void Agent::start_extra_sessions_()
++{
++    if (obn::config::current().block_cloud) return;
++    std::vector<std::pair<std::string, std::shared_ptr<CloudSession>>> pending;
++    {
++        std::lock_guard<std::mutex> lk(mu_);
++        for (const auto& [uid, e] : extra_clouds_)
++            if (e.session && !e.session->is_started()) pending.emplace_back(uid, e.session);
++    }
++    for (auto& [uid, session] : pending) {
++        // Unlike the signed-in session, an extra account's connection never
++        // reports to on_server_connected: the slicer would take its drop for
++        // its own. A new connection asks its printers for a snapshot.
++        auto on_connected = [this, uid = uid](int status, int reason, std::string /*msg*/) {
++            OBN_INFO("accounts: extra account %s status=%d reason=%d", uid.c_str(), status, reason);
++            if (status == 0) {
++                kickstart_cloud_status();
++                return;
++            }
++            std::lock_guard<std::mutex> lk(mu_);
++            for (const auto& [dev, owner] : extra_dev_owner_)
++                if (owner == uid) cloud_kickstarted_devs_.erase(dev);
++        };
++        session->start(on_connected, make_cloud_message_callback(),
++                       make_cloud_subscribe_failure_callback());
++    }
++}
++
++void Agent::stop_extra_sessions_()
++{
++    std::vector<std::shared_ptr<CloudSession>> sessions;
++    {
++        std::lock_guard<std::mutex> lk(mu_);
++        for (const auto& [uid, e] : extra_clouds_)
++            if (e.session) sessions.push_back(e.session);
++    }
++    for (auto& s : sessions) s->stop();
++}
++
++} // namespace obn
++
++// ---------------------------------------------------------------------------
++// C exports for the slicer
++// ---------------------------------------------------------------------------
++
++OBN_ABI int obn_multi_account_version(void) { return 1; }
++
++OBN_ABI int obn_multi_account_set(const char* accounts_json)
++{
++    obn::Agent* a = obn::Agent::active_instance();
++    if (!a) return -1;
++    std::vector<obn::multi_account::Account> accounts;
++    std::string err;
++    if (!obn::multi_account::parse_accounts(accounts_json ? accounts_json : "", accounts, &err)) {
++        OBN_WARN("accounts: obn_multi_account_set: bad JSON: %s", err.c_str());
++        return -2;
++    }
++    return a->set_extra_accounts(std::move(accounts));
++}
++
++OBN_ABI int obn_multi_account_status(char* buf, int size)
++{
++    obn::Agent* a = obn::Agent::active_instance();
++    const std::string s = a ? a->extra_accounts_status() : std::string("{\"accounts\":[]}");
++    if (buf && size > static_cast<int>(s.size())) {
++        s.copy(buf, s.size());
++        buf[s.size()] = '\0';
++    }
++    return static_cast<int>(s.size());
++}
+diff --git a/tests/agent_test.cpp b/tests/agent_test.cpp
+index 003fcde..0c41faa 100644
+--- a/tests/agent_test.cpp
++++ b/tests/agent_test.cpp
+@@ -8,6 +8,7 @@
+ #include "obn/cloud_session.hpp"
+ #include "obn/config.hpp"
+ #include "obn/json_lite.hpp"
++#include "obn/multi_account.hpp"
+ 
+ #include <chrono>
+ #include <cstdio>
+@@ -699,6 +700,78 @@ static void test_cloud_session_start_returns_while_connect_in_flight()
+ // main
+ // ---------------------------------------------------------------------------
+ 
++// ---------------------------------------------------------------------------
++// Extra accounts (multi_account.hpp)
++// ---------------------------------------------------------------------------
++
++extern "C" int obn_multi_account_set(const char* accounts_json);
++extern "C" int obn_multi_account_status(char* buf, int size);
++
++static void test_multi_account_parse()
++{
++    std::vector<obn::multi_account::Account> out;
++    CHECK(obn::multi_account::parse_accounts(
++        R"({"accounts":[{"user_id":"1","access_token":"a","label":"Work"},)"
++        R"({"user_id":"","access_token":"b"},{"user_id":"2"},)"
++        R"({"user_id":"1","access_token":"again"},{"user_id":"3","access_token":"c"}]})", out));
++    CHECK(out.size() == 2);
++    CHECK(out.size() == 2 && out[0].user_id == "1" && out[0].access_token == "a" && out[0].label == "Work");
++    CHECK(out.size() == 2 && out[1].user_id == "3" && out[1].label.empty());
++    CHECK(!obn::multi_account::parse_accounts("not json", out));
++    CHECK(!obn::multi_account::parse_accounts(R"({"other":1})", out));
++    CHECK(obn::multi_account::parse_accounts(R"({"accounts":[]})", out) && out.empty());
++
++    CHECK(obn::multi_account::labelled_name("Work", "P1S") == "[Work] P1S");
++    CHECK(obn::multi_account::labelled_name("", "P1S") == "P1S");
++}
++
++static void test_multi_account_routes_by_owner()
++{
++    obn::Agent a(".");
++    CHECK(a.set_extra_accounts({{"111", "tokA", "Work"}, {"222", "tokB", ""}}) == 2);
++    a.set_extra_device_owners({{"DEV1", "111"}, {"DEV2", "222"}});
++
++    CHECK(a.is_extra_device("DEV1"));
++    CHECK(!a.is_extra_device("MINE"));
++    auto s1 = a.session_for_device("DEV1");
++    CHECK(s1.user_id == "111" && s1.access_token == "tokA");
++    CHECK(a.session_for_device("DEV2").access_token == "tokB");
++    // A printer nobody else lists is the signed-in account's (signed out here).
++    CHECK(a.session_for_device("MINE").access_token.empty());
++    CHECK(a.cloud_api_http_headers_for("DEV2")["Authorization"] == "Bearer tokB");
++    CHECK(a.cloud_api_http_headers_for("MINE").count("Authorization") == 0);
++
++    // A new token keeps the account's printers; a removed account drops them.
++    CHECK(a.set_extra_accounts({{"111", "tokA2", "Work"}}) == 1);
++    CHECK(a.session_for_device("DEV1").access_token == "tokA2");
++    CHECK(!a.is_extra_device("DEV2"));
++    CHECK(a.session_for_device("DEV2").access_token.empty());
++
++    const std::string status = a.extra_accounts_status();
++    CHECK(status.find("\"user_id\":\"111\"") != std::string::npos);
++    CHECK(status.find("\"printers\":1") != std::string::npos);
++    CHECK(status.find("\"started\":false") != std::string::npos);
++
++    CHECK(a.set_extra_accounts({}) == 0);
++    CHECK(!a.is_extra_device("DEV1"));
++}
++
++static void test_multi_account_exports()
++{
++    obn::Agent a(".");
++    CHECK(obn_multi_account_set(R"({"accounts":[{"user_id":"9","access_token":"t"}]})") == 1);
++    CHECK(a.extra_accounts().size() == 1);
++    CHECK(obn_multi_account_set("garbage") == -2);
++    CHECK(a.extra_accounts().size() == 1);
++    char small[4];
++    const int len = obn_multi_account_status(small, sizeof(small));
++    CHECK(len > 4);
++    std::string big(static_cast<size_t>(len) + 1, '\0');
++    CHECK(obn_multi_account_status(&big[0], len + 1) == len);
++    CHECK(big.find("\"user_id\":\"9\"") != std::string::npos);
++    CHECK(obn_multi_account_set(R"({"accounts":[]})") == 0);
++}
++
+ int main()
+ {
+     // Bind-detect lookup.
+@@ -738,6 +811,11 @@ int main()
+     test_cloud_message_callback_replaced_and_cleared();
+     test_cloud_subscribe_failure_callback_follows_registration();
+ 
++    // Extra accounts next to the signed-in one.
++    test_multi_account_parse();
++    test_multi_account_routes_by_owner();
++    test_multi_account_exports();
++
+     // CloudSession async connect (issue #35); last: replaces the config.
+     test_cloud_session_start_returns_while_connect_in_flight();
+ 
