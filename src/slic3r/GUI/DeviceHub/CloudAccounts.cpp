@@ -11,6 +11,7 @@
 #include <boost/filesystem/path.hpp>
 #include <boost/log/trivial.hpp>
 #include <boost/nowide/fstream.hpp>
+#include <wx/string.h>
 
 #include "libslic3r/Time.hpp"
 #include "libslic3r/Utils.hpp"
