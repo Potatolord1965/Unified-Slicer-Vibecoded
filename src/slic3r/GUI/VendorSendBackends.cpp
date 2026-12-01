@@ -9,6 +9,7 @@
 #include <tuple>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -17,15 +18,19 @@
 #include <nlohmann/json.hpp>
 
 #include "BusyWork.hpp"
+#include "DeviceHub/CloudAccounts.hpp"
+#include "DeviceHub/CloudPrinterProvider.hpp"
 #include "ElegooLoginDialog.hpp"
 #include "I18N.hpp"
 #include "VendorSendDialog.hpp"
+#include "format.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/Config.hpp"
 #include "slic3r/Utils/CrealityCloud.hpp"
 #include "slic3r/Utils/CrealityPrint.hpp"
 #include "slic3r/Utils/ElegooCloud.hpp"
 #include "slic3r/Utils/MarkforgedEiger.hpp"
+#include "slic3r/Utils/PrintHost.hpp"
 #include "slic3r/Utils/CloudProvider.hpp"
 #include "slic3r/Utils/SnapmakerCloud.hpp"
 
@@ -70,6 +75,96 @@ std::string print_host_of(const DynamicPrintConfig& cfg) { return cfg.has("print
 PrintHostPostUploadAction action_for(bool start) { return start ? PrintHostPostUploadAction::StartPrint : PrintHostPostUploadAction::None; }
 
 // ---------------------------------------------------------------------------------------------
+// Several accounts of one service. A service whose accounts work at once
+// (CloudPrinterProvider::accounts_at_once) lists the printers of every saved account, and prints
+// with the account each printer belongs to: through the service's own store for the active account,
+// else with that account's saved sign-in. Picking a printer never switches the active account.
+// ---------------------------------------------------------------------------------------------
+
+// The service's saved accounts, or null when it keeps one account. Safe on worker threads.
+std::shared_ptr<CloudAccountSet> account_set_of(const std::string& provider_id)
+{
+    CloudPrinterProviderPtr provider = CloudPrinterProviders::get(provider_id);
+    return provider && provider->accounts_at_once() ? provider->account_set() : nullptr;
+}
+
+// The saved accounts other than `active_key`, each with the sign-in it was saved with.
+std::vector<SavedCloudAccount> other_accounts(const std::string& provider_id, const std::string& active_key)
+{
+    std::vector<SavedCloudAccount> out;
+    if (std::shared_ptr<CloudAccountSet> set = account_set_of(provider_id))
+        for (SavedCloudAccount& a : set->saved())
+            if (a.key != active_key && !a.data.is_null())
+                out.push_back(std::move(a));
+    return out;
+}
+
+std::optional<SavedCloudAccount> saved_account(const std::string& provider_id, const std::string& key)
+{
+    if (std::shared_ptr<CloudAccountSet> set = account_set_of(provider_id))
+        for (SavedCloudAccount& a : set->saved())
+            if (a.key == key && !a.data.is_null())
+                return std::move(a);
+    return std::nullopt;
+}
+
+wxString label_of(const SavedCloudAccount& a) { return wxString::FromUTF8(a.label.empty() ? a.key : a.label); }
+
+// The active Elegoo account's key; empty while signed out.
+std::string active_elegoo_account()
+{
+    ElegooCloud& cloud = ElegooCloud::instance();
+    return cloud.signed_in() ? ElegooCloud::account_key(cloud.account()) : std::string();
+}
+
+// Runs `fn` with a client of a saved Elegoo account that is not the active one. Tokens the client
+// refreshed meanwhile are saved back, so the next use doesn't start from a rotated refresh token.
+template<class Fn> void with_elegoo_account(const SavedCloudAccount& account, Fn&& fn)
+{
+    std::unique_ptr<ElegooCloud> cloud = ElegooCloud::for_account(ElegooCloud::account_from_json(account.data));
+    auto save = [&] {
+        const nlohmann::json now = ElegooCloud::account_to_json(cloud->account());
+        if (now != account.data)
+            if (std::shared_ptr<CloudAccountSet> set = account_set_of(ELEGOO_CLOUD_PROVIDER))
+                set->update(account.key, account.data, now);
+    };
+    try {
+        fn(*cloud);
+    } catch (...) {
+        save();
+        throw;
+    }
+    save();
+}
+
+// Sends with the account the printer belongs to: through ElegooCloud::instance() while that is the
+// active account (it keeps the account's one messaging login), else with the account's saved
+// sign-in, so a print to another account's printer leaves the active account as it is.
+class ElegooAccountHost : public ElegooCloudHost
+{
+public:
+    explicit ElegooAccountHost(std::string account) : m_account(std::move(account)) {}
+
+    bool upload(PrintHostUpload upload_data, ProgressFn progress_fn, ErrorFn error_fn, InfoFn info_fn) const override
+    {
+        if (m_account.empty() || m_account == active_elegoo_account())
+            return ElegooCloudHost::upload(std::move(upload_data), std::move(progress_fn), std::move(error_fn), std::move(info_fn));
+        const std::optional<SavedCloudAccount> account = saved_account(ELEGOO_CLOUD_PROVIDER, m_account);
+        if (!account) {
+            if (error_fn)
+                error_fn(_L("The Elegoo account this printer belongs to was signed out. Sign in to it again on the Accounts tab."));
+            return false;
+        }
+        bool ok = false;
+        with_elegoo_account(*account, [&](ElegooCloud& cloud) { ok = upload_with(cloud, upload_data, progress_fn, error_fn, info_fn); });
+        return ok;
+    }
+
+private:
+    std::string m_account; // ElegooCloud::account_key of the printer's account
+};
+
+// ---------------------------------------------------------------------------------------------
 // Elegoo: account printers through the Elegoo cloud, plus the LAN printer set in the preset.
 // ---------------------------------------------------------------------------------------------
 
@@ -96,25 +191,46 @@ public:
 
     std::vector<SendPrinter> printers() override
     {
-        std::vector<SendPrinter> out;
-        std::string              cloud_error;
-        if (ElegooCloud::instance().signed_in()) {
+        std::vector<SendPrinter>             out;
+        std::string                          cloud_error;
+        const std::string                    active = active_elegoo_account();
+        const std::vector<SavedCloudAccount> others = other_accounts(provider_id(), active);
+        std::map<std::string, std::string>   account_of;
+        // One account's printers; a printer two accounts share is listed once, with the first.
+        auto add = [&](ElegooCloud& cloud, const std::string& key, const wxString& label) {
+            for (const ElegooCloudPrinter& p : cloud.printers()) {
+                SendPrinter sp;
+                sp.id = "cloud:" + p.serial;
+                if (!account_of.emplace(sp.id, key).second)
+                    continue;
+                sp.name   = wxString::FromUTF8(p.name);
+                sp.detail = "SN: " + wxString::FromUTF8(p.serial);
+                sp.model  = p.model;
+                sp.group  = _L("Cloud");
+                sp.account = others.empty() ? wxString() : label;
+                const int state = cloud.printer_state(p.serial);
+                sp.busy   = state == 2;
+                sp.status = state == 1 ? _L("Idle") : state == 2 ? _L("Printing") : _L("Status unknown");
+                out.push_back(std::move(sp));
+            }
+        };
+        if (!active.empty()) {
             try {
-                for (const ElegooCloudPrinter& p : ElegooCloud::instance().printers()) {
-                    SendPrinter sp;
-                    sp.id     = "cloud:" + p.serial;
-                    sp.name   = wxString::FromUTF8(p.name);
-                    sp.detail = "SN: " + wxString::FromUTF8(p.serial);
-                    sp.model  = p.model;
-                    sp.group  = _L("Cloud");
-                    const int state = ElegooCloud::instance().printer_state(p.serial);
-                    sp.busy   = state == 2;
-                    sp.status = state == 1 ? _L("Idle") : state == 2 ? _L("Printing") : _L("Status unknown");
-                    out.push_back(std::move(sp));
-                }
+                add(ElegooCloud::instance(), active, wxString::FromUTF8(ElegooCloud::instance().account_label()));
             } catch (const std::exception& e) {
                 cloud_error = e.what();
             }
+        }
+        for (const SavedCloudAccount& a : others) {
+            try {
+                with_elegoo_account(a, [&](ElegooCloud& cloud) { add(cloud, a.key, label_of(a)); });
+            } catch (const std::exception& e) {
+                cloud_error += (cloud_error.empty() ? "" : "\n") + (a.label.empty() ? a.key : a.label) + ": " + e.what();
+            }
+        }
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_account_of = std::move(account_of);
         }
         if (m_has_lan) {
             SendPrinter sp;
@@ -138,7 +254,8 @@ public:
             s.message = _L("Filament mapping is chosen on the printer for LAN prints.");
             return s;
         }
-        const ElegooCanvasInfo info = ElegooCloud::instance().canvas_info(printer.id.substr(6));
+        ElegooCanvasInfo info;
+        with_account_of(printer.id, [&](ElegooCloud& cloud) { info = cloud.canvas_info(printer.id.substr(6)); });
         if (!info.connected || info.trays.empty()) {
             s.message = _L("No Canvas is connected. The printer uses the loaded filament.");
             return s;
@@ -215,7 +332,7 @@ public:
                     continue;
                 o.slot_map.push_back({filament, tray, index});
             }
-            job.printhost = std::make_unique<ElegooCloudHost>();
+            job.printhost = std::make_unique<ElegooAccountHost>(account_of(req.printer_id));
             ElegooCloudHost::to_extended_info(req.printer_id.substr(6), o, job.upload_data.extended_info);
         } else {
             error = _L("Choose a printer.");
@@ -228,8 +345,31 @@ public:
     }
 
 private:
-    DynamicPrintConfig m_config;
-    bool               m_has_lan{false};
+    // The account a listed cloud printer belongs to; empty when unknown (the active account then).
+    std::string account_of(const std::string& printer_id)
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        auto                        it = m_account_of.find(printer_id);
+        return it == m_account_of.end() ? std::string() : it->second;
+    }
+    // Runs `fn` with the client of the printer's account.
+    template<class Fn> void with_account_of(const std::string& printer_id, Fn&& fn)
+    {
+        const std::string key = account_of(printer_id);
+        if (key.empty() || key == active_elegoo_account()) {
+            fn(ElegooCloud::instance());
+            return;
+        }
+        const std::optional<SavedCloudAccount> account = saved_account(provider_id(), key);
+        if (!account)
+            throw ElegooCloudError(_u8L("The Elegoo account this printer belongs to was signed out. Sign in to it again on the Accounts tab."));
+        with_elegoo_account(*account, fn);
+    }
+
+    DynamicPrintConfig                 m_config;
+    bool                               m_has_lan{false};
+    std::mutex                         m_mutex;
+    std::map<std::string, std::string> m_account_of; // printer id -> ElegooCloud::account_key, guarded by m_mutex
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -241,6 +381,10 @@ private:
 class CrealityCloudHost : public PrintHost
 {
 public:
+    // `session`: the sign-in of the account the printer belongs to; empty for the one in
+    // CrealityCloud::SessionStore when the upload starts.
+    explicit CrealityCloudHost(CrealityCloud::Session session = {}) : m_session(std::move(session)) {}
+
     const char* get_name() const override { return "Creality Cloud"; }
     bool        test(wxString& msg) const override
     {
@@ -274,7 +418,7 @@ public:
                 error_fn(wxString::FromUTF8(msg));
             return false;
         };
-        const CC::Session session = CC::SessionStore::get();
+        const CC::Session session = m_session.valid() ? m_session : CC::SessionStore::get();
         if (!session.valid())
             return fail(_u8L("Sign in to Creality Cloud first."));
         CC::Client        client(session);
@@ -313,6 +457,8 @@ public:
     }
 
 private:
+    CrealityCloud::Session m_session;
+
     static std::string fs_stem(const std::string& name)
     {
         std::string n = name;
@@ -453,27 +599,45 @@ public:
             out.push_back(std::move(sp));
         }
         const CrealityCloud::Session session = CrealityCloud::SessionStore::get();
-        if (session.valid()) {
+        // The active account first (its session stays empty here: the upload reads the store), then
+        // every other saved account with its own session. A printer two accounts share shows once.
+        std::vector<std::pair<CrealityCloud::Session, wxString>> accounts;
+        if (session.valid())
+            accounts.emplace_back(CrealityCloud::Session(), wxString::FromUTF8(session.nickname.empty() ? session.user_id : session.nickname));
+        for (const SavedCloudAccount& a : other_accounts(provider_id(), session.valid() ? session.user_id : std::string()))
+            if (const CrealityCloud::Session s = CrealityCloud::session_from_json(a.data); s.valid())
+                accounts.emplace_back(s, label_of(a));
+        std::map<std::string, CrealityCloud::Device>  devices_found;
+        std::map<std::string, CrealityCloud::Session> sessions_found;
+        for (const auto& [account, label] : accounts) {
             std::vector<CrealityCloud::Device> devices;
             std::string                        error;
-            const int code = CrealityCloud::Client(session).list_devices(devices, error);
-            if (code != CrealityCloud::CODE_OK)
-                cloud_error = code == CrealityCloud::CODE_TOKEN_INVALID ? _u8L("Creality Cloud session expired. Sign in again.") : error;
-            std::lock_guard<std::mutex> lock(m_mutex);
-            m_devices.clear();
-            for (const CrealityCloud::Device& d : devices) {
-                SendPrinter sp;
-                sp.id     = "cloud:" + d.dn;
-                sp.name   = wxString::FromUTF8(d.name.empty() ? d.model : d.name);
-                sp.detail = wxString::FromUTF8(d.model);
-                sp.model  = d.model;
-                sp.group  = _L("Creality Cloud");
-                sp.online = d.online;
-                sp.busy   = d.online && d.state == int(CrealityCloud::PrintState::Printing);
-                sp.status = !d.online ? _L("Offline") : sp.busy ? _L("Printing") : _L("Idle");
-                out.push_back(std::move(sp));
-                m_devices[d.dn] = d;
+            const int code = CrealityCloud::Client(account.valid() ? account : session).list_devices(devices, error);
+            if (code != CrealityCloud::CODE_OK) {
+                const std::string why = code == CrealityCloud::CODE_TOKEN_INVALID ? _u8L("Creality Cloud session expired. Sign in again.") : error;
+                cloud_error += (cloud_error.empty() ? "" : "\n") + (accounts.size() > 1 ? label.utf8_string() + ": " : std::string()) + why;
             }
+            for (const CrealityCloud::Device& d : devices) {
+                if (!devices_found.emplace(d.dn, d).second)
+                    continue;
+                sessions_found[d.dn] = account;
+                SendPrinter sp;
+                sp.id      = "cloud:" + d.dn;
+                sp.name    = wxString::FromUTF8(d.name.empty() ? d.model : d.name);
+                sp.detail  = wxString::FromUTF8(d.model);
+                sp.model   = d.model;
+                sp.group   = _L("Creality Cloud");
+                sp.account = accounts.size() > 1 ? label : wxString();
+                sp.online  = d.online;
+                sp.busy    = d.online && d.state == int(CrealityCloud::PrintState::Printing);
+                sp.status  = !d.online ? _L("Offline") : sp.busy ? _L("Printing") : _L("Idle");
+                out.push_back(std::move(sp));
+            }
+        }
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_devices  = std::move(devices_found);
+            m_sessions = std::move(sessions_found);
         }
         if (out.empty() && !cloud_error.empty())
             throw std::runtime_error(cloud_error);
@@ -512,8 +676,7 @@ public:
         // The telemetry may carry the CFS contents; otherwise offer the slots without their filament.
         nlohmann::json values;
         std::string    error;
-        if (!d.tb_id.empty() &&
-            CrealityCloud::Client(CrealityCloud::SessionStore::get()).telemetry(d.tb_id, values, error) == CrealityCloud::CODE_OK) {
+        if (!d.tb_id.empty() && CrealityCloud::Client(session_of(printer.id)).telemetry(d.tb_id, values, error) == CrealityCloud::CODE_OK) {
             for (const char* key : {"boxsInfo", "materialBoxs"}) {
                 if (!values.contains(key))
                     continue;
@@ -594,7 +757,8 @@ public:
                                  {"type", types && size_t(filament) < types->values.size() ? types->values[filament] : ""},
                                  {"color", colours && size_t(filament) < colours->values.size() ? colours->values[filament] : "#FFFFFF"}});
             }
-            job.printhost                 = std::make_unique<CrealityCloudHost>();
+            // The session as it is now, so switching accounts before the upload ends doesn't change it.
+            job.printhost                 = std::make_unique<CrealityCloudHost>(session_of(req.printer_id));
             job.upload_data.extended_info = {{"cc_dn", d.dn},
                                              {"cc_tb", d.tb_id},
                                              {"cc_multi", d.multi_color ? "1" : "0"},
@@ -622,13 +786,26 @@ private:
         out = it->second;
         return true;
     }
+    // The session of the account a cloud printer belongs to.
+    CrealityCloud::Session session_of(const std::string& id)
+    {
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            auto                        it = m_sessions.find(id.rfind("cloud:", 0) == 0 ? id.substr(6) : id);
+            if (it != m_sessions.end() && it->second.valid())
+                return it->second;
+        }
+        return CrealityCloud::SessionStore::get();
+    }
 
-    DynamicPrintConfig                           m_config;
-    bool                                         m_has_lan{false};
-    std::mutex                                   m_mutex;
-    CrealityPrinterInfo                          m_info;
-    std::vector<Slot>                            m_lan_slots;
-    std::map<std::string, CrealityCloud::Device> m_devices;
+    DynamicPrintConfig                            m_config;
+    bool                                          m_has_lan{false};
+    std::mutex                                    m_mutex;
+    CrealityPrinterInfo                           m_info;
+    std::vector<Slot>                             m_lan_slots;
+    std::map<std::string, CrealityCloud::Device>  m_devices;
+    // Per device: its account's session, empty for the active account. Guarded by m_mutex.
+    std::map<std::string, CrealityCloud::Session> m_sessions;
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -877,44 +1054,40 @@ public:
 
     std::vector<SendPrinter> printers() override
     {
-        Eiger api(m_keys);
-        std::vector<SendPrinter> out;
-        for (const nlohmann::json& d : api.devices()) {
-            auto str = [&](const char* k) {
-                return d.contains(k) && d[k].is_string() ? d[k].get<std::string>() : d.contains(k) && !d[k].is_null() ? d[k].dump() : std::string();
-            };
-            SendPrinter p;
-            p.id               = str("id");
-            p.name             = wxString::FromUTF8(str("name"));
-            p.model            = str("device_type");
-            const std::string state = str("state");
-            p.status           = wxString::FromUTF8(state);
-            p.busy             = state != "Ready";
-            p.online           = !(state.empty() || state == "Offline" || state == "Disabled" || state == "Unknown");
-            wxString detail    = wxString::FromUTF8(p.model);
-            if (const std::string mat = str("loaded_primary_material"); !mat.empty())
-                detail += "  ·  " + wxString::FromUTF8(mat);
-            if (d.contains("queue_length") && d["queue_length"].is_number_integer() && d["queue_length"].get<int>() > 0) {
-                const int n    = d["queue_length"].get<int>();
-                const int mins = d.value("queue_estimated_time_seconds", 0) / 60;
-                detail += "  ·  " + wxString::Format(_L_PLURAL("%d job queued", "%d jobs queued", n), n);
-                if (mins > 0)
-                    detail += wxString::Format(" (%dh %02dm)", mins / 60, mins % 60);
+        // The dialog's own keys (the preset's, else the active account's), then every other saved
+        // key pair: each is an Eiger organisation with its own printers and settings presets.
+        std::vector<std::pair<EigerKeys, wxString>> accounts{{m_keys, wxString()}};
+        for (const SavedCloudAccount& a : other_accounts(provider_id(), m_keys.access)) {
+            const EigerKeys keys{a.data.value("access_key", std::string()), a.data.value("secret_key", std::string())};
+            if (!keys.empty())
+                accounts.emplace_back(keys, label_of(a));
+        }
+        if (accounts.size() > 1)
+            // TRN %1% is the last characters of an Eiger API access key.
+            accounts.front().second = format_wxstr(_L("API key …%1%"), m_keys.access.size() > 4 ? m_keys.access.substr(m_keys.access.size() - 4) : m_keys.access);
+        std::vector<SendPrinter>                         out;
+        std::map<std::string, EigerKeys>                 keys_of;
+        std::map<std::string, std::vector<std::pair<std::string, std::string>>> presets_of;
+        std::string                                      errors;
+        for (const auto& [keys, label] : accounts) {
+            try {
+                list_account(keys, accounts.size() > 1 ? label : wxString(), out, keys_of, presets_of);
+            } catch (const std::exception& e) {
+                // The dialog's own keys failing is the error to show; another account's is noted.
+                if (keys.access == m_keys.access && keys.secret == m_keys.secret)
+                    throw;
+                errors += (errors.empty() ? "" : "\n") + label.utf8_string() + ": " + e.what();
             }
-            p.detail = detail;
-            out.push_back(std::move(p));
         }
-        try {
-            auto presets = api.settings_presets();
-            std::lock_guard<std::mutex> lock(m_mutex);
-            m_presets = std::move(presets);
-        } catch (const std::exception& e) {
-            BOOST_LOG_TRIVIAL(warning) << "Eiger: settings presets unavailable: " << e.what();
-        }
+        if (!errors.empty())
+            BOOST_LOG_TRIVIAL(warning) << "Eiger: " << errors;
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_keys_of    = std::move(keys_of);
+        m_presets_of = std::move(presets_of);
         return out;
     }
 
-    std::vector<SendOption> options(const SendPrinter&) const override
+    std::vector<SendOption> options(const SendPrinter& printer) const override
     {
         SendOption preset;
         preset.key            = "settings_preset";
@@ -922,9 +1095,13 @@ public:
         preset.kind           = SendOption::Kind::Choice;
         preset.choices.push_back({"", _L("Organization default")});
         {
+            // The presets of the organisation the printer belongs to.
             std::lock_guard<std::mutex> lock(m_mutex);
-            for (const auto& [id, title] : m_presets)
-                preset.choices.push_back({id, wxString::FromUTF8(title)});
+            auto                        keys    = m_keys_of.find(printer.id);
+            auto                        presets = m_presets_of.find(keys == m_keys_of.end() ? m_keys.access : keys->second.access);
+            if (presets != m_presets_of.end())
+                for (const auto& [id, title] : presets->second)
+                    preset.choices.push_back({id, wxString::FromUTF8(title)});
         }
         preset.default_choice = Eiger::saved_settings_preset();
         preset.tooltip        = _L("Material, layer height and fiber settings come from this Eiger preset.");
@@ -971,7 +1148,13 @@ public:
             auto it = req.options.find(key);
             return it == req.options.end() ? std::string(def) : it->second;
         };
-        job.printhost               = std::make_unique<MarkforgedEigerHost>(m_keys);
+        EigerKeys keys = m_keys;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            if (auto it = m_keys_of.find(req.printer_id); it != m_keys_of.end())
+                keys = it->second;
+        }
+        job.printhost               = std::make_unique<MarkforgedEigerHost>(keys);
         job.upload_data.source_path = stl;
         job.upload_data.upload_path = title + ".stl";
         job.upload_data.post_action = PrintHostPostUploadAction::StartPrint;
@@ -984,9 +1167,51 @@ public:
     }
 
 private:
-    EigerKeys                                        m_keys;
-    mutable std::mutex                               m_mutex; // printers() runs off the UI thread
-    std::vector<std::pair<std::string, std::string>> m_presets;
+    // Lists one account's printers and keeps its settings presets.
+    void list_account(const EigerKeys& keys, const wxString& label, std::vector<SendPrinter>& out, std::map<std::string, EigerKeys>& keys_of,
+                      std::map<std::string, std::vector<std::pair<std::string, std::string>>>& presets_of)
+    {
+        Eiger api(keys);
+        for (const nlohmann::json& d : api.devices()) {
+            auto str = [&](const char* k) {
+                return d.contains(k) && d[k].is_string() ? d[k].get<std::string>() : d.contains(k) && !d[k].is_null() ? d[k].dump() : std::string();
+            };
+            SendPrinter p;
+            p.id               = str("id");
+            p.name             = wxString::FromUTF8(str("name"));
+            p.model            = str("device_type");
+            const std::string state = str("state");
+            p.status           = wxString::FromUTF8(state);
+            p.busy             = state != "Ready";
+            p.online           = !(state.empty() || state == "Offline" || state == "Disabled" || state == "Unknown");
+            wxString detail    = wxString::FromUTF8(p.model);
+            if (const std::string mat = str("loaded_primary_material"); !mat.empty())
+                detail += "  ·  " + wxString::FromUTF8(mat);
+            if (d.contains("queue_length") && d["queue_length"].is_number_integer() && d["queue_length"].get<int>() > 0) {
+                const int n    = d["queue_length"].get<int>();
+                const int mins = d.value("queue_estimated_time_seconds", 0) / 60;
+                detail += "  ·  " + wxString::Format(_L_PLURAL("%d job queued", "%d jobs queued", n), n);
+                if (mins > 0)
+                    detail += wxString::Format(" (%dh %02dm)", mins / 60, mins % 60);
+            }
+            p.detail  = detail;
+            p.account = label;
+            if (!keys_of.emplace(p.id, keys).second)
+                continue; // shared by two organisations: listed once
+            out.push_back(std::move(p));
+        }
+        try {
+            presets_of[keys.access] = api.settings_presets();
+        } catch (const std::exception& e) {
+            BOOST_LOG_TRIVIAL(warning) << "Eiger: settings presets unavailable: " << e.what();
+        }
+    }
+
+    EigerKeys          m_keys;
+    mutable std::mutex m_mutex; // printers() runs off the UI thread
+    // Guarded by m_mutex: each listed printer's keys, and each organisation's (access key's) presets.
+    std::map<std::string, EigerKeys>                                         m_keys_of;
+    std::map<std::string, std::vector<std::pair<std::string, std::string>>> m_presets_of;
 };
 } // namespace
 

@@ -639,27 +639,6 @@ bool PrinterAgentCloudProvider::handles_printer_preset(const DynamicPrintConfig&
 // CrealityCloudProvider
 // ---------------------------------------------------------------------------------------------
 
-namespace {
-
-nlohmann::json creality_session_json(const CrealityCloud::Session& s)
-{
-    return {{"user_id", s.user_id}, {"token", s.token}, {"nickname", s.nickname}, {"avatar", s.avatar},
-            {"region", CrealityCloud::region_to_string(s.region)}};
-}
-
-CrealityCloud::Session creality_session(const nlohmann::json& j)
-{
-    CrealityCloud::Session s;
-    s.user_id  = j.value("user_id", std::string());
-    s.token    = j.value("token", std::string());
-    s.nickname = j.value("nickname", std::string());
-    s.avatar   = j.value("avatar", std::string());
-    s.region   = CrealityCloud::region_from_string(j.value("region", std::string()));
-    return s;
-}
-
-} // namespace
-
 CrealityCloudProvider::CrealityCloudProvider()
     : PrinterAgentCloudProvider("creality", "Creality", 30, "creality_cloud", "creality", wxColour("#D8762C"))
 {
@@ -668,7 +647,7 @@ CrealityCloudProvider::CrealityCloudProvider()
     m_others = std::make_shared<OtherAccountPrinters>(id(), [agent = agent_id()](nlohmann::json& data) {
         std::vector<CC::Device> devices;
         std::string             error;
-        const int               code = CC::Client(creality_session(data)).list_devices(devices, error);
+        const int               code = CC::Client(CC::session_from_json(data)).list_devices(devices, error);
         if (code == CC::CODE_TOKEN_INVALID)
             throw std::runtime_error(_u8L("Signed out. Sign in to this account again on the Accounts tab."));
         if (code != CC::CODE_OK)
@@ -684,9 +663,9 @@ CrealityCloudProvider::CrealityCloudProvider()
     CloudAccountSet::Hooks hooks;
     hooks.active_key   = [] { const CC::Session s = CC::SessionStore::get(); return s.valid() ? s.user_id : std::string(); };
     hooks.active_label = [] { const CC::Session s = CC::SessionStore::get(); return s.nickname.empty() ? s.user_id : s.nickname; };
-    hooks.capture      = []() -> nlohmann::json { return creality_session_json(CC::SessionStore::get()); };
+    hooks.capture      = []() -> nlohmann::json { return CC::session_to_json(CC::SessionStore::get()); };
     hooks.apply        = [this](const nlohmann::json& data) {
-        const CC::Session s = creality_session(data);
+        const CC::Session s = CC::session_from_json(data);
         if (!s.valid())
             return false;
         CC::SessionStore::set(s);
@@ -920,28 +899,6 @@ static std::atomic<bool>         s_elegoo_cloud_fetching{false};
 
 namespace {
 
-nlohmann::json elegoo_account_json(const ElegooCloudAccount& a)
-{
-    return {{"region", a.region},   {"access_token", a.access_token}, {"refresh_token", a.refresh_token}, {"access_expire_ms", a.access_expire_ms},
-            {"user_id", a.user_id}, {"nickname", a.nickname},         {"email", a.email},                 {"avatar", a.avatar}};
-}
-
-ElegooCloudAccount elegoo_account(const nlohmann::json& j)
-{
-    ElegooCloudAccount a;
-    a.region           = j.value("region", std::string("global"));
-    a.access_token     = j.value("access_token", std::string());
-    a.refresh_token    = j.value("refresh_token", std::string());
-    a.access_expire_ms = j.value("access_expire_ms", int64_t(0));
-    a.user_id          = j.value("user_id", std::string());
-    a.nickname         = j.value("nickname", std::string());
-    a.email            = j.value("email", std::string());
-    a.avatar           = j.value("avatar", std::string());
-    return a;
-}
-
-std::string elegoo_account_key(const ElegooCloudAccount& a) { return a.user_id.empty() ? a.email : a.user_id; }
-
 // One account's printers with their online state and status, through `cloud`. Blocking.
 std::vector<CloudPrinter> elegoo_printers(ElegooCloud& cloud, const std::string& provider)
 {
@@ -971,26 +928,26 @@ ElegooCloudProvider::ElegooCloudProvider()
     const std::string provider = id();
     // Another saved account's printers, with its own tokens; refreshed tokens go back to `data`.
     m_others = std::make_shared<OtherAccountPrinters>(provider, [provider](nlohmann::json& data) {
-        std::unique_ptr<ElegooCloud> cloud = ElegooCloud::for_account(elegoo_account(data));
+        std::unique_ptr<ElegooCloud> cloud = ElegooCloud::for_account(ElegooCloud::account_from_json(data));
         std::vector<CloudPrinter>    out;
         try {
             out = elegoo_printers(*cloud, provider);
         } catch (...) {
-            data = elegoo_account_json(cloud->account());
+            data = ElegooCloud::account_to_json(cloud->account());
             throw;
         }
-        data = elegoo_account_json(cloud->account());
+        data = ElegooCloud::account_to_json(cloud->account());
         return out;
     });
     CloudAccountSet::Hooks hooks;
     hooks.active_key = [] {
         ElegooCloud& cloud = ElegooCloud::instance();
-        return cloud.signed_in() ? elegoo_account_key(cloud.account()) : std::string();
+        return cloud.signed_in() ? ElegooCloud::account_key(cloud.account()) : std::string();
     };
     hooks.active_label = [] { return ElegooCloud::instance().account_label(); };
-    hooks.capture      = []() -> nlohmann::json { return elegoo_account_json(ElegooCloud::instance().account()); };
+    hooks.capture      = []() -> nlohmann::json { return ElegooCloud::account_to_json(ElegooCloud::instance().account()); };
     hooks.apply        = [this](const nlohmann::json& data) {
-        const ElegooCloudAccount account = elegoo_account(data);
+        const ElegooCloudAccount account = ElegooCloud::account_from_json(data);
         if (account.access_token.empty())
             return false;
         ElegooCloud::instance().set_account(account);
@@ -1047,7 +1004,7 @@ void ElegooCloudProvider::refresh_printers(PrintersCallback done)
         return; // the fetch in flight answers with fresh data
     // The account's printers: blocking HTTPS, so off the GUI thread (the caller marshals the callback).
     const std::string provider = id();
-    const std::string account  = elegoo_account_key(ElegooCloud::instance().account());
+    const std::string account  = ElegooCloud::account_key(ElegooCloud::instance().account());
     std::thread([done, lan = std::move(lan), provider, account]() {
         std::vector<CloudPrinter> out;
         wxString                  error;
@@ -1055,7 +1012,7 @@ void ElegooCloudProvider::refresh_printers(PrintersCallback done)
             out = elegoo_printers(ElegooCloud::instance(), provider);
             std::lock_guard<std::mutex> lock(s_elegoo_cloud_mutex);
             // Another account became active meanwhile: these are no longer its printers.
-            if (account != elegoo_account_key(ElegooCloud::instance().account())) {
+            if (account != ElegooCloud::account_key(ElegooCloud::instance().account())) {
                 s_elegoo_cloud_fetching = false;
                 return;
             }

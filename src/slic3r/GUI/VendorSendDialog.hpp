@@ -70,6 +70,7 @@ struct SendPrinter
     std::string model;
     bool        busy{false};
     bool        online{true};
+    wxString    account;  // the account it belongs to, shown while the service is signed in to several
 };
 
 struct SendSlot
@@ -126,8 +127,9 @@ public:
     virtual bool     sign_in(wxWindow* /*parent*/) { return true; }
     virtual void     sign_out() {}
     virtual wxString account_label() const { return {}; }
-    // The Device tab service (CloudPrinterProvider id) whose accounts this backend uses, so the
-    // dialog can switch between several signed-in accounts; empty for none.
+    // The Device tab service (CloudPrinterProvider id) whose accounts this backend uses; empty for
+    // none. With several accounts signed in, printers() lists every account's printers and the job
+    // goes out with the account of the printer chosen.
     virtual std::string provider_id() const { return {}; }
     // Printers that can be listed without signing in (e.g. a LAN printer from the preset).
     virtual bool     has_local_printers() const { return false; }

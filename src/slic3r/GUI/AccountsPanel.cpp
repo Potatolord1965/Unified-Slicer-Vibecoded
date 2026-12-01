@@ -17,7 +17,6 @@
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/MainFrame.hpp"
-#include "slic3r/GUI/MsgDialog.hpp"
 #include "slic3r/GUI/ModelSiteView.hpp"
 #include "slic3r/GUI/PhoneSignInDialog.hpp"
 #include "slic3r/GUI/WebViewDialog.hpp"
@@ -185,21 +184,13 @@ void AccountsPanel::rebuild()
             acc.name   = a.label;
             acc.brand  = p->brand_colour();
             acc.indent = true;
-            acc.purpose = a.active ? _L("In use: sending and the Printer page use this account") :
-                                     _L("Its printers show on the Device tab. Opening or printing to one switches to it.");
-            if (!a.active) {
-                acc.action_label = _L("Use");
-                const std::string key = a.key;
-                acc.sign_in = [wp, key](wxWindow* parent) {
-                    auto s = wp.lock();
-                    if (s && !s->switch_account(key))
-                        MessageDialog(parent, _L("This account's sign-in no longer works. Sign out of it and sign in again."), s->display_name(),
-                                      wxOK | wxICON_WARNING)
-                            .ShowModal();
-                };
-            }
-            acc.secondary_label = _L("Sign out");
-            acc.secondary       = [wp, key = a.key] { if (auto s = wp.lock()) s->sign_out(key); };
+            // Every account stays signed in: nothing to switch to, only to sign out of. A service whose
+            // own code takes one account at a time (Bambu's plug-in) is switched to a printer's account
+            // when that printer is opened.
+            acc.purpose   = p->accounts_at_once() ? _L("Its printers show on the Device tab and in the print dialog.") :
+                                                    _L("Its printers show on the Device tab. Open one there to watch it or print to it.");
+            acc.signed_in = [] { return true; };
+            acc.sign_out  = [wp, key = a.key] { if (auto s = wp.lock()) s->sign_out(key); };
             add_row(std::move(acc));
         }
     }
@@ -287,7 +278,7 @@ std::string AccountsPanel::accounts_signature() const
     for (const CloudPrinterProviderPtr& p : CloudPrinterProviders::all())
         if (p->supports_multiple_accounts() && p->is_logged_in())
             for (const CloudAccountInfo& a : p->accounts())
-                sig += p->id() + "/" + a.key + (a.active ? "*" : "") + into_u8(a.label) + "\n";
+                sig += p->id() + "/" + a.key + into_u8(a.label) + "\n";
     return sig;
 }
 

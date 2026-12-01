@@ -301,7 +301,8 @@ private:
             const std::string model = p.model.empty() ? project_model : model_name(p.model);
             json              j;
             j["printerId"]       = p.id;
-            j["printerName"]     = into_u8(p.name);
+            // With several Elegoo accounts signed in, which one the printer is bound to.
+            j["printerName"]     = into_u8(p.account.empty() ? p.name : p.name + " (" + p.account + ")");
             j["host"]            = cloud ? std::string() : into_u8(p.detail);
             j["serialNumber"]    = cloud ? p.id.substr(6) : std::string();
             j["vendor"]          = "Elegoo";

@@ -111,6 +111,8 @@ public:
     bool     is_logged_in() const override;
     void login(wxWindow* parent) override;
     void logout() override;
+    // Each Eiger key pair works on its own; the send dialog uses each printer's.
+    bool accounts_at_once() const override { return true; }
 
     void refresh_printers(PrintersCallback done) override;
 
@@ -125,6 +127,8 @@ class CrealityCloudProvider : public PrinterAgentCloudProvider
 public:
     CrealityCloudProvider();
 
+    // The app's own client takes any account's session; the send dialog uses each printer's.
+    bool accounts_at_once() const override { return true; }
     void refresh_printers(PrintersCallback done) override;
 
 private:
@@ -143,6 +147,9 @@ public:
     wxString account_name() const override;
     void     login(wxWindow* parent) override;
     void     logout() override;
+    // The app's own client takes any account's tokens; the send dialog uses each printer's. The
+    // printer page and Nexprint use the active account.
+    bool     accounts_at_once() const override { return true; }
 
     void refresh_printers(PrintersCallback done) override;
     // The printer list, with an opened cloud printer's page shown in its place.

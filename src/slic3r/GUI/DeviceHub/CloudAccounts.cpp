@@ -126,6 +126,11 @@ void CloudAccountSet::sync()
 std::vector<SavedCloudAccount> CloudAccountSet::accounts()
 {
     sync();
+    return saved();
+}
+
+std::vector<SavedCloudAccount> CloudAccountSet::saved()
+{
     std::lock_guard<std::mutex> lock(m_mutex);
     load_locked();
     return m_accounts;

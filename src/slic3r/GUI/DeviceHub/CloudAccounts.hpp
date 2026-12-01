@@ -47,6 +47,10 @@ public:
     void                           sync();
     // Every account, the active one included, after a sync().
     std::vector<SavedCloudAccount> accounts();
+    // The saved accounts without asking the service for its active one first, so any thread can
+    // call it (sends and printer lists run on worker threads). The active account's data may be
+    // older than the service's own: use the service itself for that account.
+    std::vector<SavedCloudAccount> saved();
     std::string                    active_key() const { return m_hooks.active_key(); }
     // False when the account is unknown or its saved sign-in no longer works.
     bool                           switch_to(const std::string& key);

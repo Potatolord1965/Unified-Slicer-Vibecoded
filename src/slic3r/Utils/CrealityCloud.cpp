@@ -219,6 +219,24 @@ std::string region_to_string(Region region) { return region == Region::China ? "
 
 Region region_from_string(const std::string& region) { return boost::iequals(region, "China") ? Region::China : Region::Global; }
 
+nlohmann::json session_to_json(const Session& s)
+{
+    return {{"user_id", s.user_id}, {"token", s.token}, {"nickname", s.nickname}, {"avatar", s.avatar}, {"region", region_to_string(s.region)}};
+}
+
+Session session_from_json(const nlohmann::json& j)
+{
+    Session s;
+    if (!j.is_object())
+        return s;
+    s.user_id  = j.value("user_id", std::string());
+    s.token    = j.value("token", std::string());
+    s.nickname = j.value("nickname", std::string());
+    s.avatar   = j.value("avatar", std::string());
+    s.region   = region_from_string(j.value("region", std::string()));
+    return s;
+}
+
 std::string api_base_url(Region region)
 {
     return region == Region::China ? "https://api.crealitycloud.cn" : "https://api.crealitycloud.com";

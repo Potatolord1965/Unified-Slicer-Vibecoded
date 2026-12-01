@@ -49,6 +49,10 @@ struct Session
     bool valid() const { return !user_id.empty() && !token.empty(); }
 };
 
+// A session as JSON and back, the shape the app keeps a saved account in (CloudAccountSet).
+nlohmann::json session_to_json(const Session& session);
+Session        session_from_json(const nlohmann::json& j);
+
 // The signed-in account, shared by the account agent and every printer agent instance (the Device tab
 // creates its own printer agent), and kept in <data_dir>/creality_cloud.json between runs.
 class SessionStore
