@@ -5,6 +5,8 @@
 
 #include <string>
 
+#include <nlohmann/json.hpp>
+
 namespace Slic3r {
 
 class SnapmakerPrinterAgent final : public MoonrakerPrinterAgent
@@ -18,9 +20,12 @@ public:
 
     bool fetch_filament_info(std::string dev_id, FilamentSyncMode sync_mode = FilamentSyncMode::pull) override;
 
-private:
-    // Combine filament_type + filament_sub_type into a unified type string
-    static std::string combine_filament_type(const std::string& type, const std::string& sub_type);
+    // The vendor of the filament preset with this filament id, empty when unknown.
+    static std::string filament_vendor(const std::string& filament_id);
+
+protected:
+    // Head edits and loads from the device panel, as the U1's own filament macros.
+    std::string vendor_print_command(const nlohmann::json& print) const override;
 };
 
 } // namespace Slic3r

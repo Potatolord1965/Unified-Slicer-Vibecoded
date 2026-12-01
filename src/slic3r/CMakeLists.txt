@@ -811,6 +811,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/SnapmakerCloudServiceAgent.hpp
     Utils/SnapmakerMqtt.cpp
     Utils/SnapmakerMqtt.hpp
+    Utils/SnapmakerTask.cpp
+    Utils/SnapmakerTask.hpp
     Utils/CrealityHostDiscovery.cpp
     Utils/CrealityHostDiscovery.hpp
     Utils/Duet.cpp

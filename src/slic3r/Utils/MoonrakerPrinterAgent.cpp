@@ -1239,6 +1239,12 @@ int MoonrakerPrinterAgent::handle_request(const std::string& dev_id, const std::
 
         const std::string cmd = command.get<std::string>();
 
+        // Printer-specific commands first (e.g. Snapmaker's filament slot macros).
+        if (const std::string gcode = vendor_print_command(json["print"]); !gcode.empty()) {
+            send_gcode_async(dev_id, gcode);
+            return BAMBU_NETWORK_SUCCESS;
+        }
+
         // Handle gcode_line command - this is how G-code commands are sent from OrcaSlicer
         if (cmd == "gcode_line") {
             if (!json["print"].contains("param") || !json["print"]["param"].is_string()) {

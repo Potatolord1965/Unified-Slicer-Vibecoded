@@ -1,6 +1,7 @@
 #include "SnapmakerPrinterAgent.hpp"
 #include "Http.hpp"
 #include "MoonrakerPrinterAgent.hpp"
+#include "SnapmakerTask.hpp"
 #include "IPrinterAgent.hpp"
 #include "NetworkAgentFactory.hpp"
 #include "libslic3r/PresetBundle.hpp"
@@ -80,34 +81,20 @@ AgentInfo SnapmakerPrinterAgent::get_agent_info_static()
     return AgentInfo{SNAPMAKER_PRINTER_AGENT_ID, "Snapmaker", SNAPMAKER_AGENT_VERSION, "Snapmaker printer agent"};
 }
 
-std::string SnapmakerPrinterAgent::combine_filament_type(const std::string& type, const std::string& sub_type)
+std::string SnapmakerPrinterAgent::filament_vendor(const std::string& filament_id)
 {
-    const std::string base = trim_and_upper(type);
-    const std::string sub  = trim_and_upper(sub_type);
+    auto* bundle = GUI::wxGetApp().preset_bundle;
+    if (bundle == nullptr || filament_id.empty())
+        return {};
+    for (const Preset& p : bundle->filaments.get_presets())
+        if (p.filament_id == filament_id && p.config.has("filament_vendor"))
+            return p.config.opt_string("filament_vendor", 0u);
+    return {};
+}
 
-    if (base.empty())
-        return "PLA";
-
-    if (sub.empty() || sub == "NONE")
-        return base;
-
-    if (sub == "CF")
-        return base + "-CF";
-    if (sub == "GF")
-        return base + "-GF";
-    if (sub == "SNAPSPEED" || sub == "HS")
-        return base + " HIGH SPEED";
-    if (sub == "SILK")
-        return base + " SILK";
-    if (sub == "WOOD")
-        return base + " WOOD";
-    if (sub == "MATTE")
-        return base + " MATTE";
-    if (sub == "MARBLE")
-        return base + " MARBLE";
-
-    // Unrecognized sub-type (brand names like Polylite, Basic, etc.) -- use base type only
-    return base;
+std::string SnapmakerPrinterAgent::vendor_print_command(const nlohmann::json& print) const
+{
+    return SnapmakerTask::filament_command(print, filament_vendor(print.contains("tray_info_idx") && print["tray_info_idx"].is_string() ? print["tray_info_idx"].get<std::string>() : std::string()));
 }
 
 bool SnapmakerPrinterAgent::fetch_filament_info(std::string dev_id, FilamentSyncMode /*sync_mode*/)
@@ -192,7 +179,7 @@ bool SnapmakerPrinterAgent::fetch_filament_info(std::string dev_id, FilamentSync
         tray.has_filament = filament_exist[i];
 
         if (tray.has_filament) {
-            tray.tray_type     = combine_filament_type(safe_at(filament_type, i, empty_str),
+            tray.tray_type     = SnapmakerTask::combine_type(safe_at(filament_type, i, empty_str),
                                                        safe_at(filament_sub_type, i, empty_str));
             tray.tray_color    = safe_at(filament_color, i, default_color);
 

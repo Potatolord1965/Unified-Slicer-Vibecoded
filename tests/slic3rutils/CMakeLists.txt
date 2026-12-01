@@ -11,6 +11,7 @@ add_executable(${_TEST_NAME}_tests
     test_creality_cloud.cpp
     test_creality_print.cpp
     test_snapmaker_cloud.cpp
+    test_snapmaker_task.cpp
     test_update_signature.cpp
     test_dev_mapping.cpp
     test_device_access.cpp

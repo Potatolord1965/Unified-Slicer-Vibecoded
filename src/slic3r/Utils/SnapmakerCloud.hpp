@@ -30,6 +30,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "SnapmakerTask.hpp"
+
 namespace Slic3r { namespace SnapmakerCloud {
 
 enum class Region { Global, China };
@@ -216,6 +218,12 @@ public:
     int start_print(const Device& device, const Uploaded& file, bool start, int plate, std::string& error);
     // Sends one Moonraker request to the printer through the broker and returns its result.
     int rpc(const Device& device, const std::string& method, const nlohmann::json& params, nlohmann::json& result, std::string& error);
+    // The printer's heads and print task config (printer.objects.query).
+    int read_task(const Device& device, SnapmakerTask::Status& status, std::string& error);
+    // Sets the print task config for the next print over one broker connection and reads it back.
+    // CODE_OK with `result` telling how it went; `status` is the printer as read before the change.
+    int apply_task(const Device& device, const SnapmakerTask::Settings& settings, SnapmakerTask::Status& status,
+                   SnapmakerTask::Result& result, std::string& error);
 
 private:
     int post_json(const std::string& path, const nlohmann::json& body, std::string& reply, std::string& error) const;

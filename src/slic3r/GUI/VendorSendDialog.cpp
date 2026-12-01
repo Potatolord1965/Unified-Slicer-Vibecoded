@@ -7,6 +7,8 @@
 #include <cstddef>
 #include <cmath>
 #include <exception>
+#include <map>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -17,6 +19,7 @@
 #include <wx/dcbuffer.h>
 #include <wx/dcclient.h>
 #include <wx/dcmemory.h>
+#include <wx/defs.h>
 #include <wx/graphics.h>
 #include <wx/menu.h>
 #include <wx/msgdlg.h>
@@ -36,6 +39,7 @@
 #include "libslic3r/AppConfig.hpp"
 #include "libslic3r/Preset.hpp"
 #include "libslic3r/PresetBundle.hpp"
+#include "slic3r/Utils/SnapmakerTask.hpp"
 
 namespace fs = boost::filesystem;
 
@@ -1060,8 +1064,9 @@ private:
                 continue;
             double d = std::pow(s.color.Red() - want.Red(), 2) + std::pow(s.color.Green() - want.Green(), 2) +
                        std::pow(s.color.Blue() - want.Blue(), 2);
+            // Same type first, then the same material (PLA for "PLA Matte"), then anything loaded.
             if (wxString::FromUTF8(s.type).CmpNoCase(wxString::FromUTF8(f.type)) != 0)
-                d += 1e9;
+                d += SnapmakerTask::same_material(s.type, f.type) ? 1e6 : 1e9;
             if (d < best_d) {
                 best_d = d;
                 best   = static_cast<int>(i);
@@ -1148,6 +1153,10 @@ private:
             remember("upload_and_print", m_upload_and_print->GetValue() ? "1" : "0");
         if (!m_use_slots || m_use_slots->GetValue())
             req.slot_map = m_slot_choice;
+        for (const FilamentInfo& f : m_job.filaments)
+            req.filament_ids.push_back(f.id);
+        if (start_print && !confirm_materials(req.slot_map))
+            return;
 
         wxString     error;
         PrintHostJob job = m_backend.make_job(req, m_default_output, error);
@@ -1162,6 +1171,27 @@ private:
         } else {
             EndModal(wxID_CANCEL); // handled elsewhere (e.g. the LAN host dialog)
         }
+    }
+
+    // Asks before printing a filament from a slot loaded with another material.
+    bool confirm_materials(const std::map<int, std::string>& slot_map)
+    {
+        wxString lines;
+        for (const FilamentInfo& f : m_job.filaments) {
+            auto chosen = slot_map.find(f.id);
+            if (chosen == slot_map.end())
+                continue;
+            for (const SendSlot& s : m_slots.slots)
+                if (s.id == chosen->second && s.loaded && !s.type.empty() && !f.type.empty() &&
+                    !SnapmakerTask::same_material(s.type, f.type))
+                    lines += wxString::Format("\n%d (%s) ", f.id + 1, wxString::FromUTF8(f.type)) + wxString::FromUTF8("\xE2\x86\x92") +
+                             wxString::Format(" %s (%s)", s.label, wxString::FromUTF8(s.type));
+        }
+        if (lines.empty())
+            return true;
+        MessageDialog dlg(this, _L("These filaments are assigned to slots loaded with a different material:") + "\n" + lines + "\n\n" + _L("Print anyway?"),
+                          _L("Different material"), wxYES_NO | wxNO_DEFAULT | wxICON_WARNING);
+        return dlg.ShowModal() == wxID_YES;
     }
 
     // -- helpers -------------------------------------------------------------------------------

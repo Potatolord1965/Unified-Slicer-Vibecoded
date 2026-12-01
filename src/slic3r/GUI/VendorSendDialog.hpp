@@ -114,6 +114,7 @@ struct SendRequest
     bool                               start_print{true};
     std::map<std::string, std::string> options;   // SendOption::key -> "1"/"0" or the choice value
     std::map<int, std::string>         slot_map;  // project filament id -> SendSlot::id
+    std::vector<int>                   filament_ids; // every project filament the plate prints
 };
 
 class VendorSendBackend

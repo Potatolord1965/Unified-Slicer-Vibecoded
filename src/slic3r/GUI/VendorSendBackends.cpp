@@ -2,9 +2,12 @@
 
 #include <algorithm>
 #include <charconv>
+#include <ctime>
+#include <stdexcept>
 #include <system_error>
 #include <cstring>
 #include <exception>
+#include <functional>
 #include <mutex>
 #include <tuple>
 #include <map>
@@ -14,7 +17,10 @@
 #include <utility>
 #include <vector>
 
+#include <boost/algorithm/string/predicate.hpp>
+#include <boost/algorithm/string/trim.hpp>
 #include <boost/log/trivial.hpp>
+#include <boost/system/error_code.hpp>
 #include <nlohmann/json.hpp>
 
 #include "BusyWork.hpp"
@@ -33,8 +39,11 @@
 #include "slic3r/Utils/PrintHost.hpp"
 #include "slic3r/Utils/CloudProvider.hpp"
 #include "slic3r/Utils/SnapmakerCloud.hpp"
+#include "slic3r/Utils/SnapmakerTask.hpp"
+#include "slic3r/Utils/Http.hpp"
 
 #include <boost/filesystem.hpp>
+#include <boost/filesystem/operations.hpp>
 #include <wx/app.h>
 #include <wx/choice.h>
 #include <wx/dialog.h>
@@ -810,11 +819,166 @@ private:
 
 // ---------------------------------------------------------------------------------------------
 // Snapmaker: the LAN printer set in the preset, and the U1 printers of the Snapmaker ID account.
+// Before a print starts, both set the U1's print task config (which head prints each filament, bed
+// leveling, flow calibration, timelapse) and read it back; see docs/HLSD/snapmaker-print-setup.md.
 // ---------------------------------------------------------------------------------------------
+
+namespace SMT = SnapmakerTask;
+
+wxString task_error_message(SMT::Result result, const std::string& detail)
+{
+    switch (result) {
+    case SMT::Result::Ok: return {};
+    case SMT::Result::Busy: return _L("The printer is busy. Wait until it is idle, or send the file without printing.");
+    case SMT::Result::Rejected:
+        // TRN %1% is the printer's own error message.
+        return format_wxstr(_L("The printer refused the toolhead settings: %1%"), detail.empty() ? std::string("?") : detail);
+    case SMT::Result::NotConfirmed: return _L("The printer did not confirm the toolhead settings. Nothing was printed.");
+    case SMT::Result::NoStatus:
+    default:
+        return detail.empty() ? _L("Could not read the printer's toolheads.") :
+                                // TRN %1% is the network or printer error.
+                                format_wxstr(_L("Could not read the printer's toolheads: %1%"), detail);
+    }
+}
+
+// The edits a U1 print gets on its uploaded copy: start G-code preferences and the assigned heads'
+// colours. Returns the file to upload, `source` itself when nothing changed or the file is not G-code.
+boost::filesystem::path prepare_u1_gcode(const boost::filesystem::path& source, const SMT::Settings& settings,
+                                         const std::vector<SMT::Head>& heads)
+{
+    if (!boost::iequals(source.extension().string(), ".gcode"))
+        return source;
+    boost::filesystem::path out = source;
+    out += ".u1";
+    try {
+        std::string gcode;
+        load_string_file(source, gcode);
+        if (SMT::apply_startup_preferences(gcode, settings.prefs) + SMT::recolor_gcode(gcode, settings.mapping, heads) == 0)
+            return source;
+        save_string_file(out, gcode);
+    } catch (const std::exception& e) {
+        // The edits only refine the print; the file as sliced still prints.
+        BOOST_LOG_TRIVIAL(warning) << "Snapmaker U1: G-code not adjusted: " << e.what();
+        boost::system::error_code ec;
+        boost::filesystem::remove(out, ec);
+        return source;
+    }
+    return out;
+}
+
+// Moonraker on the LAN, from the preset's print host.
+struct U1Lan
+{
+    std::string base;
+    std::string api_key;
+
+    explicit U1Lan(const DynamicPrintConfig& cfg)
+    {
+        base = boost::algorithm::trim_copy(print_host_of(cfg));
+        if (!base.empty() && base.find("://") == std::string::npos)
+            base = "http://" + base;
+        while (!base.empty() && base.back() == '/')
+            base.pop_back();
+        api_key = cfg.has("printhost_apikey") ? cfg.opt_string("printhost_apikey") : std::string();
+    }
+
+    // Moonraker's {"error": {"message": ...}}, or `fallback`.
+    static std::string error_of(const std::string& body, const std::string& fallback)
+    {
+        const nlohmann::json j = nlohmann::json::parse(body, nullptr, false);
+        if (j.is_object() && j.contains("error") && j["error"].is_object() && j["error"].contains("message") && j["error"]["message"].is_string())
+            return j["error"]["message"].get<std::string>();
+        return fallback;
+    }
+
+    bool request(Http http, nlohmann::json& result, std::string& error) const
+    {
+        if (!api_key.empty())
+            http.header("X-Api-Key", api_key);
+        bool ok = false;
+        http.timeout_connect(5)
+            .timeout_max(20)
+            .on_complete([&](std::string body, unsigned status) {
+                const nlohmann::json j = nlohmann::json::parse(body, nullptr, false);
+                if (status == 200 && j.is_object() && j.contains("result")) {
+                    result = j["result"];
+                    ok     = true;
+                } else
+                    error = error_of(body, "HTTP " + std::to_string(status));
+            })
+            .on_error([&](std::string body, std::string err, unsigned status) {
+                error = error_of(body, status > 0 ? err + " (HTTP " + std::to_string(status) + ")" : err);
+            })
+            .perform_sync();
+        return ok;
+    }
+
+    SMT::Transport transport() const
+    {
+        SMT::Transport t;
+        t.query = [this](nlohmann::json& result, std::string& error) {
+            return request(Http::get(base + "/printer/objects/query?" + SMT::status_query_string()), result, error);
+        };
+        t.run = [this](const std::string& script, std::string& error) {
+            Http http = Http::post(base + "/printer/gcode/script");
+            http.header("Content-Type", "application/json").set_post_body(nlohmann::json{{"script", script}}.dump());
+            nlohmann::json result;
+            return request(std::move(http), result, error);
+        };
+        return t;
+    }
+};
+
+// The preset's LAN print host, with the U1 print setup applied before its upload.
+class SnapmakerLanHost : public PrintHost
+{
+public:
+    SnapmakerLanHost(std::unique_ptr<PrintHost> inner, U1Lan lan) : m_inner(std::move(inner)), m_lan(std::move(lan)) {}
+
+    const char* get_name() const override { return m_inner->get_name(); }
+    bool        test(wxString& msg) const override { return m_inner->test(msg); }
+    wxString    get_test_ok_msg() const override { return m_inner->get_test_ok_msg(); }
+    wxString    get_test_failed_msg(wxString& msg) const override { return m_inner->get_test_failed_msg(msg); }
+    bool        has_auto_discovery() const override { return m_inner->has_auto_discovery(); }
+    bool        can_test() const override { return m_inner->can_test(); }
+    PrintHostPostUploadActions get_post_upload_actions() const override { return m_inner->get_post_upload_actions(); }
+    std::string get_host() const override { return m_inner->get_host(); }
+
+    bool upload(PrintHostUpload u, ProgressFn progress_fn, ErrorFn error_fn, InfoFn info_fn) const override
+    {
+        SMT::Settings settings;
+        if (u.post_action != PrintHostPostUploadAction::StartPrint || !SMT::from_extended_info(u.extended_info, settings))
+            return m_inner->upload(std::move(u), std::move(progress_fn), std::move(error_fn), std::move(info_fn));
+        if (info_fn)
+            info_fn(L"set_status", _L("Setting up the toolheads…"));
+        SMT::Status       status;
+        std::string       detail;
+        const SMT::Result result = SMT::apply(m_lan.transport(), settings, status, detail);
+        if (result != SMT::Result::Ok) {
+            if (error_fn)
+                error_fn(task_error_message(result, detail));
+            return false;
+        }
+        const boost::filesystem::path original = u.source_path;
+        u.source_path                          = prepare_u1_gcode(original, settings, status.heads);
+        const boost::filesystem::path prepared = u.source_path;
+        const bool ok = m_inner->upload(std::move(u), std::move(progress_fn), std::move(error_fn), std::move(info_fn));
+        if (prepared != original) {
+            boost::system::error_code ec;
+            boost::filesystem::remove(prepared, ec);
+        }
+        return ok;
+    }
+
+private:
+    std::unique_ptr<PrintHost> m_inner;
+    U1Lan                      m_lan;
+};
 
 // Uploads to Snapmaker's storage and sends the printer the print command over Snapmaker's broker,
 // the way Snapmaker Orca sends a cloud print.
-// extended_info: sm_id (account device id), sm_sn, sm_name, sm_firmware.
+// extended_info: sm_id (account device id), sm_sn, sm_name, sm_firmware, and the print setup (SnapmakerTask).
 class SnapmakerCloudHost : public PrintHost
 {
 public:
@@ -840,41 +1004,64 @@ public:
         namespace SC = SnapmakerCloud;
         const std::string dummy;
         bool              cancelled = false;
-        auto              report    = [&](int pct, const std::string& status) {
+        auto              report    = [&](int pct, const wxString& status) {
             if (!status.empty() && info_fn)
-                info_fn(L"set_status", wxString::FromUTF8(status));
+                info_fn(L"set_status", status);
             if (progress_fn)
                 progress_fn(Http::Progress(0, 0, 100, size_t(std::max(0, pct)), dummy), cancelled);
         };
-        auto fail = [&](const std::string& msg) {
+        auto fail = [&](const wxString& msg) {
             if (error_fn && !cancelled)
-                error_fn(wxString::FromUTF8(msg));
+                error_fn(msg);
             return false;
         };
         const SC::Session session = SC::SessionStore::get();
         if (!session.valid())
-            return fail(_u8L("Sign in to Snapmaker first."));
+            return fail(_L("Sign in to Snapmaker first."));
         SC::Device device;
         device.id       = u.extended("sm_id");
         device.sn       = u.extended("sm_sn");
         device.name     = u.extended("sm_name");
         device.firmware = u.extended("sm_firmware");
-        SC::Client   client(session);
+        SC::Client    client(session);
+        std::string   error;
+        const bool    start = u.post_action == PrintHostPostUploadAction::StartPrint;
+        SMT::Settings settings;
+        boost::filesystem::path source = u.source_path;
+        if (start && SMT::from_extended_info(u.extended_info, settings)) {
+            report(0, _L("Setting up the toolheads…"));
+            SMT::Status status;
+            SMT::Result result = SMT::Result::NoStatus;
+            const int   code   = client.apply_task(device, settings, status, result, error);
+            if (code == SC::CODE_UNAUTHORIZED)
+                return fail(_L("Snapmaker session expired. Sign in again."));
+            if (code != SC::CODE_OK || result != SMT::Result::Ok)
+                return fail(task_error_message(code != SC::CODE_OK ? SMT::Result::NoStatus : result, error));
+            source = prepare_u1_gcode(u.source_path, settings, status.heads);
+        }
+        struct Cleanup
+        {
+            boost::filesystem::path path;
+            ~Cleanup()
+            {
+                boost::system::error_code ec;
+                if (!path.empty())
+                    boost::filesystem::remove(path, ec);
+            }
+        } cleanup{source != u.source_path ? source : boost::filesystem::path()};
         SC::Uploaded uploaded;
-        std::string  error;
-        report(0, _u8L("Uploading to Snapmaker Cloud…"));
-        int code = client.upload(u.source_path.string(), u.upload_path.filename().string(), device.id,
-                                 [&](int pct) { report(pct * 9 / 10, std::string()); }, [&] { return cancelled; }, uploaded, error);
+        report(2, _L("Uploading to Snapmaker Cloud…"));
+        int code = client.upload(source.string(), u.upload_path.filename().string(), device.id,
+                                 [&](int pct) { report(2 + pct * 88 / 100, wxString()); }, [&] { return cancelled; }, uploaded, error);
         if (code == SC::CODE_CANCELLED)
             return false;
         if (code != SC::CODE_OK)
-            return fail(code == SC::CODE_UNAUTHORIZED ? _u8L("Snapmaker session expired. Sign in again.") : error);
-        const bool start = u.post_action == PrintHostPostUploadAction::StartPrint;
-        report(92, start ? _u8L("Starting print…") : _u8L("Sending to the printer…"));
+            return fail(code == SC::CODE_UNAUTHORIZED ? _L("Snapmaker session expired. Sign in again.") : wxString::FromUTF8(error));
+        report(92, start ? _L("Starting print…") : _L("Sending to the printer…"));
         code = client.start_print(device, uploaded, start, 0, error);
         if (code != SC::CODE_OK)
-            return fail(error.empty() ? _u8L("The printer did not accept the print.") : error);
-        report(100, start ? _u8L("Print started") : _u8L("Sent to the printer"));
+            return fail(error.empty() ? _L("The printer did not accept the print.") : wxString::FromUTF8(error));
+        report(100, start ? _L("Print started") : _L("Sent to the printer"));
         return true;
     }
 };
@@ -948,28 +1135,81 @@ public:
         return out;
     }
 
-    std::vector<SendOption> options(const SendPrinter&) const override { return {}; }
-    bool                    has_filament_mapping() const override { return false; }
+    // The four toolheads and what is loaded in each.
+    SendSlots slots(const SendPrinter& printer) override
+    {
+        SendSlots   s;
+        s.system_name = _L("Toolheads");
+        SMT::Status status;
+        std::string error;
+        bool        read = false;
+        if (printer.id == LAN_ID) {
+            nlohmann::json result;
+            read = U1Lan(m_config).transport().query(result, error) && SMT::parse_status(result, status);
+        } else {
+            SnapmakerCloud::Device d;
+            if (!find(printer.id, d) || !d.online) {
+                s.message = _L("The printer is offline. It will use the toolheads it is set to.");
+                return s;
+            }
+            read = SnapmakerCloud::Client(SnapmakerCloud::SessionStore::get()).read_task(d, status, error) == SnapmakerCloud::CODE_OK;
+        }
+        if (!read) {
+            s.message = task_error_message(SMT::Result::NoStatus, error);
+            return s;
+        }
+        s.available = true;
+        for (const SMT::Head& h : status.heads) {
+            SendSlot slot;
+            slot.id     = std::to_string(h.id);
+            slot.label  = wxString::Format("%d", h.id + 1);
+            slot.type   = h.type;
+            // TRN %1% is the toolhead number, %2% what is loaded in it, e.g. "Head 2: Snapmaker PLA".
+            slot.name   = format_wxstr(_L("Head %1%: %2%"), h.id + 1, boost::algorithm::trim_copy(h.vendor + " " + h.type));
+            slot.color  = wxColour(wxString::FromUTF8(h.color));
+            slot.loaded = h.loaded;
+            s.slots.push_back(std::move(slot));
+        }
+        return s;
+    }
+
+    std::vector<SendOption> options(const SendPrinter&) const override
+    {
+        std::vector<SendOption> o;
+        SendOption level;
+        level.key        = "bed_leveling";
+        level.label      = _L("Auto bed leveling");
+        level.default_on = true;
+        o.push_back(level);
+        SendOption flow;
+        flow.key     = "flow_calibration";
+        flow.label   = _L("Flow dynamics calibration");
+        flow.tooltip = _L("Calibrate the flow of each used toolhead before printing.");
+        o.push_back(flow);
+        SendOption lapse;
+        lapse.key        = "timelapse";
+        lapse.label      = _L("Timelapse");
+        lapse.default_on = true;
+        o.push_back(lapse);
+        return o;
+    }
+    bool has_filament_mapping() const override { return true; }
 
     PrintHostJob make_job(const SendRequest& req, const boost::filesystem::path&, wxString& error) override
     {
         PrintHostJob job;
         if (req.printer_id == LAN_ID) {
-            job = PrintHostJob(&m_config);
-            if (job.empty()) {
+            PrintHostJob inner(&m_config);
+            if (inner.empty()) {
                 error = _L("The printer's network settings are incomplete.");
                 return job;
             }
+            job.printhost = std::make_unique<SnapmakerLanHost>(std::move(inner.printhost), U1Lan(m_config));
         } else {
             SnapmakerCloud::Device d;
-            {
-                std::lock_guard<std::mutex> lock(m_mutex);
-                auto it = m_devices.find(req.printer_id.rfind("cloud:", 0) == 0 ? req.printer_id.substr(6) : req.printer_id);
-                if (it == m_devices.end()) {
-                    error = _L("Choose a printer.");
-                    return job;
-                }
-                d = it->second;
+            if (!find(req.printer_id, d)) {
+                error = _L("Choose a printer.");
+                return job;
             }
             if (!d.online) {
                 error = _L("The printer is offline.");
@@ -978,7 +1218,28 @@ public:
             job.printhost                 = std::make_unique<SnapmakerCloudHost>();
             job.upload_data.extended_info = {{"sm_id", d.id}, {"sm_sn", d.sn}, {"sm_name", d.name}, {"sm_firmware", d.firmware}};
         }
-        job.upload_data.upload_path = boost::filesystem::path(req.file_name.ToUTF8().data());
+        if (req.start_print) {
+            auto opt = [&](const char* key, bool def) {
+                auto it = req.options.find(key);
+                return it == req.options.end() ? def : it->second == "1";
+            };
+            SMT::Settings settings;
+            std::map<int, int> chosen;
+            for (const auto& [filament, slot] : req.slot_map) {
+                int head = -1;
+                if (parse_int(slot, head) && head >= 0 && head < SMT::HEAD_COUNT)
+                    chosen[filament] = head;
+            }
+            // Only when the heads were read: otherwise the printer keeps its own mapping.
+            if (!chosen.empty())
+                settings.mapping = SMT::complete_mapping(chosen, req.filament_ids);
+            settings.prefs.leveling         = opt("bed_leveling", true);
+            settings.prefs.flow_calibration = opt("flow_calibration", false);
+            settings.prefs.timelapse        = opt("timelapse", true);
+            SMT::to_extended_info(settings, job.upload_data.extended_info);
+        }
+        // The U1 keeps a file's preview by name; a new name shows the new file's preview.
+        job.upload_data.upload_path = boost::filesystem::path(SMT::timestamped_name(req.file_name.ToUTF8().data(), std::time(nullptr)));
         job.upload_data.post_action = action_for(req.start_print);
         return job;
     }
@@ -991,6 +1252,16 @@ public:
     }
 
 private:
+    bool find(const std::string& printer_id, SnapmakerCloud::Device& out)
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        auto it = m_devices.find(printer_id.rfind("cloud:", 0) == 0 ? printer_id.substr(6) : printer_id);
+        if (it == m_devices.end())
+            return false;
+        out = it->second;
+        return true;
+    }
+
     DynamicPrintConfig                            m_config;
     bool                                          m_has_lan{false};
     std::mutex                                    m_mutex;
