@@ -4,6 +4,8 @@
 
 #include <memory>
 #include <string>
+#include <wx/colour.h>
+#include <wx/string.h>
 
 namespace Slic3r { namespace GUI {
 

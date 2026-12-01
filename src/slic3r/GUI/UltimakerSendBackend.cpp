@@ -1,6 +1,7 @@
 #include "UltimakerSendBackend.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -21,11 +22,13 @@
 #include "UltimakerDialogs.hpp"
 #include "VendorSendDialog.hpp"
 #include "format.hpp"
+#include "libslic3r/Config.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "slic3r/Utils/Http.hpp"
 #include "slic3r/Utils/PrintHost.hpp"
 #include "slic3r/Utils/UltimakerCloud.hpp"
 #include "slic3r/Utils/UltimakerFormats.hpp"
+#include <wx/string.h>
 
 namespace Slic3r { namespace GUI {
 

@@ -12,6 +12,7 @@
 #include <boost/nowide/convert.hpp>
 
 #include <wx/event.h>
+#include <string>
 #include <utility>
 #include <wx/gdicmn.h>
 #include <wx/dialog.h>

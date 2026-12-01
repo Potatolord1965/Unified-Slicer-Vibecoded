@@ -1,7 +1,9 @@
+#include "CloudPrinterProvider.hpp"
 #include "UltimakerProvider.hpp"
 
 #include <atomic>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <string>
@@ -11,7 +13,9 @@
 
 #include <boost/algorithm/string/predicate.hpp>
 #include <wx/colour.h>
+#include <wx/string.h>
 
+#include "libslic3r/Config.hpp"
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"

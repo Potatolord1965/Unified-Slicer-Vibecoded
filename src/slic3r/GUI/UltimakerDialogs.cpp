@@ -11,16 +11,21 @@
 
 #include <wx/bitmap.h>
 #include <wx/button.h>
+#include <wx/defs.h>
 #include <wx/dialog.h>
+#include <wx/event.h>
 #include <wx/gauge.h>
+#include <wx/gdicmn.h>
 #include <wx/hyperlink.h>
 #include <wx/image.h>
 #include <wx/mstream.h>
 #include <wx/sizer.h>
 #include <wx/statbmp.h>
 #include <wx/stattext.h>
+#include <wx/string.h>
 #include <wx/textctrl.h>
 #include <wx/timer.h>
+#include <wx/toplevel.h>
 #include <wx/utils.h>
 
 #include "BusyWork.hpp"
