@@ -15,6 +15,10 @@ name: Release Unified Slicer
 # must also be a successful "Build all" run of a push to main in this repository. A version that is
 # already released is only replaced when "replace" is ticked: installed copies
 # never see a changed package under the same version, so bump UNIFIED_VERSION.
+#
+# When hosted macOS runners are unavailable, tick "windows_only" and give the run_id:
+# a run whose only failed jobs are macOS ones is accepted and released without the
+# .dmg, which a later run with "replace" ticked can add.
 
 on:
   workflow_dispatch:
@@ -25,6 +29,11 @@ on:
         type: string
       replace:
         description: 'Replace the assets of an existing release of this version'
+        required: false
+        type: boolean
+        default: false
+      windows_only:
+        description: 'Accept a run whose only failed jobs are macOS ones (no macOS runner), and publish without the macOS build'
         required: false
         type: boolean
         default: false
@@ -44,6 +53,7 @@ jobs:
       - name: Pick the build run
         env:
           RUN_ID_INPUT: ${{ inputs.run_id }}
+          WINDOWS_ONLY: ${{ inputs.windows_only }}
         run: |
           run_id="$RUN_ID_INPUT"
           if [ -n "$run_id" ] && ! [[ "$run_id" =~ ^[0-9]+$ ]]; then
@@ -67,6 +77,16 @@ jobs:
           branch=$(jq -r '.head_branch // ""' <<< "$run")
           head_repo=$(jq -r '.head_repository.full_name // ""' <<< "$run")
           conclusion=$(jq -r '.conclusion // ""' <<< "$run")
+          # windows_only: a run that failed only because macOS jobs never got a hosted runner still ships
+          # its Windows build, as long as every job that is not macOS passed.
+          if [ "$WINDOWS_ONLY" = "true" ] && [ "$conclusion" = "failure" ]; then
+            bad=$(gh api "repos/$REPO/actions/runs/$run_id/jobs?per_page=100" \
+                    --jq '[.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | .name | select(test("macos"; "i") | not)] | length')
+            if [ "$bad" = "0" ]; then
+              echo "::warning::Run $run_id failed only in macOS jobs; publishing without the macOS build."
+              conclusion=success
+            fi
+          fi
           if [ "$path" != ".github/workflows/build_all.yml" ] || [ "$event" != "push" ] || [ "$branch" != "main" ] ||
              [ "$head_repo" != "$REPO" ] || [ "$conclusion" != "success" ]; then
             echo "::error::Run $run_id is not a successful Build all run of a push to main in $REPO ($path, $event, $branch, $head_repo, $conclusion)."
