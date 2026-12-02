@@ -70,3 +70,8 @@ The selected version is an ordinary custom plug-in version, so Preferences lists
 library reports the series this build calls (`02.08.04`), so the plug-in update prompt stays away
 while it is selected. When the app moves to a new plug-in series, `upstream.env` must move with it:
 the app downloads only the file named for its own series.
+
+The Orca Cloud plugins that do the same job ("Bambu Multi Account" and "Open Bambu Networking") are
+not loaded (`is_built_in_plugin_name` in `plugin/PluginFsUtils.cpp`). Loaded beside this, they would
+add a second accounts page next to the Accounts tab and swap the network library under it. The
+Plugins dialog still lists them, with the reason, so they can be uninstalled.
