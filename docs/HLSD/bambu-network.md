@@ -28,7 +28,8 @@ through its account's session and token. An extra account's connection never rep
 `.github/workflows/bambu_network.yml` builds it for Windows x64, Linux x64 and macOS arm64, runs its
 tests, and on `main` publishes the files to the `bambu-network-latest` prerelease as
 `[lib]bambu_networking_<series>-<platform>.<ext>`, each with a `.sha256` signed by the
-`UPDATE_SIGNING_KEY` secret, the key that signs app releases ([updater.md](updater.md)).
+`UPDATE_SIGNING_KEY` secret, the key that signs app releases ([updater.md](updater.md)). A platform
+whose build did not run keeps the file an earlier run published.
 
 ## Constraints
 

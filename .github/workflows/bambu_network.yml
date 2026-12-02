@@ -113,9 +113,11 @@ jobs:
           path: out/${{ matrix.lib }}
           if-no-files-found: error
 
+  # Publishes what built: a platform whose runner never came (GitHub's macOS arm64 queue often
+  # gives up) keeps the file an earlier run published.
   publish:
     needs: build
-    if: github.event_name != 'pull_request'
+    if: always() && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -135,9 +137,19 @@ jobs:
           set -euo pipefail
           source bambu-network/upstream.env
           mkdir -p dist
-          cp artifacts/lib-win_x64/bambu_networking.dll "dist/bambu_networking_${OBN_ABI}-win_x64.dll"
-          cp artifacts/lib-linux_x64/libbambu_networking.so "dist/libbambu_networking_${OBN_ABI}-linux_x64.so"
-          cp artifacts/lib-macos_arm64/libbambu_networking.dylib "dist/libbambu_networking_${OBN_ABI}-macos_arm64.dylib"
+          for pair in "lib-win_x64/bambu_networking.dll:bambu_networking_${OBN_ABI}-win_x64.dll" \
+                      "lib-linux_x64/libbambu_networking.so:libbambu_networking_${OBN_ABI}-linux_x64.so" \
+                      "lib-macos_arm64/libbambu_networking.dylib:libbambu_networking_${OBN_ABI}-macos_arm64.dylib"; do
+            if [ -f "artifacts/${pair%%:*}" ]; then
+              cp "artifacts/${pair%%:*}" "dist/${pair#*:}"
+            else
+              echo "::warning::${pair%%/*} was not built; the release keeps its earlier file, if any."
+            fi
+          done
+          if [ -z "$(ls dist)" ]; then
+            echo "::error::Nothing was built."
+            exit 1
+          fi
           (cd dist && for f in *; do sha256sum "$f" > "$f.sha256"; done)
           ls -l dist
 
@@ -171,7 +183,11 @@ jobs:
         run: |
           set -euo pipefail
           source bambu-network/upstream.env
-          gh release delete bambu-network-latest --repo "$REPO" --yes --cleanup-tag || true
-          gh release create bambu-network-latest dist/* --repo "$REPO" --prerelease --latest=false --target "$GITHUB_SHA" \
-            --title "Bambu network library (all accounts at once) – latest" \
-            --notes "Open Bambu Networking ${OBN_COMMIT:0:7} ($OBN_REPO) with the patches in bambu-network/patches, built from $GITHUB_SHA. Clean-room build. Installed from the Accounts tab of Unified Slicer; AGPL-3.0, source: https://github.com/$OBN_REPO and this repository."
+          notes="Open Bambu Networking ${OBN_COMMIT:0:7} ($OBN_REPO) with the patches in bambu-network/patches, last built from $GITHUB_SHA. Clean-room build. Installed from the Accounts tab of Unified Slicer; AGPL-3.0, source: https://github.com/$OBN_REPO and this repository."
+          if gh release view bambu-network-latest --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload bambu-network-latest dist/* --repo "$REPO" --clobber
+            gh release edit bambu-network-latest --repo "$REPO" --notes "$notes"
+          else
+            gh release create bambu-network-latest dist/* --repo "$REPO" --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "Bambu network library (all accounts at once) – latest" --notes "$notes"
+          fi
