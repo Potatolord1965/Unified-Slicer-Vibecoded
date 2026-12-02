@@ -124,6 +124,9 @@ protected:
 
     // Build ams JSON and call parser
     void build_ams_payload(int ams_count, int max_lane_index, const std::vector<AmsTrayData>& trays);
+    // G-code for a device-panel "print" command the base class does not handle (e.g. a filament
+    // slot edit), or empty to leave it unhandled. Sent with send_gcode_async.
+    virtual std::string vendor_print_command(const nlohmann::json& /*print*/) const { return {}; }
     // Name shown for a filament unit, or empty for the AMS Lite name
     virtual std::string ams_unit_name(int /*ams_id*/) const { return {}; }
 

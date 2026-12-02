@@ -819,6 +819,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/FilamentTracker.hpp
     Utils/MarkforgedEigerPrinterAgent.cpp
     Utils/MarkforgedEigerPrinterAgent.hpp
+    Utils/SnapmakerTask.cpp
+    Utils/SnapmakerTask.hpp
     Utils/CrealityHostDiscovery.cpp
     Utils/CrealityHostDiscovery.hpp
     Utils/Duet.cpp
