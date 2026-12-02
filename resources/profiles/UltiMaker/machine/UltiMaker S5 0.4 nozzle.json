@@ -151,7 +151,7 @@
 	"change_filament_gcode": "; Set temps to avoid oozing\nM104 T{previous_extruder} S{old_filament_temp - 5}\nM104 T{next_extruder} S{new_filament_temp}\n; Change to next extruder\nT{next_extruder}",
 	"machine_pause_gcode": "M0",
 	"default_filament_profile": [
-		"Generic PLA @System"
+		"Generic PLA @UltiMaker S"
 	],
 	"z_hop": [
 		"1",

@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <string>
 
 #include <boost/asio/ip/address.hpp>
 
@@ -31,7 +32,8 @@ class ReplySet;
 class BonjourDialog: public wxDialog
 {
 public:
-	BonjourDialog(wxWindow *parent, Slic3r::PrinterTechnology);
+	// service: the mDNS service to look for, "octoprint" or "ultimaker" (UltiMaker printers, _ultimaker._tcp).
+	BonjourDialog(wxWindow *parent, Slic3r::PrinterTechnology, std::string service = "octoprint");
 	BonjourDialog(BonjourDialog &&) = delete;
 	BonjourDialog(const BonjourDialog &) = delete;
 	BonjourDialog &operator=(BonjourDialog &&) = delete;
@@ -48,6 +50,7 @@ private:
 	std::unique_ptr<wxTimer> timer;
 	unsigned timer_state;
 	Slic3r::PrinterTechnology tech;
+	std::string service;
 
 	virtual void on_reply(BonjourReplyEvent &);
 	void on_timer(wxTimerEvent &);

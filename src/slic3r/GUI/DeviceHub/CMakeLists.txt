@@ -11,5 +11,7 @@ list(APPEND SLIC3R_GUI_SOURCES
     GUI/DeviceHub/DeviceHubPanel.cpp
     GUI/DeviceHub/LocalPrintersProvider.hpp
     GUI/DeviceHub/LocalPrintersProvider.cpp
+    GUI/DeviceHub/UltimakerProvider.hpp
+    GUI/DeviceHub/UltimakerProvider.cpp
 )
 set(SLIC3R_GUI_SOURCES ${SLIC3R_GUI_SOURCES} PARENT_SCOPE)

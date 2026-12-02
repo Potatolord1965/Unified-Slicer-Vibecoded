@@ -276,6 +276,11 @@ src/slic3r/Utils/3DPrinterOS.cpp
 src/slic3r/Utils/AstroBox.cpp
 src/slic3r/Utils/Duet.cpp
 src/slic3r/Utils/UltiMaker.cpp
+src/slic3r/Utils/UltimakerCloud.cpp
+src/slic3r/Utils/UltimakerFormats.cpp
+src/slic3r/GUI/UltimakerDialogs.cpp
+src/slic3r/GUI/UltimakerSendBackend.cpp
+src/slic3r/GUI/DeviceHub/UltimakerProvider.cpp
 src/slic3r/Utils/FlashAir.cpp
 src/slic3r/Utils/MKS.cpp
 src/slic3r/Utils/Moonraker.cpp

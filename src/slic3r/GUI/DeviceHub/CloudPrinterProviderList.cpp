@@ -1,6 +1,7 @@
 #include "BuiltinCloudProviders.hpp"
 #include "CloudPrinterProvider.hpp"
 #include "LocalPrintersProvider.hpp"
+#include "UltimakerProvider.hpp"
 
 #include <memory>
 #include <wx/colour.h>
@@ -26,6 +27,8 @@ void CloudPrinterProviders::register_builtin()
     // Snapmaker: cloud agent "snapmaker_cloud" with account "snapmaker" (Snapmaker ID).
     add(std::make_shared<PrinterAgentCloudProvider>("snapmaker", "Snapmaker", 35, "snapmaker_cloud", "snapmaker",
                                                     wxColour("#0F8BD6")));
+    // UltiMaker: printers on the network (mDNS, print-host presets) and the Digital Factory workspace (API token).
+    add(std::make_shared<UltimakerProvider>());
     // Markforged: Eiger cloud agent "markforged_eiger", API keys.
     add(std::make_shared<MarkforgedCloudProvider>());
     // USB & LAN: print-host presets (OctoPrint, Moonraker, ...) and USB printers no service claims.

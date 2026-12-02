@@ -1,0 +1,30 @@
+{
+	"type": "machine",
+	"name": "UltiMaker Method X 0.4 nozzle",
+	"inherits": "UltiMaker S5 0.4 nozzle",
+	"from": "system",
+	"setting_id": "0LzfR2kUUIHkC1Cp",
+	"instantiation": "true",
+	"printer_model": "UltiMaker Method X",
+	"default_print_profile": "0.20mm Standard @UltiMaker Method",
+	"default_filament_profile": [
+		"Generic PLA @System"
+	],
+	"printable_area": [
+		"-141.65x-118.24",
+		"141.65x-118.24",
+		"141.65x118.24",
+		"-141.65x118.24"
+	],
+	"printable_height": "196.749",
+	"extruder_offset": [
+		"0x0",
+		"0x0"
+	],
+	"retraction_length": [
+		"0.75",
+		"0.75"
+	],
+	"machine_start_gcode": "G0 Z20",
+	"machine_end_gcode": "M107\nM104 S0 T0\nM104 S0 T1\nM140 S0\n"
+}

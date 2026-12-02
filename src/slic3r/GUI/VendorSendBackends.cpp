@@ -28,6 +28,7 @@
 #include "DeviceHub/CloudPrinterProvider.hpp"
 #include "ElegooLoginDialog.hpp"
 #include "I18N.hpp"
+#include "UltimakerSendBackend.hpp"
 #include "VendorSendDialog.hpp"
 #include "format.hpp"
 #include "libslic3r/PrintConfig.hpp"
@@ -1498,6 +1499,7 @@ void register_builtin_vendor_send_backends()
     register_vendor_send_backend(SendVendor::Snapmaker, [](const DynamicPrintConfig& cfg) -> std::shared_ptr<VendorSendBackend> {
         return SnapmakerBackend::applies_to(cfg) ? std::make_shared<SnapmakerBackend>(cfg) : nullptr;
     });
+    register_vendor_send_backend(SendVendor::UltiMaker, [](const DynamicPrintConfig& cfg) { return make_ultimaker_send_backend(cfg); });
 }
 
 }} // namespace Slic3r::GUI

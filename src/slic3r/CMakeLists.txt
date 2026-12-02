@@ -610,6 +610,10 @@ set(SLIC3R_GUI_SOURCES
     GUI/NetworkPluginDialog.hpp
     GUI/UpgradePanel.cpp
     GUI/UpgradePanel.hpp
+    GUI/UltimakerDialogs.cpp
+    GUI/UltimakerDialogs.hpp
+    GUI/UltimakerSendBackend.cpp
+    GUI/UltimakerSendBackend.hpp
     GUI/UserManager.cpp
     GUI/UserManager.hpp
     GUI/UserNotification.cpp
@@ -898,6 +902,10 @@ set(SLIC3R_GUI_SOURCES
     Utils/TCPConsole.hpp
     Utils/UltiMaker.cpp
     Utils/UltiMaker.hpp
+    Utils/UltimakerCloud.cpp
+    Utils/UltimakerCloud.hpp
+    Utils/UltimakerFormats.cpp
+    Utils/UltimakerFormats.hpp
     Utils/UndoRedo.cpp
     Utils/UndoRedo.hpp
     Utils/WebSocketClient.hpp
