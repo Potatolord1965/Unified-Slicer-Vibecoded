@@ -9,6 +9,7 @@
 #include "bambu_networking.hpp"
 
 #include "slic3r/GUI/DeviceCore/DevManager.h"
+#include "slic3r/GUI/DeviceHub/BambuLiveAccounts.hpp"
 #include "slic3r/GUI/DeviceCore/DevUtil.h"
 
 #include "slic3r/Utils/FileTransferUtils.hpp"
@@ -657,7 +658,12 @@ void PrintJob::process(Ctl &ctl)
             return true;
     };
 
-    if (m_print_type == "from_sdcard_view") {
+    if (m_print_type == "from_normal" && params.connection_type != "lan" && BambuLiveAccounts::loaded()) {
+        // Open Bambu Networking holds no Bambu Lab key, so printers refuse the print commands it
+        // would send over the cloud: Bambu Connect sends the print, as for Bambu Lab's own plug-in.
+        BOOST_LOG_TRIVIAL(info) << "print_job: open network library loaded, handing the print to Bambu Connect";
+        result = BAMBU_NETWORK_SIGNED_ERROR;
+    } else if (m_print_type == "from_sdcard_view") {
         BOOST_LOG_TRIVIAL(info) << "print_job: try to send with cloud, model is sdcard view";
         ctl.update_status(curr_percent, _u8L("Sending print job through cloud service"));
         mark_lifecycle_started();

@@ -1,4 +1,5 @@
 #include "BuiltinCloudProviders.hpp"
+#include "BambuLiveAccounts.hpp"
 #include "CloudAccounts.hpp"
 #include "DeviceHubPanel.hpp"
 #include "slic3r/GUI/BusyWork.hpp"
@@ -306,13 +307,18 @@ BambuCloudProvider::BambuCloudProvider()
         agent->user_logout(false, BBL_CLOUD_PROVIDER);
         reset_bambu_cloud_list();
     };
+    // Open Bambu Networking connects every account that is on, with its saved token.
+    hooks.changed = [] { BambuLiveAccounts::sync_later(); };
     m_account_set = std::make_shared<CloudAccountSet>(BBL_CLOUD_PROVIDER, std::move(hooks));
 }
 
+bool BambuCloudProvider::accounts_at_once() const { return BambuLiveAccounts::loaded(); }
+
 void BambuCloudProvider::refresh_printers(PrintersCallback done)
 {
-    done = [done, others = m_others, set = m_account_set](std::vector<CloudPrinter> printers, wxString error) {
-        printers = others->merge(std::move(printers), set, error);
+    // Open Bambu Networking lists the other accounts' printers as the signed-in account's.
+    done = [done, others = m_others, set = m_account_set, all = BambuLiveAccounts::loaded()](std::vector<CloudPrinter> printers, wxString error) {
+        printers = others->merge(std::move(printers), set, error, all);
         done(std::move(printers), error);
     };
     std::vector<CloudPrinter> printers;

@@ -1,6 +1,11 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <ios>
 #include <string>
+
+#include <boost/filesystem/operations.hpp>
+#include <boost/filesystem/path.hpp>
+#include <boost/nowide/fstream.hpp>
 
 #include "slic3r/Utils/UpdateSignature.hpp"
 
@@ -57,4 +62,17 @@ TEST_CASE("Checksum lines are read with their file name", "[UpdateSignature]")
     CHECK_FALSE(UpdateSignature::parse_checksum("9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\n", digest, name));
     CHECK_FALSE(UpdateSignature::parse_checksum("9f86d0  pkg.zip\n", digest, name));
     CHECK_FALSE(UpdateSignature::parse_checksum("", digest, name));
+}
+
+TEST_CASE("A file's SHA-256 is what sha256sum prints", "[UpdateSignature]")
+{
+    const boost::filesystem::path file = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("sha-%%%%-%%%%");
+    {
+        boost::nowide::ofstream out(file.string(), std::ios::binary);
+        out << "test";
+    }
+    // The 4-byte package CHECKSUM names.
+    CHECK(UpdateSignature::sha256_of_file(file.string()) == "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08");
+    boost::filesystem::remove(file);
+    CHECK(UpdateSignature::sha256_of_file(file.string()).empty());
 }

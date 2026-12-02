@@ -42,6 +42,11 @@ public:
 
     bool handles_printer_preset(const DynamicPrintConfig& printer_config) const override;
 
+    // With Open Bambu Networking loaded (BambuLiveAccounts) every account is connected: the print
+    // dialog and the Printer page reach all their printers.
+    bool accounts_at_once() const override;
+    bool opens_any_account() const override { return accounts_at_once(); }
+
 private:
     std::shared_ptr<OtherAccountPrinters> m_others;
 };

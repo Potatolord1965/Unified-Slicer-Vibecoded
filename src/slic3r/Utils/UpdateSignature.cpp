@@ -3,10 +3,13 @@
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
+#include <ios>
 #include <memory>
 #include <sstream>
 #include <string>
+#include <vector>
 
+#include <boost/nowide/fstream.hpp>
 #include <openssl/evp.h>
 #include <openssl/ossl_typ.h> // IWYU pragma: keep
 
@@ -77,6 +80,33 @@ bool parse_checksum(const std::string& body, std::string& digest, std::string& f
     digest    = hex;
     file_name = name;
     return true;
+}
+
+std::string sha256_of_file(const std::string& path)
+{
+    boost::nowide::ifstream in(path, std::ios::binary);
+    if (!in)
+        return {};
+    std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> ctx(EVP_MD_CTX_new(), EVP_MD_CTX_free);
+    if (!ctx || EVP_DigestInit_ex(ctx.get(), EVP_sha256(), nullptr) != 1)
+        return {};
+    std::vector<char> buf(1 << 20);
+    while (in) {
+        in.read(buf.data(), std::streamsize(buf.size()));
+        if (in.gcount() > 0)
+            EVP_DigestUpdate(ctx.get(), buf.data(), size_t(in.gcount()));
+    }
+    unsigned char digest[EVP_MAX_MD_SIZE];
+    unsigned int  len = 0;
+    if (EVP_DigestFinal_ex(ctx.get(), digest, &len) != 1)
+        return {};
+    static const char* hex = "0123456789abcdef";
+    std::string        out;
+    for (unsigned int i = 0; i < len; ++i) {
+        out.push_back(hex[digest[i] >> 4]);
+        out.push_back(hex[digest[i] & 0xf]);
+    }
+    return out;
 }
 
 }} // namespace Slic3r::UpdateSignature

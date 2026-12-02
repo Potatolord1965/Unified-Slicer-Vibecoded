@@ -207,3 +207,57 @@ TEST_CASE("Cloud accounts: an Elegoo sign-in survives being saved as an account"
     CHECK(Slic3r::ElegooCloud::account_from_json(nlohmann::json()).access_token.empty());
     CHECK(Slic3r::ElegooCloud::account_from_json(nlohmann::json::array()).region == "global");
 }
+
+TEST_CASE("Cloud accounts: own names and turning accounts off", "[CloudAccounts]")
+{
+    TempDataDir dir;
+    FakeService svc;
+    svc.active = "a";
+    int  changes = 0;
+    auto hooks   = svc.hooks();
+    hooks.changed = [&changes] { ++changes; };
+    CloudAccountSet set("test", hooks);
+    set.add([&svc] { svc.active = "b"; });
+    CHECK(changes > 0);
+
+    auto find = [&set](const std::string& key) {
+        for (const auto& acc : set.accounts())
+            if (acc.key == key)
+                return acc;
+        return Slic3r::GUI::SavedCloudAccount{};
+    };
+
+    // A name of the user's own is shown instead of the service's, and kept.
+    changes = 0;
+    set.set_nickname("a", "Work");
+    CHECK(changes == 1);
+    CHECK(find("a").display_name() == "Work");
+    CHECK(find("b").display_name() == "User b");
+    set.set_nickname("a", "");
+    CHECK(find("a").display_name() == "User a");
+    set.set_nickname("a", "Work");
+
+    // Turning off the active account makes the other one active.
+    REQUIRE(set.set_enabled("b", false));
+    CHECK(svc.active == "a");
+    CHECK_FALSE(find("b").enabled);
+    // The last account that is on stays on.
+    CHECK_FALSE(set.set_enabled("a", false));
+    CHECK(find("a").enabled);
+    // Nothing to change.
+    CHECK_FALSE(set.set_enabled("b", false));
+
+    // Both survive a restart.
+    {
+        CloudAccountSet again("test", svc.hooks());
+        for (const auto& acc : again.saved()) {
+            CHECK(acc.enabled == (acc.key == "a"));
+            CHECK(acc.nickname == (acc.key == "a" ? "Work" : ""));
+        }
+    }
+
+    // Signing out of the only account that is on makes the one that is off active, and on again.
+    set.remove("a", [&svc] { svc.active.clear(); });
+    CHECK(svc.active == "b");
+    CHECK(find("b").enabled);
+}

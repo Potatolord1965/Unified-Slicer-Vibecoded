@@ -417,7 +417,9 @@ void CloudProviderPage::update_header()
         wxString name = m_provider->account_name();
         if (m_provider->supports_multiple_accounts()) {
             // Every signed-in account, the active one (the Printer page's) first.
+            // Accounts turned off on the Accounts tab are left out, like their printers.
             std::vector<CloudAccountInfo> accounts = m_provider->accounts();
+            accounts.erase(std::remove_if(accounts.begin(), accounts.end(), [](const CloudAccountInfo& a) { return !a.enabled; }), accounts.end());
             std::stable_partition(accounts.begin(), accounts.end(), [](const CloudAccountInfo& a) { return a.active; });
             if (accounts.size() > 1) {
                 name.clear();

@@ -50,14 +50,21 @@ private:
         std::function<void(wxWindow*)> install;
         // A service signed in to several accounts: while signed in the button adds one more.
         std::function<void(wxWindow*)> add_account;
-        // Optional second button (an account's Sign out), and indentation for an account row.
-        wxString                       secondary_label;
-        std::function<void()>          secondary;
-        bool                           indent{false};
+        // Optional: the status shown while signed in, instead of "Signed in as ...".
+        std::function<wxString()>      signed_in_status;
+        // More buttons after the main one (an account's Rename, Turn off). A label function that
+        // returns an empty label hides its button.
+        struct Extra
+        {
+            std::function<wxString()>      label;
+            std::function<void(wxWindow*)> action;
+            Button*                        button{nullptr};
+        };
+        std::vector<Extra>             extras;
+        bool                           indent{false}; // an account row under its service
 
         wxStaticText* status{nullptr};
         Button*       button{nullptr};
-        Button*       second_button{nullptr};
         wxString      shown; // state last shown, so unchanged rows aren't relaid out
     };
 

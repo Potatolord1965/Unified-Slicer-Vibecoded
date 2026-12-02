@@ -40,8 +40,11 @@ struct CloudPrinter
 struct CloudAccountInfo
 {
     std::string key;
-    wxString    label;
-    bool        active{false}; // the one sending, the Printer page and the service's model site use
+    wxString    label;          // the user's nickname for it, else the service's name
+    wxString    service_name;   // the service's name for it (e-mail, user name)
+    bool        has_nickname{false};
+    bool        enabled{true};  // off: kept signed in, but its printers are not listed or used
+    bool        active{false};  // the one sending, the Printer page and the service's model site use
 };
 
 // What the Plater hands a provider when the user prints to one of its printers.
@@ -103,6 +106,10 @@ public:
     // Signs out of one account, or of the active one when `key` is empty. Another saved account then
     // becomes active.
     void                          sign_out(const std::string& key = {});
+    // The user's own name for an account ("Work"); empty goes back to the service's name.
+    void                          rename_account(const std::string& key, const wxString& nickname);
+    // Turns an account on or off (CloudAccountSet::set_enabled). False when nothing changed.
+    bool                          set_account_enabled(const std::string& key, bool enabled);
     // Makes the account a printer belongs to active before printing to it or opening it; false when
     // that fails (the user is told).
     bool                          use_account_of(wxWindow* parent, const CloudPrinter& printer);
@@ -112,6 +119,9 @@ public:
     // dialog, Printer page and MakerWorld use the active account): opening a printer makes its
     // account the active one (use_account_of()).
     virtual bool                  accounts_at_once() const { return false; }
+    // True when the service's own printer page reaches every account's printers, so opening one
+    // never makes its account the active one.
+    virtual bool                  opens_any_account() const { return false; }
     // The saved accounts, for the send backends; null for a provider with a single account.
     std::shared_ptr<CloudAccountSet> account_set() const { return m_account_set; }
 

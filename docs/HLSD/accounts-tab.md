@@ -31,8 +31,13 @@ stay signed in:
   make saved data the active sign-in, and a local sign-out that leaves the session valid on the
   server (so the account can be switched back to). Bambu's plug-in keeps its tokens to itself, so its
   sign-in data is the `user_login` message its page reported (`PhoneSignIn` keeps it), replayed with
-  `change_user`.
-- `OtherAccountPrinters` lists the printers of the accounts that are not active, each with its own
+  `change_user`. An optional sixth hook, `changed`, runs whenever the saved accounts change (added,
+  removed, renamed, turned on or off, new tokens).
+- Each saved account has the user's own name for it (`nickname`, "Work"; empty uses the service's
+  name) and an on/off flag. An account that is off stays signed in, but its printers are not listed
+  or used anywhere. The last account that is on can't be turned off, and turning off the active
+  account makes the next one that is on active.
+- `OtherAccountPrinters` lists the printers of the accounts that are not active and are on, each with its own
   token, on a worker thread at most every 30 s; a token the service rejects is refreshed once and the
   new one saved. The Device tab shows them next to the active account's, with an Account column.
 - Opening one of those printers makes its account active first (`CloudPrinterProvider::use_account_of`),
@@ -66,10 +71,19 @@ lists every account's printers with their state, and opening one makes its accou
 (`use_account_of`), so the Printer page and the print dialog then work with that printer. The print
 dialog lists the active account's printers only.
 
+With two or more Bambu accounts the Bambu Lab row offers **Keep all live**, which swaps the plug-in
+for Open Bambu Networking, built by this project to connect every account that is on at once (see
+[bambu-network.md](bambu-network.md)). With it loaded, `accounts_at_once()` and
+`opens_any_account()` are true for Bambu: the Printer page and the print dialog reach every account's
+printers and opening one never switches the account. The same button then reads **Use Bambu
+plug-in** and switches back.
+
 ### On this tab and the Device tab
 
-For every service each account's row says it is signed in and has only **Sign out**, and the Device
-tab's **Accounts** menu only adds accounts and signs out of them; nothing switches accounts by hand.
+For every service each account's row says it is signed in (or that it is off) and has **Rename**,
+**Turn off** / **Turn on** (hidden on the only account that is on) and **Sign out**. The Device tab's
+**Accounts** menu only adds accounts and signs out of them; nothing switches accounts by hand. The
+Device tab, the send dialogs and the account lists show each account by its own name when it has one.
 
 For every service the service row's own button becomes **Add account**, which sets the active
 account aside, runs the sign-in, and goes back to it when the sign-in is cancelled. Signing out of

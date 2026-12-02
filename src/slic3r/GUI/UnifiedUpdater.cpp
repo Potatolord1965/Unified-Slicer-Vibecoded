@@ -4,7 +4,6 @@
 #include <cstddef>
 #include <exception>
 #include <functional>
-#include <ios>
 #include <mutex>
 #include <string>
 #include <utility>
@@ -46,38 +45,10 @@ namespace Slic3r { namespace GUI {
 
 namespace {
 
-// The GitHub repository whose releases this build follows.
-constexpr const char* UNIFIED_UPDATE_REPO = "Potatolord1965/Unified-Slicer-Vibecoded";
 constexpr const char* AUTO_INSTALL_KEY    = "auto_install_updates";
 constexpr const char* INSTALL_LOG_NAME    = "apply_update.log";
 constexpr size_t      MAX_PACKAGE_SIZE    = size_t(2) * 1024 * 1024 * 1024 - 1;
 constexpr size_t      MAX_SMALL_ASSET     = 64 * 1024;
-
-std::string sha256_of_file(const fs::path& path)
-{
-    boost::nowide::ifstream in(path.string(), std::ios::binary);
-    if (!in)
-        return {};
-    EVP_MD_CTX* ctx = EVP_MD_CTX_new();
-    EVP_DigestInit_ex(ctx, EVP_sha256(), nullptr);
-    std::vector<char> buf(1 << 20);
-    while (in) {
-        in.read(buf.data(), std::streamsize(buf.size()));
-        if (in.gcount() > 0)
-            EVP_DigestUpdate(ctx, buf.data(), size_t(in.gcount()));
-    }
-    unsigned char digest[EVP_MAX_MD_SIZE];
-    unsigned int  len = 0;
-    EVP_DigestFinal_ex(ctx, digest, &len);
-    EVP_MD_CTX_free(ctx);
-    static const char* hex = "0123456789abcdef";
-    std::string        out;
-    for (unsigned int i = 0; i < len; ++i) {
-        out.push_back(hex[digest[i] >> 4]);
-        out.push_back(hex[digest[i] & 0xf]);
-    }
-    return out;
-}
 
 boost::optional<Semver> parse_tag(std::string tag)
 {
@@ -416,7 +387,7 @@ void UnifiedUpdater::download_verified(const Release& rel, const std::string& ch
     const fs::path partial = target.string() + ".part";
     try {
         fs::create_directories(target.parent_path());
-        if (fs::exists(target) && sha256_of_file(target) == digest) {
+        if (fs::exists(target) && UpdateSignature::sha256_of_file(target.string()) == digest) {
             set_state(State::Ready);
             return;
         }
@@ -451,7 +422,7 @@ void UnifiedUpdater::download_verified(const Release& rel, const std::string& ch
         })
         .on_complete([this, target, partial, digest](std::string, unsigned) {
             try {
-                if (sha256_of_file(partial) != digest) {
+                if (UpdateSignature::sha256_of_file(partial.string()) != digest) {
                     fs::remove(partial);
                     set_state(State::Failed, _u8L("The downloaded update does not match its signed checksum."));
                     return;
@@ -504,7 +475,7 @@ void UnifiedUpdater::install_pending()
         const fs::path zip = package_path();
         // Checked again: the file sat in the user's data folder since it was downloaded.
         // apply_update.ps1 checks its own copy once more before installing it.
-        if (zip.empty() || digest.empty() || sha256_of_file(zip) != digest) {
+        if (zip.empty() || digest.empty() || UpdateSignature::sha256_of_file(zip.string()) != digest) {
             BOOST_LOG_TRIVIAL(error) << "Updater: package missing or changed, not installing";
             return;
         }

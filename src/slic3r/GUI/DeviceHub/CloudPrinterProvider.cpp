@@ -9,6 +9,7 @@
 #include <wx/app.h>
 #include <wx/defs.h>
 
+#include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/MsgDialog.hpp"
 #include "slic3r/GUI/format.hpp"
@@ -30,8 +31,16 @@ std::vector<CloudAccountInfo> CloudPrinterProvider::accounts()
     if (!m_account_set)
         return out;
     const std::string active = m_account_set->active_key();
-    for (const SavedCloudAccount& a : m_account_set->accounts())
-        out.push_back({a.key, wxString::FromUTF8(a.label.empty() ? a.key : a.label), a.key == active});
+    for (const SavedCloudAccount& a : m_account_set->accounts()) {
+        CloudAccountInfo info;
+        info.key          = a.key;
+        info.label        = wxString::FromUTF8(a.display_name());
+        info.service_name = wxString::FromUTF8(a.label.empty() ? a.key : a.label);
+        info.has_nickname = !a.nickname.empty();
+        info.enabled      = a.enabled;
+        info.active       = a.key == active;
+        out.push_back(std::move(info));
+    }
     return out;
 }
 
@@ -60,9 +69,24 @@ void CloudPrinterProvider::sign_out(const std::string& key)
     CloudPrinterProviders::notify_changed(id());
 }
 
+void CloudPrinterProvider::rename_account(const std::string& key, const wxString& nickname)
+{
+    if (!m_account_set)
+        return;
+    m_account_set->set_nickname(key, into_u8(nickname.Strip(wxString::both)));
+    CloudPrinterProviders::notify_changed(id());
+}
+
+bool CloudPrinterProvider::set_account_enabled(const std::string& key, bool enabled)
+{
+    const bool ok = m_account_set && m_account_set->set_enabled(key, enabled);
+    CloudPrinterProviders::notify_changed(id());
+    return ok;
+}
+
 bool CloudPrinterProvider::use_account_of(wxWindow* parent, const CloudPrinter& printer)
 {
-    if (!m_account_set || printer.account_key.empty() || printer.account_key == m_account_set->active_key())
+    if (!m_account_set || opens_any_account() || printer.account_key.empty() || printer.account_key == m_account_set->active_key())
         return true;
     if (switch_account(printer.account_key))
         return true;
