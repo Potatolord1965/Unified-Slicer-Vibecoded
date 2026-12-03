@@ -28,6 +28,16 @@ local storage like the view. Projects missing the value sorted on stay at the en
   heading per printer.
 - **Date created** comes from the file system and is unknown on some Linux file systems.
 
+## Renaming and moving a project
+
+Each project's menu (its More button, or a right-click) renames it in place or moves it to another
+folder (`WebViewPanel::RenameProject`/`MoveProject`). `ProjectLibrary::move_project` never replaces an
+existing file and falls back to copy-then-delete across volumes. The app's recent list
+(`MainFrame::rename_recent_project`) and the open project follow the file, so neither points at the old
+path. Other slicers' recent lists are theirs and are left alone. A project moved to a folder that All
+projects doesn't search (and not in the app's recent list) would drop out of the list, so the app offers
+to add that folder.
+
 ## Finding the projects
 
 `ProjectLibrary::collect` (`src/libslic3r/ProjectLibrary.{hpp,cpp}`) does the search and is unit

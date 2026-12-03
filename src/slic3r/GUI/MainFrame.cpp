@@ -1,4 +1,7 @@
 #include "MainFrame.hpp"
+#include "libslic3r/ProjectLibrary.hpp"
+#include <climits>
+#include <wx/arrstr.h>
 #include "slic3r/GUI/AccentColor.hpp"
 
 #include <wx/event.h>
@@ -4493,6 +4496,19 @@ size_t MainFrame::FileHistory::FindFileInHistory(const wxString & file)
     return m_fileHistory.Index(file);
 }
 
+void MainFrame::FileHistory::ReplaceFile(size_t i, const wxString &file)
+{
+    if (i >= m_fileHistory.size())
+        return;
+    // wxFileHistory has no setter, so rebuild it through the base class: it keeps the menu in step.
+    wxArrayString files = m_fileHistory;
+    files[i] = file;
+    while (GetCount() > 0)
+        wxFileHistory::RemoveFileFromHistory(0);
+    for (size_t n = files.size(); n > 0; --n)
+        wxFileHistory::AddFileToHistory(files[n - 1]);
+}
+
 void MainFrame::FileHistory::LoadThumbnails()
 {
     tbb::parallel_for(tbb::blocked_range<size_t>(0, GetCount()), [this](tbb::blocked_range<size_t> range) {
@@ -4589,6 +4605,22 @@ void MainFrame::remove_recent_project(size_t file_id, wxString const &filename)
     wxGetApp().app_config->set_recent_projects(recent_projects);
     if (WebViewPanel* home = WebViewPanel::if_built())
         home->SendRecentList(-1);
+}
+
+void MainFrame::rename_recent_project(const std::string &from, const std::string &to)
+{
+    for (size_t i = 0; i < m_recent_projects.GetCount(); ++i) {
+        if (!ProjectLibrary::same_path(into_u8(m_recent_projects.GetHistoryFile(i)), from))
+            continue;
+        m_recent_projects.ReplaceFile(i, from_u8(to));
+        std::vector<std::string> recent_projects;
+        for (size_t n = 0; n < m_recent_projects.GetCount(); ++n)
+            recent_projects.push_back(into_u8(m_recent_projects.GetHistoryFile(n)));
+        wxGetApp().app_config->set_recent_projects(recent_projects);
+        if (WebViewPanel* home = WebViewPanel::if_built())
+            home->SendRecentList(INT_MAX);
+        return;
+    }
 }
 
 void MainFrame::load_url(wxString url)

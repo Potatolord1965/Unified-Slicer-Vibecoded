@@ -27,6 +27,9 @@
 #include "libslic3r/Format/bbs_3mf.hpp"
 #include "libslic3r/OtherSlicerImport.hpp"
 #include "libslic3r/ProjectLibrary.hpp"
+#include "slic3r/GUI/MsgDialog.hpp"
+#include "slic3r/GUI/format.hpp"
+#include <boost/algorithm/string/trim.hpp>
 #include <exception>
 #include <thread>
 #include <vector>
@@ -142,6 +145,10 @@ static json home_page_strings()
         {"sort_created", _u8L("Date created")},
         {"sort_size", _u8L("File size")},
         {"sort_reverse", _u8L("Reverse order")},
+        // TRN Menu of a project on the home page.
+        {"project_actions", _u8L("More actions")},
+        {"rename_project", _u8L("Rename")},
+        {"move_project", _u8L("Move to…")},
         // TRN Group heading for projects whose printer is not known (for example files stored only online).
         {"unknown_printer", _u8L("Unknown printer")},
         // TRN Tooltip of a project whose file is only in cloud storage (OneDrive and similar).
@@ -1065,6 +1072,73 @@ void WebViewPanel::RemoveProjectFolder(const std::string& folder)
     std::vector<std::string> folders = config.get_project_folders();
     folders.erase(std::remove(folders.begin(), folders.end(), folder), folders.end());
     config.set_project_folders(folders);
+    SendAllProjects();
+}
+
+bool WebViewPanel::relocate_project(const std::string& from, const boost::filesystem::path& to)
+{
+    const boost::filesystem::path source(from);
+    std::string error;
+    switch (ProjectLibrary::move_project(source, to, &error)) {
+    case ProjectLibrary::MoveResult::moved: break;
+    case ProjectLibrary::MoveResult::target_exists:
+        show_error(this, format_wxstr(_L("There is already a file named \"%1%\" there."), to.filename().string()));
+        return false;
+    case ProjectLibrary::MoveResult::failed:
+        // TRN %1% is a file name, %2% the reason the system gave.
+        show_error(this, format_wxstr(_L("\"%1%\" could not be moved: %2%"), source.filename().string(), error));
+        return false;
+    }
+    const std::string target = to.string();
+    wxGetApp().mainframe->rename_recent_project(from, target);
+    // The project open in the app saves to its new place.
+    if (Plater* plater = wxGetApp().plater(); plater != nullptr &&
+        ProjectLibrary::same_path(into_u8(plater->get_project_filename(".3mf")), from))
+        plater->set_project_filename(from_u8(target));
+    return true;
+}
+
+void WebViewPanel::RenameProject(const std::string& path, std::string name)
+{
+    boost::algorithm::trim(name);
+    if (boost::algorithm::iends_with(name, ".3mf"))
+        name.resize(name.size() - 4);
+    if (!ProjectLibrary::is_valid_file_name(name)) {
+        show_error(this, _L("A project name can't be empty, end with a dot or space, or contain any of these characters: \\ / : * ? \" < > |"));
+        SendAllProjects();
+        return;
+    }
+    const boost::filesystem::path source(path);
+    const boost::filesystem::path target = source.parent_path() / (name + source.extension().string());
+    if (target.filename() != source.filename())
+        relocate_project(path, target);
+    SendAllProjects();
+}
+
+void WebViewPanel::MoveProject(const std::string& path)
+{
+    const boost::filesystem::path source(path);
+    wxDirDialog dialog(this, _L("Move the project to"), from_u8(source.parent_path().string()), wxDD_DEFAULT_STYLE | wxDD_DIR_MUST_EXIST);
+    if (dialog.ShowModal() != wxID_OK)
+        return;
+    const std::string                folder = into_u8(dialog.GetPath());
+    const boost::filesystem::path    target = boost::filesystem::path(folder) / source.filename();
+    if (ProjectLibrary::same_path(target.string(), path) || !relocate_project(path, target))
+        return;
+
+    // All projects lists the app's recent projects and the chosen folders: offer to add a folder that
+    // would otherwise lose the project from the list.
+    AppConfig& config = *wxGetApp().app_config;
+    std::vector<std::string> folders = config.get_project_folders();
+    const std::vector<std::string> recent = config.get_recent_projects();
+    const bool listed = std::any_of(recent.begin(), recent.end(), [&target](const std::string& p) { return ProjectLibrary::same_path(p, target.string()); }) ||
+                        std::any_of(folders.begin(), folders.end(), [&target](const std::string& f) { return ProjectLibrary::is_in_folder(target.string(), f); });
+    if (!listed &&
+        MessageDialog(this, _L("All projects doesn't search this folder, so the project will no longer be listed. Add the folder to All projects?"),
+                      _L("Move project"), wxYES_NO | wxICON_QUESTION).ShowModal() == wxID_YES) {
+        folders.push_back(folder);
+        config.set_project_folders(folders);
+    }
     SendAllProjects();
 }
 

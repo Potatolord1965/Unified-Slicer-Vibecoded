@@ -181,3 +181,44 @@ TEST_CASE("The project folders are kept in the app config in order", "[ProjectLi
     config.set_project_folders({"/a"});
     CHECK(config.get_project_folders() == std::vector<std::string>{"/a"});
 }
+
+TEST_CASE("Project file names are checked for every system", "[ProjectLibrary]")
+{
+    CHECK(is_valid_file_name("Benchy v2"));
+    CHECK(is_valid_file_name("Gear (spare).3mf"));
+    CHECK_FALSE(is_valid_file_name(""));
+    CHECK_FALSE(is_valid_file_name(".."));
+    CHECK_FALSE(is_valid_file_name("a/b"));
+    CHECK_FALSE(is_valid_file_name("a\\b"));
+    CHECK_FALSE(is_valid_file_name("what?"));
+    CHECK_FALSE(is_valid_file_name("ends with dot."));
+    CHECK_FALSE(is_valid_file_name("ends with space "));
+
+    CHECK(same_path("/a/b/../c.3mf", "/a/c.3mf"));
+    CHECK_FALSE(same_path("/a/c.3mf", "/a/d.3mf"));
+    CHECK(is_in_folder("/a/b/c.3mf", "/a"));
+    CHECK(is_in_folder("/a/b/c.3mf", "/a/"));
+    CHECK_FALSE(is_in_folder("/ab/c.3mf", "/a"));
+}
+
+TEST_CASE("A project is renamed or moved without replacing another file", "[ProjectLibrary]")
+{
+    TempTree tmp;
+    write_orca_project(tmp.path / "a.3mf", 1000);
+    write_orca_project(tmp.path / "taken.3mf", 1000);
+    fs::create_directories(tmp.path / "Moved");
+
+    CHECK(move_project(tmp.path / "a.3mf", tmp.path / "taken.3mf") == MoveResult::target_exists);
+    CHECK(fs::exists(tmp.path / "a.3mf"));
+
+    CHECK(move_project(tmp.path / "a.3mf", tmp.path / "b.3mf") == MoveResult::moved);
+    CHECK_FALSE(fs::exists(tmp.path / "a.3mf"));
+    CHECK(is_project_file(tmp.path / "b.3mf"));
+
+    CHECK(move_project(tmp.path / "b.3mf", tmp.path / "Moved" / "b.3mf") == MoveResult::moved);
+    CHECK(fs::exists(tmp.path / "Moved" / "b.3mf"));
+
+    std::string error;
+    CHECK(move_project(tmp.path / "missing.3mf", tmp.path / "c.3mf", &error) == MoveResult::failed);
+    CHECK_FALSE(error.empty());
+}

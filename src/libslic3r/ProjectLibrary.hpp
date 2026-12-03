@@ -53,6 +53,24 @@ std::string project_printer(const boost::filesystem::path &file);
 // placeholder on Windows), so reading it would download it. Always false on other systems.
 bool is_cloud_only(const boost::filesystem::path &file);
 
+// True when both strings name the same file, however the path is spelled (separators, "." and "..",
+// and the letter case on Windows and macOS). The files need not exist.
+bool same_path(const std::string &a, const std::string &b);
+
+// True when `file` is inside `folder` or one of its subfolders (the same spelling rules as same_path).
+bool is_in_folder(const std::string &file, const std::string &folder);
+
+// True when `name` can be a file name on every system the app runs on: not empty, no path separators,
+// no characters Windows forbids, and not ending in a space or a dot.
+bool is_valid_file_name(const std::string &name);
+
+enum class MoveResult { moved, target_exists, failed };
+
+// Renames or moves a project file to `to`, which must not exist yet: an existing file is never replaced.
+// Across volumes the file is copied, then the original deleted. On failure `error` gets the system's
+// message and nothing has changed.
+MoveResult move_project(const boost::filesystem::path &from, const boost::filesystem::path &to, std::string *error = nullptr);
+
 // The projects in `recent` and under `folders`, each file once, newest first. A recent entry is taken
 // as a project without opening it; a folder entry is opened to check (cloud-only files are kept
 // unopened). Files that no longer exist are left out. Hidden folders ('.' or '$' prefix) are

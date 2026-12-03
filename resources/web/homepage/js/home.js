@@ -35,12 +35,44 @@ function Set_ProjectList_Events()
 {
 	$(document).on("mousedown", ".FileItem", function(e)
 	{
-		if( e.which == 1 )
+		if( e.which == 1 && !$(this).hasClass("Renaming") )
 			OnOpenRecentFile( encodeURI($(this).attr('fpath')) );
 	});
 
+	$(document).on("contextmenu", ".FileItem", function(e){
+		if( $(this).find(".FileActionsMore").length )
+			OpenProjectMenu($(this), e.clientX, e.clientY);
+		return false;
+	});
 	$(document).bind("contextmenu",function(e){
 		return false;
+	});
+	$(document).on("mousedown", ".FileActionsMore", function(e){
+		if( e.which == 1 )
+		{
+			let rect=this.getBoundingClientRect();
+			OpenProjectMenu($(this).closest(".FileItem"), rect.left, rect.bottom+4);
+		}
+		return false; // Block events from parent
+	});
+	$(document).on("click keydown", ".ProjectMenuItem", function(e){
+		if( e.type=="keydown" && e.key!=="Enter" && e.key!==" " )
+			return;
+		OnProjectMenuItem($(this).attr("action"));
+		return false;
+	});
+	$(document).on("mousedown", function(e){
+		if( m_ProjectMenuItem && $(e.target).closest("#ProjectMenu").length==0 )
+			CloseProjectMenu();
+	});
+	$(document).on("keydown", function(e){
+		if( m_ProjectMenuItem && e.key==="Escape" )
+			CloseProjectMenu();
+	});
+	$("#ContentBoard").on("scroll", CloseProjectMenu);
+	// Typing a new name: the item's own handlers must not open the project.
+	$(document).on("mousedown click", ".ProjectRenameInput", function(e){
+		e.stopPropagation();
 	});
 
 	// ORCA file actions
@@ -126,6 +158,7 @@ function ProjectItemHtml( OneFile, bRecent )
 				'<div class="FileDate">'+EscapeHtml(sTime)+'</div>'+
 				'<div class="FileActions">'+
 					'<div class="FileActionsReveal '+(bExist ? 'ButtonStyleConfirm' : 'ButtonStyleDisabled')+' ButtonTypeWindow" fpath="'+(bExist ? EscapeHtml(sPath) : '')+'" data-i18n="show_in_folder">Show in folder</div>'+
+					(bExist ? '<div class="FileActionsMore ButtonStyleRegular ButtonTypeWindow" title="'+EscapeHtml(T("project_actions", "More actions"))+'"><div class="icon16"></div></div>' : '')+
 					(bRecent ? '<div class="FileActionsRemove ButtonStyleAlert ButtonTypeWindow" fpath="'+EscapeHtml(sPath)+'"><div class="icon16"></div></div>' : '')+
 				'</div>'+
 			'</div>';
@@ -530,6 +563,81 @@ function ShowRecentFileList( pList )
 
 	// A project was opened or saved since the last search: its list entry may be new.
 	RequestAllProjects(true);
+}
+
+/*------A project's menu: rename, move, show in folder------*/
+var m_ProjectMenuItem=null; // the .FileItem the menu is for
+
+function OpenProjectMenu( item, nX, nY )
+{
+	m_ProjectMenuItem=item;
+	let menu=$("#ProjectMenu").addClass("Open");
+	// Keep it on screen.
+	nX=Math.min(nX, window.innerWidth-menu.outerWidth()-8);
+	nY=Math.min(nY, window.innerHeight-menu.outerHeight()-8);
+	menu.css({ left: Math.max(8, nX)+"px", top: Math.max(8, nY)+"px" });
+	menu.find(".ProjectMenuItem").first().focus();
+}
+
+function CloseProjectMenu()
+{
+	$("#ProjectMenu").removeClass("Open");
+	m_ProjectMenuItem=null;
+}
+
+function OnProjectMenuItem( sAction )
+{
+	let item=m_ProjectMenuItem;
+	CloseProjectMenu();
+	if( !item )
+		return;
+	let sPath=item.attr("fpath");
+	if( sAction=="rename" )
+		StartRenameProject(item);
+	else if( sAction=="move" )
+		SendProjectCommand("homepage_move_project", { path: sPath });
+	else if( sAction=="reveal" )
+	{
+		RightBtnFilePath=sPath;
+		OnExploreRecentFile();
+	}
+}
+
+function SendProjectCommand( sCommand, pData )
+{
+	SendWXMessage(JSON.stringify({ sequence_id: Math.round(new Date() / 1000), command: sCommand, data: pData }));
+}
+
+// The name becomes a text box: Enter or leaving it renames the file, Escape keeps the old name.
+function StartRenameProject( item )
+{
+	let label=item.find(".FileName");
+	let sOld=label.text();
+	let sStem=sOld.replace(/\.3mf$/i, "");
+	let input=$('<input class="ProjectRenameInput" type="text" spellcheck="false" />').val(sStem);
+	item.addClass("Renaming");
+	label.empty().append(input);
+	input.focus().select();
+
+	let bDone=false;
+	let finish=function(bCommit) {
+		if( bDone )
+			return;
+		bDone=true;
+		let sNew=String(input.val() || "").trim();
+		item.removeClass("Renaming");
+		label.text(sOld); // the lists are sent again once the file is renamed
+		if( bCommit && sNew!="" && sNew!=sStem )
+			SendProjectCommand("homepage_rename_project", { path: item.attr("fpath"), name: sNew });
+	};
+	input.on("keydown", function(e) {
+		e.stopPropagation();
+		if( e.key==="Enter" )
+			finish(true);
+		else if( e.key==="Escape" )
+			finish(false);
+	});
+	input.on("blur", function() { finish(true); });
 }
 
 /*------All projects sort order, remembered per machine like the view------*/

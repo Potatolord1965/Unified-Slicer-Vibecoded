@@ -192,6 +192,60 @@ bool is_cloud_only(const fs::path &file)
 #endif
 }
 
+bool same_path(const std::string &a, const std::string &b)
+{
+    return identity(fs::path(a)) == identity(fs::path(b));
+}
+
+bool is_in_folder(const std::string &file, const std::string &folder)
+{
+    // Without trailing separators, which some Boost versions normalise to a trailing ".".
+    std::string trimmed = folder;
+    while (trimmed.size() > 1 && (trimmed.back() == '/' || trimmed.back() == '\\'))
+        trimmed.pop_back();
+    if (trimmed.empty())
+        return false;
+    std::string dir = identity(fs::path(trimmed));
+    const char  sep = char(fs::path::preferred_separator);
+    if (dir.back() != sep)
+        dir += sep;
+    return boost::algorithm::starts_with(identity(fs::path(file)), dir);
+}
+
+bool is_valid_file_name(const std::string &name)
+{
+    if (name.empty() || name == "." || name == ".." || name.back() == ' ' || name.back() == '.')
+        return false;
+    for (const unsigned char c : name)
+        if (c < 0x20 || std::string("<>:\"/\\|?*").find(char(c)) != std::string::npos)
+            return false;
+    return true;
+}
+
+MoveResult move_project(const fs::path &from, const fs::path &to, std::string *error)
+{
+    boost::system::error_code ec;
+    // A rename that only changes the letter case is the same file on Windows and macOS.
+    if (fs::exists(to, ec) && !(same_path(from.string(), to.string()) && from != to))
+        return MoveResult::target_exists;
+    fs::rename(from, to, ec);
+    if (!ec)
+        return MoveResult::moved;
+    // Another volume: copy, then delete the original, undoing the copy if the original stays.
+    boost::system::error_code copy_ec;
+    fs::copy_file(from, to, fs::copy_options::none, copy_ec);
+    if (!copy_ec) {
+        fs::remove(from, copy_ec);
+        if (!copy_ec)
+            return MoveResult::moved;
+        boost::system::error_code ignored;
+        fs::remove(to, ignored);
+    }
+    if (error != nullptr)
+        *error = (copy_ec ? copy_ec : ec).message();
+    return MoveResult::failed;
+}
+
 std::vector<Project> collect(const std::vector<std::string> &folders,
                              const std::vector<RecentList>  &recent,
                              const ScanLimits               &limits,
