@@ -13,8 +13,8 @@ Accounts tab offers the swap; see `docs/HLSD/bambu-network.md`.
 x64, Linux x64 and macOS arm64, runs its tests, and publishes it to the
 `bambu-network-latest` prerelease with a signed `.sha256` per file.
 
-The build is clean-room (`OBN_EMBED_SECRET=OFF`): no key taken from Bambu's
-software is compiled in.
+The build is clean-room: upstream compiles in no key taken from Bambu's software
+(from v0.2.74 on). Pin only commits that keep it that way.
 
 To move to a newer upstream commit, change `OBN_COMMIT`, rebase the patches
 (`git am` them onto the new commit, fix conflicts, `git format-patch`), and run

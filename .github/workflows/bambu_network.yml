@@ -1,7 +1,7 @@
 # Builds the Bambu network library the Accounts tab can install in place of Bambu Lab's plug-in:
 # Open Bambu Networking at the commit in bambu-network/upstream.env with the patches in
 # bambu-network/patches, which keep every saved Bambu account connected at once. Clean-room build:
-# nothing taken from Bambu's software is compiled in (OBN_EMBED_SECRET=OFF).
+# nothing taken from Bambu's software is compiled in (upstream embeds no key from v0.2.74 on).
 #
 # Pull requests only build and test it. On main (and by hand) it is published to the
 # bambu-network-latest prerelease, one file per platform named with its plug-in series, each with
@@ -84,7 +84,7 @@ jobs:
         working-directory: obn
         run: |
           ./configure --build-type=Release --enable-tests --no-conf-patch \
-            --with-version="${{ steps.pin.outputs.OBN_ABI }}.99" --cmake-arg=-DOBN_EMBED_SECRET=OFF
+            --with-version="${{ steps.pin.outputs.OBN_ABI }}.99"
           make -j"$( (nproc || sysctl -n hw.ncpu) 2>/dev/null )"
           make test
           mkdir -p ../out && cp "build/${{ matrix.lib }}" ../out/
@@ -100,7 +100,7 @@ jobs:
           $staging = Join-Path $env:GITHUB_WORKSPACE "install"
           .\configure.ps1 -ClientType bambu_studio -WithVersion "${{ steps.pin.outputs.OBN_ABI }}.99" -Prefix $staging `
             -Architecture x64 -VcpkgRoot $env:VCPKG_INSTALLATION_ROOT -VcpkgTriplet x64-windows-static-md `
-            -PatchConf:$false -RegisterDShowFilter:$false -EnableTests:$true -CMakeArg @('-DOBN_EMBED_SECRET=OFF')
+            -PatchConf:$false -RegisterDShowFilter:$false -EnableTests:$true
           cmake --build build --config Release --parallel
           Push-Location build; ctest -C Release --output-on-failure; if ($LASTEXITCODE) { exit $LASTEXITCODE }; Pop-Location
           cmake --install build --config Release

@@ -33,8 +33,8 @@ whose build did not run keeps the file an earlier run published.
 
 ## Constraints
 
-- **Clean-room.** The build sets `OBN_EMBED_SECRET=OFF`: no key, certificate or other value taken
-  from Bambu's software is compiled in. Without a Bambu key the library can't sign commands, and
+- **Clean-room.** No key, certificate or other value taken from Bambu's software is compiled in
+  (upstream dropped its embedded key in v0.2.74; the pinned commit must not bring one back). Without a Bambu key the library can't sign commands, and
   Bambu's printers refuse unsigned print commands over the cloud. The app does not work around
   that: a print to a cloud printer goes to Bambu Connect (`PrintJob`, the same hand-off Bambu's
   plug-in gets for an unsigned app). A printer in LAN mode is sent to directly.
