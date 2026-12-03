@@ -177,6 +177,8 @@
 #include <wx/dcmemory.h>
 #include <wx/graphics.h>
 #include <wx/region.h>
+#include <wx/colour.h>
+#include <wx/peninfobase.h>
 #include <imgui/imgui.h>
 #include <wx/weakref.h>
 #include <wx/fontutil.h>
