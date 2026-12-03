@@ -816,3 +816,25 @@ TEST_CASE("extract_zip_to_directory rejects an entry that escapes the destinatio
     CHECK_THAT(error, Catch::Matchers::ContainsSubstring("escapes the plugin package"));
     CHECK_FALSE(fs::exists(dir.path() / "escape.txt"));
 }
+
+TEST_CASE("a plugin whose feature is built in is listed but not loadable", "[PluginInstall][PluginFsUtils]")
+{
+    ScopedTemporaryDir dir("built-in-plugins");
+    const auto         package = [&](const std::string& folder, const std::string& name) {
+        write_py_file(dir.path() / folder, folder + ".py",
+                      "# /// script\n#\n# [tool.orcaslicer.plugin]\n# name = \"" + name + "\"\n# type = \"script\"\n# ///\nprint('ok')\n");
+    };
+    package("bambu_multi_account", "Bambu Multi Account");
+    package("open_bambu_networking", "Open Bambu Networking");
+    package("other", "Bambu Helper");
+
+    std::string error;
+    const auto  found = discover_plugin_packages({dir.path().string()}, error);
+    REQUIRE(found.size() == 3);
+    for (const PluginDescriptor& d : found) {
+        INFO(d.name);
+        const bool built_in = d.name != "Bambu Helper";
+        CHECK(d.is_invalid_package() == built_in);
+        CHECK(d.has_error() == built_in);
+    }
+}
