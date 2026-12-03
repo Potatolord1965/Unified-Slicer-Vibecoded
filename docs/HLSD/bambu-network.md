@@ -33,8 +33,8 @@ whose build did not run keeps the file an earlier run published.
 
 ## Constraints
 
-- **Clean-room.** The build sets `OBN_EMBED_SECRET=OFF`: no key, certificate or other value taken
-  from Bambu's software is compiled in. Without a Bambu key the library can't sign commands, and
+- **Clean-room.** No key, certificate or other value taken from Bambu's software is compiled in
+  (upstream dropped its embedded key in v0.2.74; the pinned commit must not bring one back). Without a Bambu key the library can't sign commands, and
   Bambu's printers refuse unsigned print commands over the cloud. The app does not work around
   that: a print to a cloud printer goes to Bambu Connect (`PrintJob`, the same hand-off Bambu's
   plug-in gets for an unsigned app). A printer in LAN mode is sent to directly.
@@ -71,3 +71,8 @@ The selected version is an ordinary custom plug-in version, so Preferences lists
 library reports the series this build calls (`02.08.04`), so the plug-in update prompt stays away
 while it is selected. When the app moves to a new plug-in series, `upstream.env` must move with it:
 the app downloads only the file named for its own series.
+
+The Orca Cloud plugins that do the same job ("Bambu Multi Account" and "Open Bambu Networking") are
+not loaded (`is_built_in_plugin_name` in `plugin/PluginFsUtils.cpp`). Loaded beside this, they would
+add a second accounts page next to the Accounts tab and swap the network library under it. The
+Plugins dialog still lists them, with the reason, so they can be uninstalled.

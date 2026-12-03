@@ -173,6 +173,19 @@ void assign_discovered_plugin_key(PluginDescriptor& descriptor, const boost::fil
         descriptor.plugin_key = make_local_plugin_key(name_source.stem().string());
 }
 
+// Unified Slicer: third-party plugins whose feature is now built into the app. Loading them next to
+// the built-in version would show the same accounts twice (the plugin's own page beside the
+// Accounts tab) and both would try to replace the Bambu network library. They are kept on disk and
+// listed in the Plugins dialog with the reason, so the user can uninstall them there.
+bool is_built_in_plugin_name(const std::string& name)
+{
+    std::string key;
+    for (unsigned char ch : name)
+        if (std::isalnum(ch))
+            key += char(std::tolower(ch));
+    return key == "bambumultiaccount" || key == "openbambunetworking";
+}
+
 void scan_plugin_directory(const std::string& dir_path, std::vector<PluginDescriptor>& out)
 {
     namespace fs = boost::filesystem;
@@ -231,6 +244,10 @@ void scan_plugin_directory(const std::string& dir_path, std::vector<PluginDescri
             descriptor.entry_path = entry_path.string();
             descriptor.set_metadata_valid(true);
             descriptor.clear_error();
+            if (is_built_in_plugin_name(descriptor.name)) {
+                descriptor.set_metadata_valid(false);
+                descriptor.set_error(_u8L("Built into Unified Slicer: manage Bambu accounts in the Accounts tab. You can uninstall this plugin."));
+            }
 
             // Cloud identity and the package-level auto-load flag. plugin_key is always derived
             // below, never read from the sidecar.
