@@ -132,6 +132,18 @@ static json home_page_strings()
         // TRN Column heading: the slicers whose recent list names the project.
         {"column_opened_in", _u8L_CONTEXT("Opened in", "Project list")},
         {"column_modified", _u8L_CONTEXT("Modified", "Project list")},
+        {"column_created", _u8L_CONTEXT("Created", "Project list")},
+        {"column_printer", _u8L_CONTEXT("Printer", "Project list")},
+        // TRN Column heading: the size of the project file.
+        {"column_size", _u8L_CONTEXT("Size", "Project list")},
+        // TRN Sort options of the home page's All projects list.
+        {"sort_projects", _u8L("Sort projects")},
+        {"sort_modified", _u8L("Last modified")},
+        {"sort_created", _u8L("Date created")},
+        {"sort_size", _u8L("File size")},
+        {"sort_reverse", _u8L("Reverse order")},
+        // TRN Group heading for projects whose printer is not known (for example files stored only online).
+        {"unknown_printer", _u8L("Unknown printer")},
         // TRN Tooltip of a project whose file is only in cloud storage (OneDrive and similar).
         {"cloud_only_file", _u8L("Stored online. Opening it downloads it.")},
     };
@@ -988,7 +1000,13 @@ void WebViewPanel::SendAllProjects()
                                 {"project_name", boost::filesystem::path(project.path).filename().string()},
                                 {"time", project.modified != 0 ? into_u8(wxDateTime(project.modified).FormatISOCombined(' ')) : ""},
                                 {"opened_in", project.opened_in},
-                                {"cloud_only", project.cloud_only}});
+                                {"cloud_only", project.cloud_only},
+                                // For the page's sort options; times in seconds since 1970, 0 if unknown.
+                                {"modified", project.modified},
+                                {"created", project.created},
+                                {"size", project.size},
+                                {"printer", project.printer},
+                                {"recent_rank", project.recent_rank}});
             post_to_home_page({{"command", "all_projects"}, {"folders", folders}, {"projects", std::move(list)}});
         });
     }).detach();

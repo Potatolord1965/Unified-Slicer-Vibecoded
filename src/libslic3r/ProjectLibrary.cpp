@@ -9,8 +9,11 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <ctime>
+#include <exception>
 #include <functional>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -24,6 +27,7 @@
 #include <boost/filesystem/path.hpp>
 #include <boost/system/error_code.hpp>
 #include <miniz.h>
+#include "nlohmann/json.hpp"
 
 #include "miniz_extension.hpp"
 
@@ -52,11 +56,82 @@ std::string identity(const fs::path &file)
     return key;
 }
 
+constexpr const char *orca_config  = "Metadata/project_settings.config";
+constexpr const char *prusa_config = "Metadata/Slic3r_PE.config";
+
 std::time_t modified_time(const fs::path &file)
 {
     boost::system::error_code ec;
     const std::time_t t = fs::last_write_time(file, ec);
     return ec ? 0 : t;
+}
+
+// The value of printer_settings_id in a project config: JSON in the Orca family
+// ("printer_settings_id": "..."), "; printer_settings_id = ..." lines in the PrusaSlicer family.
+std::string printer_from_config(const std::string &text, bool json)
+{
+    const std::string key = json ? "\"printer_settings_id\"" : "; printer_settings_id =";
+    const size_t      at  = text.find(key);
+    if (at == std::string::npos)
+        return {};
+    size_t pos = at + key.size();
+    if (!json) {
+        const size_t end = text.find_first_of("\r\n", pos);
+        std::string  value = text.substr(pos, end == std::string::npos ? std::string::npos : end - pos);
+        const size_t first = value.find_first_not_of(' ');
+        return first == std::string::npos ? std::string() : value.substr(first);
+    }
+    pos = text.find_first_not_of(" \t\r\n", pos);
+    if (pos == std::string::npos || text[pos] != ':')
+        return {};
+    pos = text.find_first_not_of(" \t\r\n", pos + 1);
+    if (pos == std::string::npos || text[pos] != '"')
+        return {};
+    size_t end = pos + 1;
+    while (end < text.size() && text[end] != '"')
+        end += text[end] == '\\' ? 2 : 1;
+    if (end >= text.size())
+        return {};
+    try {
+        return nlohmann::json::parse(text.substr(pos, end - pos + 1)).get<std::string>();
+    } catch (const std::exception &) {
+        return {};
+    }
+}
+
+// project_printer() decompresses a config entry, so a search that runs again (every refresh) reuses
+// what it read for a file that hasn't changed since.
+std::string cached_printer(const fs::path &file, const std::string &key, std::time_t modified)
+{
+    static std::mutex                                                          mutex;
+    static std::unordered_map<std::string, std::pair<std::time_t, std::string>> cache;
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        const auto it = cache.find(key);
+        if (it != cache.end() && it->second.first == modified)
+            return it->second.second;
+    }
+    std::string printer = project_printer(file);
+    std::lock_guard<std::mutex> lock(mutex);
+    cache[key] = {modified, printer};
+    return printer;
+}
+
+// What the sort options on the home page need: dates, size and printer. Cloud-only files are not read.
+Project make_project(const fs::path &file, const std::string &key, bool cloud_only)
+{
+    Project project;
+    project.path       = file.string();
+    project.modified   = modified_time(file);
+    project.cloud_only = cloud_only;
+    boost::system::error_code ec;
+    const std::time_t created = fs::creation_time(file, ec);
+    project.created = ec ? 0 : created;
+    const std::uintmax_t size = fs::file_size(file, ec);
+    project.size = ec ? 0 : size;
+    if (!cloud_only)
+        project.printer = cached_printer(file, key, project.modified);
+    return project;
 }
 
 } // namespace
@@ -70,10 +145,36 @@ bool is_project_file(const fs::path &file)
     if (!open_zip_reader(&zip, file.string()))
         return false;
     // Reads only the archive's central directory; entry names are matched case-insensitively.
-    const bool project = mz_zip_reader_locate_file(&zip, "Metadata/project_settings.config", nullptr, 0) >= 0 ||
-                         mz_zip_reader_locate_file(&zip, "Metadata/Slic3r_PE.config", nullptr, 0) >= 0;
+    const bool project = mz_zip_reader_locate_file(&zip, orca_config, nullptr, 0) >= 0 ||
+                         mz_zip_reader_locate_file(&zip, prusa_config, nullptr, 0) >= 0;
     close_zip_reader(&zip);
     return project;
+}
+
+std::string project_printer(const fs::path &file)
+{
+    mz_zip_archive zip;
+    mz_zip_zero_struct(&zip);
+    if (!open_zip_reader(&zip, file.string()))
+        return {};
+    std::string printer;
+    bool        json  = true;
+    int         index = mz_zip_reader_locate_file(&zip, orca_config, nullptr, 0);
+    if (index < 0) {
+        json  = false;
+        index = mz_zip_reader_locate_file(&zip, prusa_config, nullptr, 0);
+    }
+    mz_zip_archive_file_stat stat;
+    // A project's config is well under a megabyte; the bound guards against a damaged archive.
+    if (index >= 0 && mz_zip_reader_file_stat(&zip, mz_uint(index), &stat) && stat.m_uncomp_size < (16u << 20)) {
+        size_t size = 0;
+        if (void *data = mz_zip_reader_extract_to_heap(&zip, mz_uint(index), &size, 0)) {
+            printer = printer_from_config(std::string(static_cast<const char *>(data), size), json);
+            mz_free(data);
+        }
+    }
+    close_zip_reader(&zip);
+    return printer;
 }
 
 bool is_cloud_only(const fs::path &file)
@@ -101,22 +202,23 @@ std::vector<Project> collect(const std::vector<std::string> &folders,
     auto stopped = [&stop]() { return stop && stop(); };
 
     for (const RecentList &list : recent) {
-        for (const std::string &path : list.paths) {
+        for (size_t rank = 0; rank < list.paths.size(); ++rank) {
+            const std::string &path = list.paths[rank];
             const fs::path file(path);
             boost::system::error_code ec;
             if (!has_project_extension(file) || !fs::is_regular_file(file, ec))
                 continue;
-            const auto [it, added] = index.emplace(identity(file), out.size());
+            const std::string key = identity(file);
+            const auto [it, added] = index.emplace(key, out.size());
             if (added) {
-                Project project;
-                project.path       = path;
-                project.modified   = modified_time(file);
-                project.cloud_only = is_cloud_only(file);
-                out.push_back(std::move(project));
+                out.push_back(make_project(file, key, is_cloud_only(file)));
+                out.back().path = path;
             }
-            std::vector<std::string> &apps = out[it->second].opened_in;
-            if (std::find(apps.begin(), apps.end(), list.app) == apps.end())
-                apps.push_back(list.app);
+            Project &project = out[it->second];
+            if (project.recent_rank < 0 || int(rank) < project.recent_rank)
+                project.recent_rank = int(rank);
+            if (std::find(project.opened_in.begin(), project.opened_in.end(), list.app) == project.opened_in.end())
+                project.opened_in.push_back(list.app);
         }
     }
 
@@ -149,11 +251,7 @@ std::vector<Project> collect(const std::vector<std::string> &folders,
             if (!cloud_only && !is_project_file(path))
                 continue;
             index.emplace(key, out.size());
-            Project project;
-            project.path       = path.string();
-            project.modified   = modified_time(path);
-            project.cloud_only = cloud_only;
-            out.push_back(std::move(project));
+            out.push_back(make_project(path, key, cloud_only));
             ++found;
         }
     }

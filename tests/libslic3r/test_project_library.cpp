@@ -4,6 +4,7 @@
 #include <ctime>
 #include <ios>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <boost/filesystem.hpp>
@@ -38,17 +39,26 @@ struct TempTree
     }
 };
 
-void write_zip(const fs::path &file, const std::vector<std::string> &entries, std::time_t modified)
+// Each entry is a name and its content.
+void write_zip_files(const fs::path &file, const std::vector<std::pair<std::string, std::string>> &entries, std::time_t modified)
 {
     fs::create_directories(file.parent_path());
     mz_zip_archive zip;
     mz_zip_zero_struct(&zip);
     REQUIRE(open_zip_writer(&zip, file.string()));
-    for (const std::string &name : entries)
-        REQUIRE(mz_zip_writer_add_mem(&zip, name.c_str(), "x", 1, MZ_DEFAULT_COMPRESSION));
+    for (const auto &[name, content] : entries)
+        REQUIRE(mz_zip_writer_add_mem(&zip, name.c_str(), content.data(), content.size(), MZ_DEFAULT_COMPRESSION));
     REQUIRE(mz_zip_writer_finalize_archive(&zip));
     REQUIRE(close_zip_writer(&zip));
     fs::last_write_time(file, modified);
+}
+
+void write_zip(const fs::path &file, const std::vector<std::string> &entries, std::time_t modified)
+{
+    std::vector<std::pair<std::string, std::string>> files;
+    for (const std::string &name : entries)
+        files.emplace_back(name, "x");
+    write_zip_files(file, files, modified);
 }
 
 void write_orca_project(const fs::path &file, std::time_t modified)
@@ -114,6 +124,34 @@ TEST_CASE("All projects merges the chosen folders with the slicers' recent lists
     CHECK(projects[0].opened_in == std::vector<std::string>{"Unified Slicer", "Bambu Studio"});
     CHECK(projects[1].opened_in == std::vector<std::string>{"Unified Slicer"});
     CHECK(projects[2].opened_in.empty());
+    // Its best place in any recent list: a.3mf is second for this app but first for Bambu Studio.
+    CHECK(projects[0].recent_rank == 0);
+    CHECK(projects[1].recent_rank == 0);
+    CHECK(projects[2].recent_rank == -1);
+    CHECK(projects[0].size == fs::file_size(folder / "a.3mf"));
+}
+
+TEST_CASE("A project's printer is the printer preset it was saved with", "[ProjectLibrary]")
+{
+    TempTree tmp;
+    write_zip_files(tmp.path / "orca.3mf",
+                    {{"Metadata/project_settings.config",
+                      "{\n    \"print_settings_id\": \"0.20mm Standard\",\n    \"printer_settings_id\": \"Bambu Lab X1 \\\"Carbon\\\" 0.4 nozzle\"\n}"}},
+                    1000);
+    write_zip_files(tmp.path / "prusa.3mf",
+                    {{"Metadata/Slic3r_PE.config", "; print_settings_id = 0.20mm QUALITY\r\n; printer_settings_id = Original Prusa MK4\r\n"}}, 1000);
+    write_orca_project(tmp.path / "unknown.3mf", 1000);
+
+    CHECK(project_printer(tmp.path / "orca.3mf") == "Bambu Lab X1 \"Carbon\" 0.4 nozzle");
+    CHECK(project_printer(tmp.path / "prusa.3mf") == "Original Prusa MK4");
+    CHECK(project_printer(tmp.path / "unknown.3mf").empty());
+    CHECK(project_printer(tmp.path / "missing.3mf").empty());
+
+    const std::vector<Project> projects = collect({tmp.path.string()}, {});
+    REQUIRE(projects.size() == 3);
+    for (const Project &p : projects)
+        if (fs::path(p.path).filename() == "prusa.3mf")
+            CHECK(p.printer == "Original Prusa MK4");
 }
 
 TEST_CASE("The folder search respects its limits", "[ProjectLibrary]")

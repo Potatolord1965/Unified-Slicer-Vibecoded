@@ -192,6 +192,17 @@
 			<div id="ProjectsCount"></div>
 			<div id="ProjectsStatus" data-i18n="searching_projects">Searching…</div>
 			<div id="ProjectsTools">
+				<!-- Sort order of All projects (SortProjects in js/home.js). -->
+				<select id="ProjectsSort" title="Sort projects" data-i18n-title="sort_projects" onchange="OnProjectSortChange()">
+					<option value="modified" data-i18n="sort_modified">Last modified</option>
+					<option value="opened" data-i18n="recently_opened">Recently opened</option>
+					<option value="created" data-i18n="sort_created">Date created</option>
+					<option value="name" data-i18n="column_name">Name</option>
+					<option value="printer" data-i18n="column_printer">Printer</option>
+					<option value="size" data-i18n="sort_size">File size</option>
+					<option value="location" data-i18n="column_location">Location</option>
+				</select>
+				<div id="ProjectsSortReverse" role="button" tabindex="0" aria-pressed="false" title="Reverse order" data-i18n-title="sort_reverse" onClick="ToggleProjectSortReverse()"><div class="icon16"></div></div>
 				<input id="ProjectsSearch" type="search" placeholder="Search projects" data-i18n-placeholder="search_projects" oninput="RenderAllProjects()" />
 				<div id="ProjectsRefreshBtn" class="ButtonStyleRegular ButtonTypeWindow" onClick="OnRefreshProjects()" data-i18n="refresh">Refresh</div>
 			</div>

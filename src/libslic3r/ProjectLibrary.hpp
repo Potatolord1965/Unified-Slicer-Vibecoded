@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <ctime>
 #include <functional>
 #include <string>
@@ -24,7 +25,11 @@ struct Project
 {
     std::string              path;              // UTF-8
     std::time_t              modified{0};
+    std::time_t              created{0};        // 0 where the file system doesn't record it
+    std::uintmax_t           size{0};           // bytes
+    std::string              printer;           // see project_printer(); empty for cloud-only files
     std::vector<std::string> opened_in;         // the apps whose recent list names it, in RecentList order
+    int                      recent_rank{-1};   // its best place in any recent list (0 = newest), -1 if in none
     bool                     cloud_only{false}; // see is_cloud_only(): don't read it
 };
 
@@ -39,6 +44,10 @@ struct ScanLimits
 // PrusaSlicer and its forks Metadata/Slic3r_PE.config. A plain model 3MF has neither, and a sliced
 // ".gcode.3mf" is a print file, not a project.
 bool is_project_file(const boost::filesystem::path &file);
+
+// The printer preset a project was saved with (its printer_settings_id), or "" when the file has none
+// or can't be read.
+std::string project_printer(const boost::filesystem::path &file);
 
 // True when the file's content lives only in the cloud (a OneDrive or other Files On-Demand
 // placeholder on Windows), so reading it would download it. Always false on other systems.
