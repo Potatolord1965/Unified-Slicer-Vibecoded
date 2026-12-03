@@ -297,7 +297,7 @@ TEST_CASE("Tab shortcuts: jump-to-tab and cycling are unbound by default", "[Sho
 
     // The jump-to-tab shortcuts ship without a key, so F1-F4 stay free (F2 renames in the object list).
     for (Shortcut shortcut : { Shortcut::GoToHome, Shortcut::GoToPrepare, Shortcut::GoToPreview, Shortcut::GoToDevice,
-                               Shortcut::GoToMultiDevice, Shortcut::GoToProject, Shortcut::GoToCalibration })
+                               Shortcut::GoToMultiDevice, Shortcut::GoToProject })
         CHECK_FALSE(registry.binding(shortcut).valid());
     CHECK_FALSE(registry.lookup(ShortcutContext::Global, KeyChord{ WXK_F2 }).has_value());
 

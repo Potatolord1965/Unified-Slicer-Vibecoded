@@ -53,7 +53,8 @@ else the cover picture of the vendor profile named like the service whose model 
 else a placeholder. The cards are rebuilt only when a printer changes, since the page refreshes
 every few seconds.
 
-The Multi-device and Calibration tabs still follow the selected preset, as before.
+The Multi-device tab still follows the selected preset, as before. There is no Calibration tab;
+calibration runs from the Calibration menu.
 
 ## Monitoring any printer
 
