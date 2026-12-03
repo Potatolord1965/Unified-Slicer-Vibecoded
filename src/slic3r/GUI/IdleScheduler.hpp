@@ -30,6 +30,9 @@ public:
     // appears.
     void start();
     void stop();
+    // Stops for good: the app is closing, and a task run now would build pages, or open a
+    // top-level dialog, that keeps the closing app alive.
+    void shutdown();
 
 private:
     void tick();
@@ -38,6 +41,7 @@ private:
     wxTimer              m_timer;
     std::function<int()> m_input_idle_ms;
     bool                 m_in_slice{ false };
+    bool                 m_shut_down{ false };
 };
 
 }} // namespace Slic3r::GUI

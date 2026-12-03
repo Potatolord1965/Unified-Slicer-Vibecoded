@@ -63,7 +63,7 @@ IdleScheduler::IdleScheduler(std::function<int()> input_idle_ms) : m_input_idle_
 
 void IdleScheduler::start()
 {
-    if (!m_timer.IsRunning())
+    if (!m_shut_down && !m_timer.IsRunning())
         m_timer.Start(tick_ms);
 }
 
@@ -72,10 +72,16 @@ void IdleScheduler::stop()
     m_timer.Stop();
 }
 
+void IdleScheduler::shutdown()
+{
+    m_shut_down = true;
+    m_timer.Stop();
+}
+
 void IdleScheduler::tick()
 {
     // A unit that pumps the event loop lets the timer fire inside its own slice.
-    if (m_in_slice)
+    if (m_in_slice || m_shut_down)
         return;
     if (!m_queue.pending()) {
         stop();
