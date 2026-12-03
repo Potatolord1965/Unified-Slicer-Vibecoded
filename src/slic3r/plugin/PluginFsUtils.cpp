@@ -269,75 +269,63 @@ void scan_plugin_directory(const std::string& dir_path, std::vector<PluginDescri
 } // namespace
 
 namespace {
-// Unified Slicer: plugins that ship with the app (resources/plugins/*.py) are copied into the
-// user's local plugin folder, where they can keep their data next to themselves. They run with full
-// access (the LAN agent talks to whatever printer address the user enters, and the agents read
-// G-code from wherever it was exported), so the installed copy must always be the shipped code: a
-// copy that is missing or differs from the bundled file in any byte is replaced on every start.
-// Edit the file under resources/plugins, or copy it to a new package folder, to change one.
-bool same_file_bytes(const boost::filesystem::path& a, const boost::filesystem::path& b)
+// Unified Slicer: earlier builds shipped three Python plugins (resources/plugins) and copied them
+// into orca_plugins/<name>/ on every start. Their features are now built into the app (the Elegoo
+// CC2 LAN and Markforged Eiger printer agents, and the Filament Tracker), so the installed copies
+// are removed once their data has been moved to where the app keeps it. Only a copy whose header
+// names Unified Slicer as its author is touched, never a plugin the user installed.
+bool is_retired_bundled_plugin(const boost::filesystem::path& py)
 {
-    boost::nowide::ifstream fa(a.string(), std::ios::binary), fb(b.string(), std::ios::binary);
-    if (!fa || !fb)
+    boost::nowide::ifstream in(py.string(), std::ios::binary);
+    if (!in)
         return false;
-    const std::string da((std::istreambuf_iterator<char>(fa)), std::istreambuf_iterator<char>());
-    const std::string db((std::istreambuf_iterator<char>(fb)), std::istreambuf_iterator<char>());
-    return da == db;
+    std::string head(4096, '\0');
+    in.read(head.data(), std::streamsize(head.size()));
+    head.resize(size_t(in.gcount()));
+    return head.find("[tool.orcaslicer.plugin]") != std::string::npos && head.find("author = \"Unified Slicer\"") != std::string::npos;
 }
 
-// Each bundled plugin gets its own package folder (orca_plugins/<name>/<name>.py): discovery only
-// looks at folders, so a .py left loose in orca_plugins is never loaded.
-void seed_bundled_plugins(const boost::filesystem::path& local_dir)
+void retire_bundled_plugins(const boost::filesystem::path& local_dir)
 {
     namespace fs = boost::filesystem;
-    const fs::path bundled = fs::path(resources_dir()) / "plugins";
-    boost::system::error_code ec;
-    if (!fs::is_directory(bundled, ec))
-        return;
-    for (fs::directory_iterator it(bundled, ec), end; !ec && it != end; it.increment(ec)) {
-        const fs::path src = it->path();
-        boost::system::error_code fec;
-        if (!fs::is_regular_file(src, fec) || src.extension() != ".py")
+    const fs::path data = fs::path(data_dir());
+    // (plugin, data file inside its package, where the app keeps it now)
+    const struct
+    {
+        const char* name;
+        const char* data_file;
+        fs::path    target;
+    } retired[] = {
+        {"elegoo_cc2_lan", nullptr, {}},
+        {"filament_tracker", "filament_tracker_data/spools.json", data / "filament_tracker" / "spools.json"},
+        {"markforged_eiger", "markforged_eiger_data/settings.json", data / "markforged" / "settings.json"},
+    };
+    for (const auto& r : retired) {
+        boost::system::error_code ec;
+        const fs::path            pkg   = local_dir / r.name;
+        const fs::path            py    = pkg / (std::string(r.name) + ".py");
+        const fs::path            loose = local_dir / (std::string(r.name) + ".py");
+        if (fs::is_regular_file(loose, ec) && is_retired_bundled_plugin(loose))
+            fs::remove(loose, ec);
+        if (!fs::is_regular_file(py, ec) || !is_retired_bundled_plugin(py))
             continue;
-        const fs::path pkg = local_dir / src.stem();
-        const fs::path dst = pkg / src.filename();
-
-        // Earlier builds copied the file loose into orca_plugins, with its data folder next to it.
-        const fs::path loose = local_dir / src.filename();
-        if (fs::is_regular_file(loose, fec))
-            fs::remove(loose, fec);
-        fs::create_directories(pkg, fec);
-        const fs::path loose_data = local_dir / (src.stem().string() + "_data");
-        const fs::path pkg_data   = pkg / (src.stem().string() + "_data");
-        if (fs::is_directory(loose_data, fec) && !fs::exists(pkg_data, fec))
-            fs::rename(loose_data, pkg_data, fec);
-
-        if (!fs::exists(dst, fec) || !same_file_bytes(dst, src)) {
-            fs::copy_file(src, dst, fs::copy_options::overwrite_existing, fec);
-            if (fec) {
-                BOOST_LOG_TRIVIAL(warning) << "Could not install bundled plugin " << src.filename().string() << ": " << fec.message();
-                continue;
+        if (r.data_file != nullptr) {
+            const fs::path old = pkg / r.data_file;
+            if (fs::exists(old, ec) && !fs::exists(r.target, ec)) {
+                fs::create_directories(r.target.parent_path(), ec);
+                fs::copy_file(old, r.target, ec);
+                if (ec) {
+                    // Keep the plugin folder rather than lose the data.
+                    BOOST_LOG_TRIVIAL(warning) << "Could not move " << old.string() << ": " << ec.message();
+                    continue;
+                }
             }
-            BOOST_LOG_TRIVIAL(info) << "Installed bundled plugin " << src.filename().string();
         }
-
-        // Built in: enabled, and trusted like the app itself, so it loads without permission prompts.
-        if (!fs::exists(pkg / INSTALL_STATE_FILE, fec)) {
-            PluginDescriptor descriptor;
-            descriptor.plugin_root = pkg.string();
-            std::string meta_error;
-            if (!read_python_plugin_metadata(dst, descriptor, meta_error)) {
-                BOOST_LOG_TRIVIAL(warning) << "Bundled plugin " << src.filename().string() << " has bad metadata: " << meta_error;
-                continue;
-            }
-            PluginInstallState state;
-            seed_install_metadata(state, descriptor);
-            state.enabled                 = true;
-            state.permissions.full_access = true;
-            std::lock_guard<std::mutex> lock(install_state_mutex());
-            if (!write_install_state(pkg, state))
-                BOOST_LOG_TRIVIAL(warning) << "Could not enable bundled plugin " << src.filename().string();
-        }
+        fs::remove_all(pkg, ec);
+        if (ec)
+            BOOST_LOG_TRIVIAL(warning) << "Could not remove the old " << r.name << " plugin: " << ec.message();
+        else
+            BOOST_LOG_TRIVIAL(info) << "Removed the old " << r.name << " plugin; the feature is built in now";
     }
 }
 } // namespace
@@ -365,8 +353,8 @@ std::vector<std::string> get_plugin_directories(const std::string& cloud_user_id
 
     // Local plugins: {data_dir}/orca_plugins/
     add_or_create_dir(fs::path(data_dir()) / "orca_plugins");
-    static std::once_flag seeded;
-    std::call_once(seeded, [] { seed_bundled_plugins(fs::path(data_dir()) / "orca_plugins"); });
+    static std::once_flag retired;
+    std::call_once(retired, [] { retire_bundled_plugins(fs::path(data_dir()) / "orca_plugins"); });
 
     // Cloud plugins: {data_dir}/orca_plugins/_subscribed/{user_id}/
     if (!cloud_user_id.empty())

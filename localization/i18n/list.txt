@@ -377,6 +377,10 @@ src/slic3r/GUI/OAuthDialog.cpp
 src/slic3r/GUI/PluginPickerDialog.cpp
 src/slic3r/GUI/PluginPermissionValidation.cpp
 src/slic3r/GUI/PluginsConfigDialog.cpp
+src/slic3r/GUI/FilamentTrackerDialog.cpp
+src/slic3r/Utils/FilamentTracker.cpp
+src/slic3r/Utils/ElegooCC2LanPrinterAgent.cpp
+src/slic3r/Utils/MarkforgedEigerPrinterAgent.cpp
 src/slic3r/GUI/PluginsDialog.cpp
 src/slic3r/GUI/PrinterWebView.cpp
 src/slic3r/GUI/Project.cpp
