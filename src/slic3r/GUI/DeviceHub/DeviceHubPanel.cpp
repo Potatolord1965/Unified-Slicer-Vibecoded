@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <initializer_list>
 #include <map>
 #include <memory>
 #include <set>
@@ -243,6 +244,12 @@ void style_primary(Button* button, ButtonType type, const wxColour& brand)
     button->SetTextColor(StateColor(*wxWHITE));
 }
 
+void apply_hub_page_colours(wxWindow* window)
+{
+    window->SetBackgroundColour(StateColor::darkModeColorFor(wxColour("#FFFFFF")));
+    window->SetForegroundColour(StateColor::darkModeColorFor(wxColour("#262E30")));
+}
+
 // ---------------------------------------------------------------------------------------------
 // CloudProviderPage
 // ---------------------------------------------------------------------------------------------
@@ -250,7 +257,7 @@ void style_primary(Button* button, ButtonType type, const wxColour& brand)
 CloudProviderPage::CloudProviderPage(wxWindow* parent, CloudPrinterProviderPtr provider)
     : wxPanel(parent, wxID_ANY), m_provider(std::move(provider)), m_timer(this)
 {
-    SetBackgroundColour(*wxWHITE);
+    apply_hub_page_colours(this);
     auto* sizer = new wxBoxSizer(wxVERTICAL);
 
     // Header: service name and account, with the account and refresh buttons on the right.
@@ -333,6 +340,9 @@ CloudProviderPage::CloudProviderPage(wxWindow* parent, CloudPrinterProviderPtr p
     m_empty = new wxStaticText(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxALIGN_CENTRE_HORIZONTAL);
     m_empty->SetFont(Label::Body_14);
     sizer->Add(m_empty, 0, wxEXPAND | wxALL, FromDIP(16));
+
+    for (wxWindow* w : std::initializer_list<wxWindow*>{m_title, m_account, m_notice, m_list, m_empty})
+        apply_hub_page_colours(w);
 
     SetSizer(sizer);
     // Polls only while shown; providers that push changes also call notify_changed().
@@ -644,6 +654,19 @@ void CloudProviderPage::msw_rescale()
     Layout();
 }
 
+void CloudProviderPage::on_sys_color_changed()
+{
+    apply_hub_page_colours(this);
+    for (wxWindow* w : std::initializer_list<wxWindow*>{m_title, m_account, m_notice, m_list, m_empty})
+        apply_hub_page_colours(w);
+    m_cards->SetBackgroundColour(GetBackgroundColour());
+    // Cards resolve their colours as they are built.
+    m_carded.clear();
+    if (m_card_view)
+        rebuild_cards();
+    Refresh();
+}
+
 // ---------------------------------------------------------------------------------------------
 // DeviceHubPanel
 // ---------------------------------------------------------------------------------------------
@@ -655,7 +678,6 @@ DeviceHubPanel::DeviceHubPanel(wxWindow* parent) : wxPanel(parent, wxID_ANY)
     auto* sizer = new wxBoxSizer(wxHORIZONTAL);
 
     m_rail = new wxPanel(this, wxID_ANY);
-    m_rail->SetBackgroundColour(wxColour("#F4F4F4"));
     m_rail_sizer = new wxBoxSizer(wxVERTICAL);
     m_rail->SetSizer(m_rail_sizer);
     m_rail->SetMinSize(wxSize(FromDIP(150), -1));
@@ -665,6 +687,7 @@ DeviceHubPanel::DeviceHubPanel(wxWindow* parent) : wxPanel(parent, wxID_ANY)
     sizer->Add(m_book, 1, wxEXPAND);
 
     SetSizer(sizer);
+    apply_colours();
 
     m_listener = CloudPrinterProviders::listen([this](const std::string& provider_id) { on_providers_changed(provider_id); });
     rebuild_entries();
@@ -770,6 +793,7 @@ void DeviceHubPanel::set_printer_pages(wxWindow* native_page, wxWindow* web_page
         m_native_page->Hide();
     if (m_web_page)
         m_web_page->Hide();
+    apply_colours();
 }
 
 void DeviceHubPanel::show_printer_pages(bool native, bool web)
@@ -904,9 +928,36 @@ void DeviceHubPanel::msw_rescale()
     Layout();
 }
 
+// The hub, its book and the printer pages' holders show wherever a page leaves a gap or is still
+// being built; left at the system default they would be darker than the pages in dark mode.
+void DeviceHubPanel::apply_colours()
+{
+    apply_hub_page_colours(this);
+    apply_hub_page_colours(m_book);
+    for (wxWindow* page : {m_native_page, m_web_page})
+        if (page != nullptr)
+            page->SetBackgroundColour(GetBackgroundColour());
+    m_rail->SetBackgroundColour(StateColor::darkModeColorFor(wxColour("#F4F4F4")));
+}
+
 void DeviceHubPanel::on_sys_color_changed()
 {
-    m_rail->SetBackgroundColour(wxColour("#F4F4F4"));
+    apply_colours();
+    std::function<void(wxWindow*)> recolour = [&recolour](wxWindow* w) {
+        if (auto* cloud_page = dynamic_cast<CloudProviderPage*>(w)) {
+            cloud_page->on_sys_color_changed();
+            return;
+        }
+        // Containers a provider's page coloured with apply_hub_page_colours() (Elegoo's).
+        const wxColour bg = w->GetBackgroundColour();
+        if (bg == wxColour("#FFFFFF") || bg == wxColour("#2D2D31"))
+            apply_hub_page_colours(w);
+        for (wxWindow* child : w->GetChildren())
+            recolour(child);
+    };
+    for (Entry& e : m_entries)
+        if (e.owned)
+            recolour(e.page);
     update_buttons();
     Refresh();
 }
