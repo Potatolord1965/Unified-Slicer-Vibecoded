@@ -28,6 +28,11 @@ on:
         required: false
         type: boolean
         default: false
+      without_mac:
+        description: 'Accept a run whose only unfinished jobs are the macOS builds (GitHub had no macOS runner); releases Windows only'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write   # create the release and upload assets
@@ -44,6 +49,7 @@ jobs:
       - name: Pick the build run
         env:
           RUN_ID_INPUT: ${{ inputs.run_id }}
+          WITHOUT_MAC: ${{ inputs.without_mac }}
         run: |
           run_id="$RUN_ID_INPUT"
           if [ -n "$run_id" ] && ! [[ "$run_id" =~ ^[0-9]+$ ]]; then
@@ -67,6 +73,14 @@ jobs:
           branch=$(jq -r '.head_branch // ""' <<< "$run")
           head_repo=$(jq -r '.head_repository.full_name // ""' <<< "$run")
           conclusion=$(jq -r '.conclusion // ""' <<< "$run")
+          # With without_mac, a run that failed only because its macOS jobs were cancelled or failed
+          # still counts: every other job (the Windows builds and their unit tests included) succeeded.
+          if [ "$conclusion" != "success" ] && [ "$WITHOUT_MAC" = "true" ]; then
+            others=$(gh api "repos/$REPO/actions/runs/$run_id/jobs?per_page=100" \
+                       --jq '[.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")
+                              | select(.name | test("mac"; "i") | not)] | length')
+            [ "$others" = "0" ] && conclusion=success
+          fi
           if [ "$path" != ".github/workflows/build_all.yml" ] || [ "$event" != "push" ] || [ "$branch" != "main" ] ||
              [ "$head_repo" != "$REPO" ] || [ "$conclusion" != "success" ]; then
             echo "::error::Run $run_id is not a successful Build all run of a push to main in $REPO ($path, $event, $branch, $head_repo, $conclusion)."

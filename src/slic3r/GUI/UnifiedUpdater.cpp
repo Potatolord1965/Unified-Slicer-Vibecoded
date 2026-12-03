@@ -461,8 +461,9 @@ void UnifiedUpdater::install_pending()
     bool        declined;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
-        if (m_state != State::Ready)
+        if (m_state != State::Ready || m_install_started)
             return;
+        m_install_started = true;
         restart  = m_restart_after_install;
         digest   = m_sha256;
         zip_name = m_release.zip_name;
