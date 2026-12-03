@@ -10,6 +10,7 @@
 #include <wx/string.h>
 #include <wx/event.h>
 #include <string>
+#include <boost/filesystem/path.hpp>
 #include <vector>
 #include <functional>
 #include <map>
