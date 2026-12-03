@@ -173,6 +173,11 @@
 #include <wx/dialog.h>
 #include <wx/textctrl.h>
 #include <wx/splash.h>
+#include <wx/dcbuffer.h>
+#include <wx/dcmemory.h>
+#include <wx/graphics.h>
+#include <wx/region.h>
+#include <imgui/imgui.h>
 #include <wx/weakref.h>
 #include <wx/fontutil.h>
 #include <wx/glcanvas.h>
@@ -449,6 +454,29 @@ bool is_associate_files(std::wstring extend)
 }
 #endif
 
+#ifdef __WXMSW__
+// Windows 11 rounds (and anti-aliases and shadows) any top-level window that asks for it.
+// dwmapi is loaded at run time so the call needs no new link dependency; on Windows 10 the
+// attribute is unknown and the caller falls back to a shape region.
+static bool request_rounded_corners_dwm(HWND hwnd)
+{
+    using DwmSetWindowAttributeFn = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
+    constexpr DWORD DWMWA_WINDOW_CORNER_PREFERENCE_ = 33;
+    constexpr DWORD DWMWCP_ROUND_                   = 2;
+    HMODULE dwm = ::LoadLibraryW(L"dwmapi.dll");
+    if (dwm == nullptr)
+        return false;
+    bool ok = false;
+    if (auto fn = reinterpret_cast<DwmSetWindowAttributeFn>(::GetProcAddress(dwm, "DwmSetWindowAttribute")))
+        ok = SUCCEEDED(fn(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE_, &DWMWCP_ROUND_, sizeof(DWMWCP_ROUND_)));
+    ::FreeLibrary(dwm);
+    return ok;
+}
+#endif // __WXMSW__
+
+// Startup card: logo, version, the tip of the day (the same hint the Daily Tips panel shows
+// later), the current loading step and a progress bar. The stack of curved layers in the
+// corner fills in with the last used printer brand's accent as loading advances.
 class SplashScreen : public wxSplashScreen
 {
 public:
@@ -457,7 +485,7 @@ public:
         // is shown. The previous 1500 ms auto-timeout closed the splash long
         // before init finished, leaving the user staring at a frozen blank
         // screen during the slow load_presets / new MainFrame phases.
-        : wxSplashScreen(wxBitmap(FromDIP(wxSize(480,480),nullptr)), wxSPLASH_CENTRE_ON_SCREEN, 0, nullptr, wxID_ANY, wxDefaultPosition, wxDefaultSize,
+        : wxSplashScreen(wxBitmap(FromDIP(wxSize(560,360),nullptr)), wxSPLASH_CENTRE_ON_SCREEN, 0, nullptr, wxID_ANY, wxDefaultPosition, wxDefaultSize,
 #ifdef __APPLE__
             wxBORDER_NONE | wxFRAME_NO_TASKBAR | wxSTAY_ON_TOP
 #else
@@ -482,18 +510,32 @@ public:
         this->SetPosition(pos);
         this->CenterOnScreen();
 
-        scale_font(m_font_version, 1.65f); // only scale this one since it hasnt a preloaded font like Label::Body_24;
+        const bool dark = GUI_App::dark_mode();
+        m_bg_color      = wxColour(dark ? "#17181B" : "#FFFFFF");
+        m_card_color    = wxColour(dark ? "#222327" : "#F3F3F5");
+        m_border_color  = wxColour(dark ? "#2E2F34" : "#E2E2E6");
+        m_title_color   = wxColour(dark ? "#F2F2F3" : "#17181B");
+        m_text_color    = wxColour(dark ? "#A3A4AA" : "#5F5F66");
+        m_layer_color   = wxColour(dark ? "#34353B" : "#E4E4E8");
 
-        m_bg_color = StateColor::darkModeColorFor(wxColour("#FFFFFF"));
-        m_fg_color = StateColor::darkModeColorFor(wxColour("#6B6A6A"));
-        m_progress_bg_color = StateColor::darkModeColorFor(wxColour("#DFDFDF"));
-        m_progress_fg_color = StateColor::darkModeColorFor(Slic3r::GUI::Accent::base());
-        m_progress_h = FromDIP(6);
-        bool dark_mode = m_fg_color != wxColour("#6B6A6A");
-        wxSize sz  = m_window->GetClientSize();
+        // The brand accent is only known once presets are loaded, so use the one saved last run.
+        wxColour accent;
+        const std::string saved_accent = wxGetApp().app_config->get("splash_accent");
+        if (!saved_accent.empty())
+            accent.Set(from_u8(saved_accent));
+        if (!accent.IsOk())
+            accent = dark ? wxColour(Accent::HoverDark) : Accent::base();
+        m_accent_color = accent;
+
+        load_tip();
+
         BitmapCache bmp_cache;
-        m_logo_bmp = *bmp_cache.load_svg(dark_mode ? "splash_logo_dark" : "splash_logo", sz.GetWidth(), sz.GetHeight());
+        if (wxBitmap* mark = bmp_cache.load_svg(dark ? "splash_logo_dark" : "splash_logo", FromDIP(MARK_SIZE), FromDIP(MARK_SIZE)))
+            m_logo_bmp = *mark;
 
+        apply_rounded_corners();
+
+        m_window->SetBackgroundStyle(wxBG_STYLE_PAINT);
         m_window->Bind(wxEVT_PAINT, &SplashScreen::OnPaint, this);
         m_window->Refresh();
         m_window->Update();
@@ -501,37 +543,97 @@ public:
 
     void OnPaint(wxPaintEvent& evt)
     {
-        wxPaintDC dc(m_window);
-        wxSize c_sz = m_window->GetClientSize();
+        wxAutoBufferedPaintDC dc(m_window);
+        const wxSize sz = m_window->GetClientSize();
+        const double W = sz.GetWidth(), H = sz.GetHeight();
 
         dc.SetBackground(wxBrush(m_bg_color));
         dc.Clear();
+
+        std::unique_ptr<wxGraphicsContext> gc(wxGraphicsContext::Create(dc));
+        if (!gc)
+            return;
+        gc->SetAntialiasMode(wxANTIALIAS_DEFAULT);
+
+        const double pad    = FromDIP(28);
+        const double radius = FromDIP(CORNER_RADIUS);
+
+        // Outline, so the card edge reads on a background of the same colour.
+        gc->SetPen(wxPen(m_border_color, 1));
+        gc->SetBrush(*wxTRANSPARENT_BRUSH);
+        gc->DrawRoundedRectangle(0.5, 0.5, W - 1, H - 1, radius);
+
+        // Header: mark, app name, version.
+        const double mark = FromDIP(MARK_SIZE);
         if (m_logo_bmp.IsOk())
-            dc.DrawBitmap(m_logo_bmp, 0, 0, true);
+            gc->DrawBitmap(m_logo_bmp, pad, pad, mark, mark);
+        double tw, th, title_h;
+        const double text_x = pad + mark + FromDIP(14);
+        gc->SetFont(Label::Head_20, m_title_color);
+        gc->GetTextExtent(m_text_title, &tw, &title_h);
+        double vh;
+        gc->SetFont(Label::Body_12, m_text_color);
+        gc->GetTextExtent(m_text_version, &tw, &vh);
+        const double header_y = pad + (mark - title_h - vh - FromDIP(2)) / 2;
+        gc->SetFont(Label::Head_20, m_title_color);
+        gc->DrawText(m_text_title, text_x, header_y);
+        gc->SetFont(Label::Body_12, m_text_color);
+        gc->DrawText(m_text_version, text_x, header_y + title_h + FromDIP(2));
 
-        wxRect rc = wxRect(0, 0, c_sz.GetWidth(), 0);
-        dc.SetTextForeground(m_fg_color);
+        draw_layers(gc.get(), W - pad, pad + mark);
 
-        dc.SetFont(m_font_version);
-        rc.y      = c_sz.GetHeight() * 0.72;
-        rc.height = dc.GetTextExtent(m_text_version).GetHeight();
-        dc.DrawLabel(m_text_version, rc, wxALIGN_CENTER);
+        // Footer: loading step, percentage, progress bar.
+        const double bar_h = FromDIP(6);
+        const double bar_y = H - pad - bar_h;
+        gc->SetFont(Label::Body_13, m_text_color);
+        gc->GetTextExtent(m_text_action, &tw, &th);
+        const double action_y = bar_y - FromDIP(10) - th;
+        gc->DrawText(m_text_action, pad, action_y);
+        const wxString percent = wxString::Format("%d%%", m_progress);
+        gc->GetTextExtent(percent, &tw, &th);
+        gc->DrawText(percent, W - pad - tw, action_y);
 
-        dc.SetFont(m_font_action);
-        rc.y      = c_sz.GetHeight() * 0.85;
-        rc.height = dc.GetTextExtent(m_text_action).GetHeight();
-        dc.DrawLabel(m_text_action, rc, wxALIGN_CENTER);
+        gc->SetPen(*wxTRANSPARENT_PEN);
+        gc->SetBrush(wxBrush(m_layer_color));
+        gc->DrawRoundedRectangle(pad, bar_y, W - 2 * pad, bar_h, bar_h / 2);
+        const double fill_w = (W - 2 * pad) * m_progress / 100.;
+        if (fill_w > 0) {
+            gc->SetBrush(wxBrush(m_accent_color));
+            gc->DrawRoundedRectangle(pad, bar_y, std::max(fill_w, bar_h), bar_h, bar_h / 2);
+        }
 
-        const wxRect progress_rc(0, c_sz.GetHeight() - m_progress_h, c_sz.GetWidth(), m_progress_h);
-                
-        dc.SetPen(*wxTRANSPARENT_PEN);
-        dc.SetBrush(wxBrush(m_progress_bg_color));
-        dc.DrawRectangle(progress_rc);
+        // Tip of the day card between header and footer.
+        if (!m_tip_title.empty()) {
+            const double card_y = pad + mark + FromDIP(24);
+            const double card_h = action_y - FromDIP(20) - card_y;
+            const double inner  = FromDIP(20);
+            gc->SetBrush(wxBrush(m_card_color));
+            gc->DrawRoundedRectangle(pad, card_y, W - 2 * pad, card_h, FromDIP(10));
+            // Accent strip on the left edge of the card.
+            gc->SetBrush(wxBrush(m_accent_color));
+            gc->DrawRoundedRectangle(pad + inner - FromDIP(10), card_y + inner, FromDIP(3), card_h - 2 * inner, FromDIP(3) / 2.0);
 
-        const int fill_width = progress_rc.GetWidth() * m_progress * 0.01;
-        if (fill_width > 0) {
-            dc.SetBrush(wxBrush(m_progress_fg_color));
-            dc.DrawRectangle(0, progress_rc.GetTop(), fill_width, m_progress_h);
+            const double x     = pad + inner + FromDIP(2);
+            const double max_w = W - 2 * pad - 2 * inner;
+            double y = card_y + inner - FromDIP(2);
+            gc->SetFont(Label::Head_11, m_accent_color);
+            gc->DrawText(m_text_tip_label, x, y);
+            gc->GetTextExtent(m_text_tip_label, &tw, &th);
+            y += th + FromDIP(8);
+
+            gc->SetFont(Label::Head_16, m_title_color);
+            gc->DrawText(m_tip_title, x, y);
+            gc->GetTextExtent(m_tip_title, &tw, &th);
+            y += th + FromDIP(6);
+
+            gc->SetFont(Label::Body_14, m_text_color);
+            gc->GetTextExtent("Ag", &tw, &th);
+            const double line_h    = th + FromDIP(3);
+            const int    max_lines = std::max(0, int((card_y + card_h - inner + FromDIP(4) - y) / line_h));
+            for (const wxString& line : wrap_text(gc.get(), m_tip_body, max_w, max_lines)) {
+                gc->DrawText(line, x, y);
+                y += line_h;
+            }
         }
     }
 
@@ -561,37 +663,130 @@ public:
     // is shown.
     int FilterEvent(wxEvent& /*event*/) override { return wxEventFilter::Event_Skip; }
 
-    void scale_font(wxFont& font, float scale)
+private:
+    static constexpr int    MARK_SIZE     = 44;
+    static constexpr int    CORNER_RADIUS = 14;
+    static constexpr int    LAYER_COUNT   = 6;
+
+    // Same hint the Daily Tips panel starts on, as plain text: headline, then body.
+    void load_tip()
     {
-#ifdef __WXMSW__
-        // Workaround for the font scaling in respect to the current active display,
-        // not for the primary display, as it's implemented in Font.cpp
-        // See https://github.com/wxWidgets/wxWidgets/blob/master/src/msw/font.cpp
-        // void wxNativeFontInfo::SetFractionalPointSize(float pointSizeNew)
-        wxNativeFontInfo nfi= *font.GetNativeFontInfo();
-        float pointSizeNew  = scale * font.GetPointSize();
-        nfi.lf.lfHeight     = nfi.GetLogFontHeightAtPPI(pointSizeNew, get_dpi_for_window(this));
-        nfi.pointSize       = pointSizeNew;
-        font = wxFont(nfi);
-#else
-        font.Scale(scale);
-#endif //__WXMSW__
+        try {
+            const HintData* hint = HintDatabase::get_instance().get_hint(HintDataNavigation::Curr);
+            if (hint == nullptr)
+                return;
+            std::string text = hint->text + hint->hypertext + hint->follow_text;
+            text.erase(std::remove_if(text.begin(), text.end(),
+                                      [](char c) { return c == ImGui::ColorMarkerStart || c == ImGui::ColorMarkerEnd; }),
+                       text.end());
+            const size_t nl = text.find('\n');
+            m_tip_title     = from_u8(text.substr(0, nl));
+            if (nl != std::string::npos)
+                m_tip_body = from_u8(text.substr(nl + 1));
+        } catch (const std::exception& ex) {
+            BOOST_LOG_TRIVIAL(warning) << "Splash screen: no tip of the day: " << ex.what();
+        }
     }
 
-private:
+    // Stack of curved layers (the logo's motif), anchored at its bottom-right corner.
+    // Layers fill in from the bottom as loading progresses.
+    void draw_layers(wxGraphicsContext* gc, double right, double bottom) const
+    {
+        const double w      = FromDIP(96);
+        const double step   = FromDIP(8);
+        const double sag    = FromDIP(7);
+        const int    filled = std::lround(m_progress / 100. * LAYER_COUNT);
+        for (int i = 0; i < LAYER_COUNT; ++i) {
+            const double y = bottom - FromDIP(3) - i * step;
+            wxGraphicsPath path = gc->CreatePath();
+            path.MoveToPoint(right - w, y);
+            path.AddQuadCurveToPoint(right - w / 2, y - 2 * sag, right, y);
+            wxPen pen(i < filled ? m_accent_color : m_layer_color, FromDIP(5));
+            pen.SetCap(wxCAP_ROUND);
+            gc->SetPen(pen);
+            gc->StrokePath(path);
+        }
+    }
+
+    // Word wrap to max_w, at most max_lines lines, ellipsis when cut. Text without spaces
+    // (CJK) wraps per character.
+    static std::vector<wxString> wrap_text(wxGraphicsContext* gc, const wxString& text, double max_w, int max_lines)
+    {
+        std::vector<wxString> lines;
+        auto width = [gc](const wxString& s) { double w, h; gc->GetTextExtent(s, &w, &h); return w; };
+        wxString line;
+        size_t   i = 0;
+        while (i < text.length() && int(lines.size()) < max_lines) {
+            // Next token: a word with its trailing space, or one character of unspaced text.
+            size_t end = text.find(' ', i);
+            end        = end == wxString::npos ? text.length() : end + 1;
+            wxString token = text.Mid(i, end - i);
+            if (width(token) > max_w)
+                token = text.Mid(i, 1);
+            if (!line.empty() && width(line + token) > max_w) {
+                lines.push_back(line.Strip(wxString::trailing));
+                line.clear();
+                continue;
+            }
+            line += token;
+            i += token.length();
+        }
+        if (!line.empty() && int(lines.size()) < max_lines)
+            lines.push_back(line.Strip(wxString::trailing));
+        if (i < text.length() && !lines.empty()) {
+            wxString& last = lines.back();
+            while (!last.empty() && width(last + dots) > max_w)
+                last.RemoveLast();
+            last = last.Strip(wxString::trailing) + dots;
+        }
+        return lines;
+    }
+
+    void apply_rounded_corners()
+    {
+        const int radius = FromDIP(CORNER_RADIUS);
+#ifdef __WXOSX__
+        set_window_corner_radius(this, radius);
+#else
+#ifdef __WXMSW__
+        if (request_rounded_corners_dwm((HWND) GetHWND()))
+            return;
+#endif
+        // Binary-edged shape region (Windows 10, Linux), same mask trick as FilamentPickerDialog.
+        const wxSize size = GetClientSize();
+        wxBitmap mask(size.GetWidth(), size.GetHeight(), 32);
+        if (!mask.IsOk())
+            return;
+        {
+            wxMemoryDC dc(mask);
+            dc.SetBackground(*wxBLACK_BRUSH);
+            dc.Clear();
+            dc.SetBrush(*wxWHITE_BRUSH);
+            dc.SetPen(*wxTRANSPARENT_PEN);
+            dc.DrawRoundedRectangle(0, 0, size.GetWidth(), size.GetHeight(), radius);
+        }
+        wxRegion region(mask, *wxBLACK);
+        if (region.IsOk())
+            SetShape(region);
+#endif
+    }
+
     wxBitmap m_logo_bmp;
-    wxColour m_fg_color;
     wxColour m_bg_color;
-    wxColour m_progress_bg_color;
-    wxColour m_progress_fg_color;
+    wxColour m_card_color;
+    wxColour m_border_color;
+    wxColour m_title_color;
+    wxColour m_text_color;
+    wxColour m_layer_color;
+    wxColour m_accent_color;
 
-    wxString m_text_version = GUI_App::format_display_version();
-    wxString m_text_action  = _L("Loading configuration") + dots;
-    int      m_progress     = 0;
-    int      m_progress_h   = 6;
-
-    wxFont m_font_version = Label::Body_16;
-    wxFont m_font_action  = Label::Body_16;
+    wxString m_text_title     = SLIC3R_APP_NAME;
+    wxString m_text_version   = GUI_App::format_display_version();
+    wxString m_text_tip_label = _L("Daily Tips");
+    wxString m_tip_title;
+    wxString m_tip_body;
+    wxString m_text_action    = _L("Loading configuration") + dots;
+    int      m_progress       = 0;
 };
 
 #ifdef __linux__
@@ -5365,6 +5560,9 @@ void GUI_App::update_brand_accent()
     if (m_accent_applied && *m_accent_applied == brand)
         return;
     m_accent_applied = brand;
+    // Remembered so the next startup splash shows the same accent before presets load.
+    if (app_config != nullptr)
+        app_config->set("splash_accent", brand.IsOk() ? into_u8(brand.GetAsString(wxC2S_HTML_SYNTAX)) : std::string());
 
     StateColor::SetAccent(brand);
     ImGuiWrapper::set_accent(brand);
