@@ -1,0 +1,16 @@
+{
+	"type": "sla_material",
+	"name": "Prusament Resin Flex80 White @0.05 SL1S",
+	"inherits": "0.05_sl1s",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1s_fast",
+		"legacy_fast"
+	],
+	"exposure_time": "3",
+	"initial_exposure_time": "17",
+	"material_type": "Flexible",
+	"material_vendor": "Prusa Polymers",
+	"material_colour": "#E2D3DB"
+}

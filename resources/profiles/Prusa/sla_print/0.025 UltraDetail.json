@@ -1,0 +1,9 @@
+{
+	"type": "sla_print",
+	"name": "0.025 UltraDetail",
+	"inherits": "sla_print_common",
+	"from": "system",
+	"instantiation": "true",
+	"layer_height": "0.025",
+	"support_head_width": "2"
+}

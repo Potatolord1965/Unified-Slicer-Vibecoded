@@ -1,0 +1,15 @@
+{
+	"type": "sla_material",
+	"name": "Esun Bio-Photopolymer Resin White @0.05",
+	"inherits": "common 0.05",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1_fast"
+	],
+	"exposure_time": "8",
+	"initial_exposure_time": "30",
+	"material_type": "Tough",
+	"material_vendor": "Esun",
+	"material_colour": "#FFFFFF"
+}

@@ -1,0 +1,7 @@
+{
+	"type": "sla_material",
+	"name": "common 0.05",
+	"inherits": "sla_material_common",
+	"from": "system",
+	"instantiation": "false"
+}

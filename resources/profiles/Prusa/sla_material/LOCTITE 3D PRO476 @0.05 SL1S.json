@@ -1,0 +1,16 @@
+{
+	"type": "sla_material",
+	"name": "LOCTITE 3D PRO476 @0.05 SL1S",
+	"inherits": "0.05_sl1s",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1s_fast",
+		"legacy_fast"
+	],
+	"exposure_time": "7",
+	"initial_exposure_time": "25",
+	"material_type": "Tough",
+	"material_vendor": "Henkel",
+	"material_colour": "#595959"
+}

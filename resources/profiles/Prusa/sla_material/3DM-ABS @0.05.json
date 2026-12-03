@@ -1,0 +1,15 @@
+{
+	"type": "sla_material",
+	"name": "3DM-ABS @0.05",
+	"inherits": "common 0.05",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1_fast"
+	],
+	"exposure_time": "13",
+	"initial_exposure_time": "25",
+	"material_type": "Tough",
+	"material_vendor": "3DM",
+	"material_colour": "#FF8040"
+}

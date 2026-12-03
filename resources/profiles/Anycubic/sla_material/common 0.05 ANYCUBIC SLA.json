@@ -1,0 +1,7 @@
+{
+	"type": "sla_material",
+	"name": "common 0.05 ANYCUBIC SLA",
+	"inherits": "common ANYCUBIC SLA",
+	"from": "system",
+	"instantiation": "false"
+}

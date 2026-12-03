@@ -1,0 +1,15 @@
+{
+	"type": "sla_material",
+	"name": "Monocure 3D Clear Rapid Resin @0.05",
+	"inherits": "common 0.05",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1_fast"
+	],
+	"exposure_time": "8",
+	"initial_exposure_time": "40",
+	"material_type": "Tough",
+	"material_vendor": "Monocure",
+	"material_colour": "#F8F8F8"
+}

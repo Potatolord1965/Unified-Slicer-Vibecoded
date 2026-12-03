@@ -1,0 +1,16 @@
+{
+	"type": "sla_material",
+	"name": "3DJake Blue @0.025 SL1S",
+	"inherits": "0.025_sl1s",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1s_fast",
+		"legacy_fast"
+	],
+	"exposure_time": "1.8",
+	"initial_exposure_time": "25",
+	"material_type": "Tough",
+	"material_vendor": "3DJake",
+	"material_colour": "#007EFD"
+}

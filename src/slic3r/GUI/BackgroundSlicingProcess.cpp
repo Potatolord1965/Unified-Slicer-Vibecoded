@@ -16,6 +16,7 @@
 #include <vector>
 #include <new>
 #include "libslic3r/GCode/ThumbnailData.hpp"
+#include "libslic3r/GCode/Thumbnails.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/Zipper.hpp"
 #include <mutex>
@@ -345,6 +346,16 @@ static void write_thumbnail(Zipper& zipper, const ThumbnailData& data)
     }
 }
 
+// The thumbnail sizes a resin archive carries: "thumbnails" is a string ("400x400/PNG, ..."),
+// of which an archive takes the sizes.
+static Vec2ds sla_thumbnail_sizes(const DynamicPrintConfig &config)
+{
+    Vec2ds sizes;
+    for (const auto &[format, size] : GCodeThumbnails::make_and_check_thumbnail_list(config).first)
+        sizes.push_back(size);
+    return sizes;
+}
+
 void BackgroundSlicingProcess::process_sla()
 {
     assert(m_print == m_sla_print);
@@ -357,8 +368,7 @@ void BackgroundSlicingProcess::process_sla()
 
             // BBS: add plate id for thumbnail generation
             ThumbnailsList thumbnails = this->render_thumbnails(
-                ThumbnailsParams{current_print()->full_print_config().option<ConfigOptionPoints>("thumbnails")->values, true, true, true,
-                                 true, 0});
+                ThumbnailsParams{sla_thumbnail_sizes(current_print()->full_print_config()), true, true, true, true, 0});
 
             Zipper zipper(export_path);
             m_sla_archive.export_print(zipper, *m_sla_print); // true, false, true, true); // renders also supports and pad
@@ -1059,7 +1069,7 @@ void BackgroundSlicingProcess::prepare_upload()
             m_upload_job.upload_data.upload_path.string());
 
         ThumbnailsList thumbnails = this->render_thumbnails(
-            ThumbnailsParams{current_print()->full_print_config().option<ConfigOptionPoints>("thumbnails")->values, true, true, true, true});
+            ThumbnailsParams{sla_thumbnail_sizes(current_print()->full_print_config()), true, true, true, true, 0});
         // true, false, true, true); // renders also supports and pad
         Zipper zipper{source_path.string()};
         m_sla_archive.export_print(zipper, *m_sla_print, m_upload_job.upload_data.upload_path.string());

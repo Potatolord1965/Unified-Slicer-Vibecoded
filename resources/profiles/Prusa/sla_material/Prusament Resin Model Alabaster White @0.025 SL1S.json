@@ -1,0 +1,16 @@
+{
+	"type": "sla_material",
+	"name": "Prusament Resin Model Alabaster White @0.025 SL1S",
+	"inherits": "0.025_sl1s",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1s_fast",
+		"legacy_fast"
+	],
+	"exposure_time": "2",
+	"initial_exposure_time": "20",
+	"material_type": "Tough",
+	"material_vendor": "Prusa Polymers",
+	"material_colour": "#D6D7D8"
+}

@@ -315,8 +315,10 @@ function CreatePrinterBlock(OneModel)
 			'	</div>'+
 			'	<div class="PrinterInfoMark">?</div>'+
 			'	<div class="PrinterInfo">'+
+			(String(OneModel['technology'] || '').startsWith('SL') ?
+			'		<div class="title">' + T("resin_printer", "Resin printer") + '</div>' :
 			'		<div class="title">' + T("nozzle", "Nozzle") + '</div>'+
-			'		<div class="value">' + OneModel['nozzle_diameter'].replaceAll(";", " · ") + '</div>'+
+			'		<div class="value">' + OneModel['nozzle_diameter'].replaceAll(";", " · ") + '</div>')+
 			'	</div>'+
 			'	<div style="display: flex;">'+
 			'		<div class="ModelCheckBox" vendor="' +vendor+ '" model="'+OneModel['model']+'"></div>'+

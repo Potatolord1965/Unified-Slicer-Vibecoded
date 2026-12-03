@@ -1,0 +1,16 @@
+{
+	"type": "sla_material",
+	"name": "Asiga Denta Model @0.05 SL1S",
+	"inherits": "0.05_sl1s",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1s_fast",
+		"legacy_fast"
+	],
+	"exposure_time": "5",
+	"initial_exposure_time": "24",
+	"material_type": "Medical",
+	"material_vendor": "Asiga",
+	"material_colour": "#FFEEE6"
+}

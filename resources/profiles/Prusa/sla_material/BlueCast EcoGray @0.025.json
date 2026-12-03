@@ -1,0 +1,15 @@
+{
+	"type": "sla_material",
+	"name": "BlueCast EcoGray @0.025",
+	"inherits": "common 0.025",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1_fast"
+	],
+	"exposure_time": "6",
+	"initial_exposure_time": "40",
+	"material_type": "Tough",
+	"material_vendor": "BlueCast",
+	"material_colour": "#808080"
+}

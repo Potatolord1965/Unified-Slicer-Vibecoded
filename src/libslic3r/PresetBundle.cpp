@@ -531,20 +531,26 @@ PresetBundle::PresetBundle()
     this->sla_prints.default_preset().compatible_printers_condition();
     this->sla_prints.default_preset().inherits();
 
-    //this->printers.add_default_preset(Preset::sla_printer_options(), static_cast<const SLAMaterialConfig &>(SLAFullPrintConfig::defaults()), "- default SLA -");
-    //this->printers.preset(1).printer_technology_ref() = ptSLA;
-    for (size_t i = 0; i < 1; ++i) {
+    // Unified: the resin (SLA) printer default. It carries the FFF printer keys too, at their
+    // defaults: much of the plater reads printer keys such as nozzle_diameter whatever the
+    // technology, and they are inert for a resin printer. The SLA keys go on top.
+    this->printers.add_default_preset(Preset::printer_options(), static_cast<const PrintRegionConfig &>(FullPrintConfig::defaults()), "- default SLA -");
+    {
+        const SLAPrinterConfig &sla_defaults = static_cast<const SLAPrinterConfig &>(SLAFullPrintConfig::defaults());
+        Preset &sla_printer = this->printers.default_preset(1);
+        sla_printer.config.apply_only(sla_defaults, sla_defaults.keys());
+        sla_printer.printer_technology_ref() = ptSLA;
+    }
+    for (size_t i = 0; i < 2; ++i) {
         // The following ugly switch is to avoid printers.preset(0) to return the edited instance, as the 0th default is the current one.
         Preset &preset = this->printers.default_preset(i);
         for (const char *key : {"printer_settings_id", "printer_model", "printer_variant", "thumbnails"}) preset.config.optptr(key, true);
-        //if (i == 0) {
-            preset.config.optptr("default_print_profile", true);
-            preset.config.option<ConfigOptionStrings>("default_filament_profile", true);
-        //} else {
-        //    preset.config.optptr("default_sla_print_profile", true);
-        //    preset.config.optptr("default_sla_material_profile", true);
-        //}
-        // default_sla_material_profile
+        preset.config.optptr("default_print_profile", true);
+        preset.config.option<ConfigOptionStrings>("default_filament_profile", true);
+        if (i == 1) {
+            preset.config.optptr("default_sla_print_profile", true);
+            preset.config.optptr("default_sla_material_profile", true);
+        }
         preset.inherits();
     }
 
@@ -1517,6 +1523,15 @@ PresetsConfigSubstitutions PresetBundle::load_user_presets(std::string user, For
                                         nullptr, PresetOrigin(), read_only);
             printers.select_preset_by_name(sel, false);
         } catch (const std::runtime_error& err) { errors_cummulative += err.what(); }
+        // Unified: the user's resin print and resin material presets.
+        for (auto [collection, subdir] : { std::make_pair(&this->sla_prints, PRESET_SLA_PRINT_NAME),
+                                           std::make_pair(&this->sla_materials, PRESET_SLA_MATERIALS_NAME) }) {
+            try {
+                std::string sel = collection->get_selected_preset().name;
+                collection->load_presets(dir_user_presets, subdir, substitutions, substitution_rule, nullptr, PresetOrigin(), read_only);
+                collection->select_preset_by_name(sel, false);
+            } catch (const std::runtime_error& err) { errors_cummulative += err.what(); }
+        }
         if (!errors_cummulative.empty()) throw Slic3r::RuntimeError(errors_cummulative);
 
         const auto json_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -4297,8 +4312,9 @@ void PresetBundle::load_selections(AppConfig &config, const PresetPreferences& p
     // Selects the profile, leaves it to -1 if the initial profile name is empty or if it was not found.
     prints.select_preset_by_name_strict(initial_print_profile_name);
     filaments.select_preset_by_name_strict(initial_filament_profile_name);
-	// sla_prints.select_preset_by_name_strict(initial_sla_print_profile_name);
-    // sla_materials.select_preset_by_name_strict(initial_sla_material_profile_name);
+    // Unified: a resin printer remembers its resin print and material presets the same way.
+    sla_prints.select_preset_by_name_strict(config.get_printer_setting(initial_printer_profile_name, PRESET_SLA_PRINT_NAME));
+    sla_materials.select_preset_by_name_strict(config.get_printer_setting(initial_printer_profile_name, PRESET_SLA_MATERIALS_NAME));
 
     // Load the names of the other filament profiles selected for a multi-material printer.
     // Load it even if the current printer technology is SLA.
@@ -4467,6 +4483,10 @@ void PresetBundle::export_selections(AppConfig &config)
     config.clear_printer_settings(printer_name);
     config.set_printer_setting(printer_name, PRESET_PRINTER_NAME, printer_name);
     config.set_printer_setting(printer_name, PRESET_PRINT_NAME, prints.get_selected_preset_name());
+    if (printers.get_selected_preset().printer_technology() == ptSLA) {
+        config.set_printer_setting(printer_name, PRESET_SLA_PRINT_NAME, sla_prints.get_selected_preset_name());
+        config.set_printer_setting(printer_name, PRESET_SLA_MATERIALS_NAME, sla_materials.get_selected_preset_name());
+    }
     config.set_printer_setting(printer_name, PRESET_FILAMENT_NAME,     filament_presets.front());
     config.set_printer_setting(printer_name, "curr_bed_type", config.get("curr_bed_type"));
     for (unsigned i = 1; i < filament_presets.size(); ++i) {
@@ -6109,9 +6129,12 @@ DynamicPrintConfig PresetBundle::full_sla_config() const
 {
     DynamicPrintConfig out;
     out.apply(SLAFullPrintConfig::defaults());
+    // Unified: the printer goes first. A resin printer preset also carries the FFF printer keys
+    // (see the "- default SLA -" preset), so applied last it would reset print keys such as
+    // filename_format to their FFF defaults.
+    out.apply(this->printers.get_edited_preset().config);
     out.apply(this->sla_prints.get_edited_preset().config);
     out.apply(this->sla_materials.get_edited_preset().config);
-    out.apply(this->printers.get_edited_preset().config);
     // There are no project configuration values as of now, the project_config is reserved for FFF printers.
 //    out.apply(this->project_config);
 
@@ -8166,7 +8189,8 @@ PresetBundle::PresetInstall PresetBundle::resolve_vendor_preset(const CachedPres
         // modes, IDEX copy/mirror, or different control boards), so only the diameter is
         // validated, not variant uniqueness. Validation-only so the app keeps loading existing
         // profiles unchanged.
-        if (validation_mode && entry.instantiation == "true") {
+        // A resin printer has no nozzle; its variant names the screen.
+        if (validation_mode && entry.instantiation == "true" && Preset::printer_technology(out.config) == ptFFF) {
             const auto *nd = out.config.option<ConfigOptionFloats>("nozzle_diameter");
             std::set<double> nozzles, variant_nozzles;
             if (nd != nullptr)
@@ -8278,7 +8302,9 @@ std::string PresetBundle::commit_vendor_preset(const CachedPreset& entry, Preset
         loaded.alias = preset_name;
     else {
         loaded.alias = std::move(resolved.alias);
-        filaments.set_printer_hold_alias(loaded.alias, loaded);
+        // Resin presets keep their aliases in their own collection, apart from the filaments'.
+        const bool is_sla = presets_collection->type() == Preset::TYPE_SLA_PRINT || presets_collection->type() == Preset::TYPE_SLA_MATERIAL;
+        (is_sla ? *presets_collection : filaments).set_printer_hold_alias(loaded.alias, loaded);
     }
     loaded.renamed_from = std::move(resolved.renamed_from);
     if (! substitutions.empty())
@@ -8377,6 +8403,8 @@ size_t PresetBundle::install_vendor(const std::string& path, const std::string& 
         m_config_maps      = std::move(filaments.config_maps);
         m_filament_id_maps = std::move(filaments.filament_id_maps);
     }
+    install_collection(entries.sla_print_entries, parsed ? &parsed->sla_print_entries : nullptr, &this->sla_prints, false);
+    install_collection(entries.sla_material_entries, parsed ? &parsed->sla_material_entries : nullptr, &this->sla_materials, false);
     install_collection(entries.machine_entries, parsed ? &parsed->machine_entries : nullptr, &this->printers, false);
     return count;
 }
@@ -8428,6 +8456,8 @@ PresetBundle::VendorRead PresetBundle::read_vendor(const std::string& dir, const
             if (filament_only) {
                 read.data.process_entries.clear();
                 read.data.machine_entries.clear();
+                read.data.sla_print_entries.clear();
+                read.data.sla_material_entries.clear();
                 // The stamp counts errors across the whole vendor.
                 read.data.parse_errors = 0;
             }
@@ -8455,6 +8485,8 @@ void PresetBundle::parse_vendor_json(VendorRead& read)
     std::vector<std::pair<std::string, std::string>> process_subfiles;
     std::vector<std::pair<std::string, std::string>> filament_subfiles;
     std::vector<std::pair<std::string, std::string>> machine_subfiles;
+    std::vector<std::pair<std::string, std::string>> sla_print_subfiles;
+    std::vector<std::pair<std::string, std::string>> sla_material_subfiles;
     auto get_name_and_subpath = [this](json::iterator& it, std::vector<std::pair<std::string, std::string>>& subfile_map) {
         if (it.value().is_array()) {
             size_t index = 0;
@@ -8536,6 +8568,12 @@ void PresetBundle::parse_vendor_json(VendorRead& read)
                 //get machine list
                 get_name_and_subpath(it, machine_subfiles);
             }
+            else if (boost::iequals(it.key(), ORCA_JSON_KEY_SLA_PRINT_LIST)) {
+                get_name_and_subpath(it, sla_print_subfiles);
+            }
+            else if (boost::iequals(it.key(), ORCA_JSON_KEY_SLA_MATERIAL_LIST)) {
+                get_name_and_subpath(it, sla_material_subfiles);
+            }
         }
     }
     catch(nlohmann::detail::parse_error &err) {
@@ -8549,6 +8587,8 @@ void PresetBundle::parse_vendor_json(VendorRead& read)
         machine_model_subfiles.clear();
         machine_subfiles.clear();
         process_subfiles.clear();
+        sla_print_subfiles.clear();
+        sla_material_subfiles.clear();
     }
 
     //2) paste the machine model
@@ -8790,7 +8830,9 @@ void PresetBundle::parse_vendor_json(VendorRead& read)
     // nothing to set.
     CNumericLocalesSetter locales_setter;
     if (parse_subfiles(process_subfiles, read.data.process_entries, read.parsed.process_entries, "process") &&
-        parse_subfiles(filament_subfiles, read.data.filament_entries, read.parsed.filament_entries, "filament"))
+        parse_subfiles(filament_subfiles, read.data.filament_entries, read.parsed.filament_entries, "filament") &&
+        parse_subfiles(sla_print_subfiles, read.data.sla_print_entries, read.parsed.sla_print_entries, "sla_print") &&
+        parse_subfiles(sla_material_subfiles, read.data.sla_material_entries, read.parsed.sla_material_entries, "sla_material"))
         parse_subfiles(machine_subfiles, read.data.machine_entries, read.parsed.machine_entries, "printer");
 }
 
@@ -8814,7 +8856,8 @@ std::pair<PresetsConfigSubstitutions, size_t> PresetBundle::install_vendor_read(
         return std::make_pair(PresetsConfigSubstitutions{}, 0);
 
     int parse_errors = 0;
-    for (const std::vector<EntryParse>* list : { &read.parsed.process_entries, &read.parsed.filament_entries, &read.parsed.machine_entries })
+    for (const std::vector<EntryParse>* list : { &read.parsed.process_entries, &read.parsed.filament_entries, &read.parsed.machine_entries,
+                                                 &read.parsed.sla_print_entries, &read.parsed.sla_material_entries })
         for (const EntryParse& entry_parsed : *list)
             parse_errors += int(entry_parsed.errors.size());
     const int    errors_before_install = m_errors;

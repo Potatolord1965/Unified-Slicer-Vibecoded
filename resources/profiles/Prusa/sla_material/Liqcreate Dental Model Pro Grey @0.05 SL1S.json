@@ -1,0 +1,18 @@
+{
+	"type": "sla_material",
+	"name": "Liqcreate Dental Model Pro Grey @0.05 SL1S",
+	"inherits": "0.05_sl1s",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1s_fast",
+		"legacy_fast"
+	],
+	"exposure_time": "4.5",
+	"initial_exposure_time": "20",
+	"material_type": "Tough",
+	"material_vendor": "Liqcreate",
+	"material_colour": "#808080",
+	"material_correction_x": "1.0073",
+	"material_correction_y": "1.0073"
+}

@@ -1,0 +1,16 @@
+{
+	"type": "sla_material",
+	"name": "Harz Labs Model Resin Cherry @0.05 SL1S",
+	"inherits": "0.05_sl1s",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1s_fast",
+		"legacy_fast"
+	],
+	"exposure_time": "4.3",
+	"initial_exposure_time": "16",
+	"material_type": "Tough",
+	"material_vendor": "Harz Labs",
+	"material_colour": "#EC0000"
+}

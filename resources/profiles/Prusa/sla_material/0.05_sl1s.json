@@ -1,0 +1,10 @@
+{
+	"type": "sla_material",
+	"name": "0.05_sl1s",
+	"inherits": "sla_material_common",
+	"from": "system",
+	"instantiation": "false",
+	"compatible_printers_condition": "printer_model==\"Prusa SL1S SPEED\"",
+	"exposure_time": "1.7",
+	"initial_exposure_time": "25"
+}

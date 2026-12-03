@@ -1,0 +1,16 @@
+{
+	"type": "sla_material",
+	"name": "3DM-DENT @0.05 SL1S",
+	"inherits": "0.05_sl1s",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1s_fast",
+		"legacy_fast"
+	],
+	"exposure_time": "2.3",
+	"initial_exposure_time": "36",
+	"material_type": "Medical",
+	"material_vendor": "3DM",
+	"material_colour": "#FFEEE6"
+}

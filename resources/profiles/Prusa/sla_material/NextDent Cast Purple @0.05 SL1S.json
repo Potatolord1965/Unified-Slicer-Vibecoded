@@ -1,0 +1,16 @@
+{
+	"type": "sla_material",
+	"name": "NextDent Cast Purple @0.05 SL1S",
+	"inherits": "0.05_sl1s",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1s_fast",
+		"legacy_fast"
+	],
+	"exposure_time": "3",
+	"initial_exposure_time": "16",
+	"material_type": "Casting",
+	"material_vendor": "NextDent",
+	"material_colour": "#E800E8"
+}

@@ -1,0 +1,16 @@
+{
+	"type": "sla_material",
+	"name": "DruckWege Type D Standard White @0.025 SL1S",
+	"inherits": "0.025_sl1s",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1s_slow"
+	],
+	"exposure_time": "1.6",
+	"initial_exposure_time": "15",
+	"material_type": "Tough",
+	"material_vendor": "DruckWege",
+	"material_colour": "#FFFFFF",
+	"material_print_speed": "slow"
+}

@@ -1870,9 +1870,10 @@ void MainFrame::create_preset_tabs()
     add_created_tab(new TabPrintPart(m_param_panel), "cog");
     add_created_tab(new TabPrintLayer(m_param_panel), "cog");
     add_created_tab(new TabFilament(m_param_dialog->panel()), "spool");
-    /* BBS work around to avoid appearance bug */
-    //add_created_tab(new TabSLAPrint(m_param_panel));
-    //add_created_tab(new TabSLAMaterial(m_param_panel));
+    // Unified: resin print and resin material settings, shown in place of the process and
+    // filament settings while a resin printer is selected.
+    add_created_tab(new TabSLAPrint(m_param_panel), "cog");
+    add_created_tab(new TabSLAMaterial(m_param_dialog->panel()), "spool");
     add_created_tab(new TabPrinter(m_param_dialog->panel()), "printer");
 
     m_param_panel->rebuild_panels();
@@ -2165,7 +2166,11 @@ wxString print_select_type_label(MainFrame::PrintSelectType type)
     case MainFrame::ePrintPlate:          return _L("Print plate");
     case MainFrame::eExportSlicedFile:    return _L("Export plate sliced file");
     case MainFrame::eExportAllSlicedFile: return _L("Export all sliced file");
-    case MainFrame::eExportGcode:         return _L("Export G-code file");
+    case MainFrame::eExportGcode:
+        // Unified: a resin printer exports its sliced layers, not G-code.
+        if (wxGetApp().plater() != nullptr && wxGetApp().plater()->printer_technology() == ptSLA)
+            return _L("Export resin file");
+        return _L("Export G-code file");
     case MainFrame::eSendGcode:           return _L_CONTEXT("Print", "Verb");
     case MainFrame::eSendToPrinter:       return _L("Send");
     case MainFrame::eSendToPrinterAll:    return _L("Send all");
@@ -2181,6 +2186,10 @@ std::vector<MainFrame::PrintSelectType> MainFrame::available_print_actions() con
     std::vector<PrintSelectType> actions;
     const auto preset_bundle      = wxGetApp().preset_bundle;
     const bool use_printer_agents = wxGetApp().app_config->get_bool("use_printer_agents");
+
+    // Unified: resin printers export their sliced file; sending one to a printer is not wired up yet.
+    if (preset_bundle && preset_bundle->printers.get_edited_preset().printer_technology() == ptSLA)
+        return { eExportGcode };
 
     if (preset_bundle && !preset_bundle->is_bbl_vendor() && !use_printer_agents) {
         // ThirdParty actions
@@ -4679,8 +4688,20 @@ void MainFrame::technology_changed()
 {
     // update menu titles
     PrinterTechnology pt = plater()->printer_technology();
-    if (int id = m_menubar->FindMenu(pt == ptFFF ? _omitL("Material Settings") : _L("Filament settings")); id != wxNOT_FOUND)
+    // Unified: there is no menu bar with the custom title bar.
+    if (int id = m_menubar ? m_menubar->FindMenu(pt == ptFFF ? _omitL("Material Settings") : _L("Filament settings")) : wxNOT_FOUND; id != wxNOT_FOUND)
         m_menubar->SetMenuLabel(id, pt == ptSLA ? _omitL("Material Settings") : _L("Filament settings"));
+
+    // Swap the process/filament tabs for the resin ones, or back.
+    m_param_panel->rebuild_panels();
+    m_param_dialog->panel()->rebuild_panels();
+    m_plater->sidebar().update_printer_technology();
+
+    // The print actions differ per technology: keep the current one if the new printer offers it.
+    const std::vector<PrintSelectType> actions = available_print_actions();
+    if (!actions.empty())
+        set_print_button_to_default(std::find(actions.begin(), actions.end(), PrintSelectType(m_print_select)) != actions.end() ?
+                                        PrintSelectType(m_print_select) : actions.front());
 }
 
 // Opens the calibration wizard for `calib_kind`. Single source of truth for the wizard lifecycle:

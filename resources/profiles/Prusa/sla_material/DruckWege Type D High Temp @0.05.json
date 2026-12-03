@@ -1,0 +1,15 @@
+{
+	"type": "sla_material",
+	"name": "DruckWege Type D High Temp @0.05",
+	"inherits": "common 0.05",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1_fast"
+	],
+	"exposure_time": "10",
+	"initial_exposure_time": "20",
+	"material_type": "Tough",
+	"material_vendor": "DruckWege",
+	"material_colour": "#E800E8"
+}

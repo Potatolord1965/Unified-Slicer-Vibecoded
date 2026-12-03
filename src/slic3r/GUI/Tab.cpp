@@ -5756,8 +5756,7 @@ void TabPrinter::build()
     // For DiffPresetDialog we use options list which is saved in Searcher class.
     // Options for the Searcher is added in the moment of pages creation.
     // So, build first of all printer pages for non-selected printer technology...
-    //std::string def_preset_name = "- default " + std::string(m_printer_technology == ptSLA ? "FFF" : "SLA") + " -";
-    std::string def_preset_name = "Default Printer";
+    std::string def_preset_name = m_printer_technology == ptSLA ? "Default Printer" : "- default SLA -";
     m_config = &m_presets->find_preset(def_preset_name)->config;
     m_printer_technology == ptSLA ? build_fff() : build_sla();
     if (m_printer_technology == ptSLA)
@@ -6109,61 +6108,59 @@ void TabPrinter::build_fff()
 
 void TabPrinter::build_sla()
 {
-    //if (!m_pages.empty())
-    //    m_pages.resize(0);
-    //auto page = add_options_page(L("General"), "printer");
-    //auto optgroup = page->new_optgroup(L("Size and coordinates"));
+    if (!m_pages.empty())
+        m_pages.resize(0);
 
-    //create_line_with_widget(optgroup.get(), "printable_area", "custom-svg-and-png-bed-textures_124612", [this](wxWindow* parent) {
-    //    return 	create_bed_shape_widget(parent);
-    //});
-    //optgroup->append_single_option_line("printable_height");
+    auto page = add_options_page(L("Basic information"), "custom-gcode_object-info");
+    auto optgroup = page->new_optgroup(L("Printable space"), L"param_printable_space");
+    create_line_with_widget(optgroup.get(), "printable_area", "custom-svg-and-png-bed-textures_124612", [this](wxWindow* parent) {
+        return create_bed_shape_widget(parent);
+    });
+    optgroup->append_single_option_line("printable_height");
 
-    //optgroup = page->new_optgroup(L("Display"));
-    //optgroup->append_single_option_line("display_width");
-    //optgroup->append_single_option_line("display_height");
+    optgroup = page->new_optgroup(L("Display"), L"param_advanced");
+    optgroup->append_single_option_line("display_width");
+    optgroup->append_single_option_line("display_height");
+    Option option = optgroup->get_option("display_pixels_x");
+    Line line = { option.opt.full_label, "" };
+    line.append_option(option);
+    line.append_option(optgroup->get_option("display_pixels_y"));
+    optgroup->append_line(line);
+    optgroup->append_single_option_line("display_orientation");
+    optgroup->append_single_option_line("display_mirror_x");
+    optgroup->append_single_option_line("display_mirror_y");
 
-    //auto option = optgroup->get_option("display_pixels_x");
-    //Line line = { option.opt.full_label, "" };
-    //line.append_option(option);
-    //line.append_option(optgroup->get_option("display_pixels_y"));
-    //optgroup->append_line(line);
-    //optgroup->append_single_option_line("display_orientation");
+    optgroup = page->new_optgroup(L("Tilt"), L"param_advanced");
+    line = { L("Tilt time"), "" };
+    line.append_option(optgroup->get_option("fast_tilt_time"));
+    line.append_option(optgroup->get_option("slow_tilt_time"));
+    optgroup->append_line(line);
+    optgroup->append_single_option_line("area_fill");
 
-    //// FIXME: This should be on one line in the UI
-    //optgroup->append_single_option_line("display_mirror_x");
-    //optgroup->append_single_option_line("display_mirror_y");
+    optgroup = page->new_optgroup(L("Corrections"), L"param_advanced");
+    line = Line{ m_config->def()->get("relative_correction")->full_label, "" };
+    for (const char *axis : { "x", "y", "z" }) {
+        auto opt = optgroup->get_option(std::string("relative_correction_") + axis);
+        opt.opt.label = boost::to_upper_copy(std::string(axis));
+        line.append_option(opt);
+    }
+    optgroup->append_line(line);
+    optgroup->append_single_option_line("absolute_correction");
+    optgroup->append_single_option_line("elefant_foot_compensation");
+    optgroup->append_single_option_line("elefant_foot_min_width");
+    optgroup->append_single_option_line("gamma_correction");
 
-    //optgroup = page->new_optgroup(L("Tilt"));
-    //line = { L("Tilt time"), "" };
-    //line.append_option(optgroup->get_option("fast_tilt_time"));
-    //line.append_option(optgroup->get_option("slow_tilt_time"));
-    //optgroup->append_line(line);
-    //optgroup->append_single_option_line("area_fill");
+    optgroup = page->new_optgroup(L("Exposure"), L"param_advanced");
+    optgroup->append_single_option_line("min_exposure_time");
+    optgroup->append_single_option_line("max_exposure_time");
+    optgroup->append_single_option_line("min_initial_exposure_time");
+    optgroup->append_single_option_line("max_initial_exposure_time");
 
-    //optgroup = page->new_optgroup(L("Corrections"));
-    //line = Line{ m_config->def()->get("relative_correction")->full_label, "" };
-    //for (auto& axis : { "X", "Y", "Z" }) {
-    //    auto opt = optgroup->get_option(std::string("relative_correction_") + char(std::tolower(axis[0])));
-    //    opt.opt.label = axis;
-    //    line.append_option(opt);
-    //}
-    //optgroup->append_line(line);
-    //optgroup->append_single_option_line("absolute_correction");
-    //optgroup->append_single_option_line("elefant_foot_compensation");
-    //optgroup->append_single_option_line("elefant_foot_min_width");
-    //optgroup->append_single_option_line("gamma_correction");
-    //
-    //optgroup = page->new_optgroup(L("Exposure"));
-    //optgroup->append_single_option_line("min_exposure_time");
-    //optgroup->append_single_option_line("max_exposure_time");
-    //optgroup->append_single_option_line("min_initial_exposure_time");
-    //optgroup->append_single_option_line("max_initial_exposure_time");
-
-    //page = add_options_page(L("Dependencies"), "wrench.png");
-    //optgroup = page->new_optgroup(L("Profile dependencies"));
-
-    //build_preset_description_line(optgroup.get());
+    optgroup = page->new_optgroup(L("Notes"), L"param_advanced");
+    option = optgroup->get_option("printer_notes");
+    option.opt.full_width = true;
+    option.opt.height = 15;
+    optgroup->append_single_option_line(option);
 }
 
 void TabPrinter::extruders_count_changed(size_t extruders_count)
@@ -7754,49 +7751,9 @@ void Tab::load_current_preset()
             const PrinterTechnology printer_technology = m_presets->get_edited_preset().printer_technology();
             if (printer_technology != static_cast<TabPrinter*>(this)->m_printer_technology)
             {
-                // The change of the technology requires to remove some of unrelated Tabs
-                // During this action, wxNoteBook::RemovePage invoke wxEVT_NOTEBOOK_PAGE_CHANGED
-                // and as a result a function select_active_page() is called fron Tab::OnActive()
-                // But we don't need it. So, to avoid activation of the page, set m_active_page to NULL
-                // till unusable Tabs will be deleted
-                Page* tmp_page = m_active_page;
-                m_active_page = nullptr;
-                for (auto tab : wxGetApp().tabs_list) {
-                    if (tab->type() == Preset::TYPE_PRINTER) { // Printer tab is shown every time
-                        int cur_selection = wxGetApp().tab_panel()->GetSelection();
-                        if (cur_selection != 0)
-                            wxGetApp().tab_panel()->SetSelection(wxGetApp().tab_panel()->GetPageCount() - 1);
-                        continue;
-                    }
-                    if (tab->supports_printer_technology(printer_technology))
-                    {
-#ifdef _MSW_DARK_MODE
-                        if (!wxGetApp().tabs_as_menu()) {
-                            std::string bmp_name = tab->type() == Slic3r::Preset::TYPE_FILAMENT      ? "spool" :
-                                                   tab->type() == Slic3r::Preset::TYPE_SLA_MATERIAL  ? "" : "cog";
-                            tab->Hide(); // #ys_WORKAROUND : Hide tab before inserting to avoid unwanted rendering of the tab
-                            dynamic_cast<Notebook*>(wxGetApp().tab_panel())->InsertPage(wxGetApp().tab_panel()->FindPage(this), wxString(), tab, tab->title(), bmp_name);
-                        }
-                        else
-#endif
-                            wxGetApp().tab_panel()->InsertPage(wxGetApp().tab_panel()->FindPage(this), tab, tab->title(), "");
-                        #ifdef __linux__ // the tabs apparently need to be explicitly shown on Linux (pull request #1563)
-                            int page_id = wxGetApp().tab_panel()->FindPage(tab);
-                            wxGetApp().tab_panel()->GetPage(page_id)->Show(true);
-                        #endif // __linux__
-                    }
-                    else {
-                        int page_id = wxGetApp().tab_panel()->FindPage(tab);
-                        wxGetApp().tab_panel()->GetPage(page_id)->Show(false);
-                        wxGetApp().tab_panel()->RemovePage(page_id);
-                    }
-                }
+                // Unified: the print and material tabs live in the settings panels, not in the main
+                // notebook. MainFrame::technology_changed() swaps the FFF and resin tabs there.
                 static_cast<TabPrinter*>(this)->m_printer_technology = printer_technology;
-                m_active_page = tmp_page;
-#ifdef _MSW_DARK_MODE
-                if (!wxGetApp().tabs_as_menu())
-                    dynamic_cast<Notebook*>(wxGetApp().tab_panel())->SetPageImage(wxGetApp().tab_panel()->FindPage(this), printer_technology == ptFFF ? "printer" : "sla_printer");
-#endif
             }
             //update the object config due to extruder count change
             DynamicPrintConfig& new_print_config = wxGetApp().preset_bundle->prints.get_edited_preset().config;
@@ -8071,9 +8028,9 @@ bool Tab::select_preset(
             };
             std::vector<PresetUpdate> updates = {
                 { Preset::Type::TYPE_PRINT,         &m_preset_bundle->prints,       ptFFF },
-                //{ Preset::Type::TYPE_SLA_PRINT,     &m_preset_bundle->sla_prints,   ptSLA },
+                { Preset::Type::TYPE_SLA_PRINT,     &m_preset_bundle->sla_prints,   ptSLA },
                 { Preset::Type::TYPE_FILAMENT,      &m_preset_bundle->filaments,    ptFFF },
-                //{ Preset::Type::TYPE_SLA_MATERIAL,  &m_preset_bundle->sla_materials,ptSLA }
+                { Preset::Type::TYPE_SLA_MATERIAL,  &m_preset_bundle->sla_materials,ptSLA }
             };
             Preset *to_be_selected = m_presets->find_preset(preset_name, false, true);
             ConfigOptionStrings* cur_opt2 = dynamic_cast <ConfigOptionStrings *>(m_presets->get_edited_preset().config.option("printer_extruder_variant"));
@@ -8205,7 +8162,9 @@ bool Tab::select_preset(
         // Orca: update presets for the selected printer
         if (m_type == Preset::TYPE_PRINTER && wxGetApp().app_config->get_bool("remember_printer_config")) {
             m_preset_bundle->update_selections(*wxGetApp().app_config);
-            wxGetApp().plater()->sidebar().on_filament_count_change(m_preset_bundle->filament_presets.size());
+            // A resin printer has no filaments: its config lacks the keys the filament list reads.
+            if (m_presets->get_edited_preset().printer_technology() == ptFFF)
+                wxGetApp().plater()->sidebar().on_filament_count_change(m_preset_bundle->filament_presets.size());
         }
         load_current_preset();
 
@@ -10306,89 +10265,70 @@ void TabSLAMaterial::build()
     m_presets = &m_preset_bundle->sla_materials;
     load_initial_data();
 
-    //auto page = add_options_page(L("Material"), "");
+    auto page = add_options_page(L("Resin"), "custom-gcode_filament");
 
-    //auto optgroup = page->new_optgroup(L("Material"));
-    //optgroup->append_single_option_line("material_colour");
-    //optgroup->append_single_option_line("bottle_cost");
-    //optgroup->append_single_option_line("bottle_volume");
-    //optgroup->append_single_option_line("bottle_weight");
-    //optgroup->append_single_option_line("material_density");
+    auto optgroup = page->new_optgroup(L("Resin"), L"param_information");
+    optgroup->append_single_option_line("material_type");
+    optgroup->append_single_option_line("material_colour");
+    optgroup->append_single_option_line("bottle_cost");
+    optgroup->append_single_option_line("bottle_volume");
+    optgroup->append_single_option_line("bottle_weight");
+    optgroup->append_single_option_line("material_density");
 
-    //optgroup->m_on_change = [this, optgroup](t_config_option_key opt_key, boost::any value)
-    //{
-    //    if (opt_key == "material_colour") {
-    //        update_dirty();
-    //        on_value_change(opt_key, value);
-    //        return;
-    //    }
+    optgroup->m_on_change = [this](t_config_option_key opt_key, boost::any value) {
+        if (opt_key == "material_colour") {
+            update_dirty();
+            on_value_change(opt_key, value);
+            return;
+        }
+        // Volume, weight and density hold each other: keep the other two in step.
+        DynamicPrintConfig new_conf = *m_config;
+        const double density = new_conf.option("material_density")->getFloat();
+        if (opt_key == "bottle_volume")
+            new_conf.set_key_value("bottle_weight", new ConfigOptionFloat(boost::any_cast<double>(value) * density / 1000.));
+        else if (opt_key == "bottle_weight" && density > 0.)
+            new_conf.set_key_value("bottle_volume", new ConfigOptionFloat(boost::any_cast<double>(value) / density * 1000.));
+        else if (opt_key == "material_density" && boost::any_cast<double>(value) > 0.)
+            new_conf.set_key_value("bottle_volume", new ConfigOptionFloat(new_conf.option("bottle_weight")->getFloat() / boost::any_cast<double>(value) * 1000.));
+        load_config(new_conf);
+        update_dirty();
+    };
 
-    //    DynamicPrintConfig new_conf = *m_config;
+    optgroup = page->new_optgroup(L("Layers"), L"param_layer_height");
+    optgroup->append_single_option_line("initial_layer_height");
 
-    //    if (opt_key == "bottle_volume") {
-    //        double new_bottle_weight =  boost::any_cast<double>(value)*(new_conf.option("material_density")->getFloat() / 1000);
-    //        new_conf.set_key_value("bottle_weight", new ConfigOptionFloat(new_bottle_weight));
-    //    }
-    //    if (opt_key == "bottle_weight") {
-    //        double new_bottle_volume =  boost::any_cast<double>(value)/new_conf.option("material_density")->getFloat() * 1000;
-    //        new_conf.set_key_value("bottle_volume", new ConfigOptionFloat(new_bottle_volume));
-    //    }
-    //    if (opt_key == "material_density") {
-    //        double new_bottle_volume = new_conf.option("bottle_weight")->getFloat() / boost::any_cast<double>(value) * 1000;
-    //        new_conf.set_key_value("bottle_volume", new ConfigOptionFloat(new_bottle_volume));
-    //    }
+    optgroup = page->new_optgroup(L("Exposure"), L"param_advanced");
+    optgroup->append_single_option_line("exposure_time");
+    optgroup->append_single_option_line("initial_exposure_time");
 
-    //    load_config(new_conf);
+    optgroup = page->new_optgroup(L("Corrections"), L"param_advanced");
+    auto line = Line{ m_config->def()->get("material_correction")->full_label, "" };
+    for (const char *axis : { "x", "y", "z" }) {
+        auto opt = optgroup->get_option(std::string("material_correction_") + axis);
+        opt.opt.label = boost::to_upper_copy(std::string(axis));
+        line.append_option(opt);
+    }
+    optgroup->append_line(line);
 
-    //    update_dirty();
+    optgroup = page->new_optgroup(L("Print speed"), L"param_speed");
+    optgroup->append_single_option_line("material_print_speed");
 
-    //    // BBS
-    //    // Change of any from those options influences for an update of "Sliced Info"
-    //    //wxGetApp().sidebar().Layout();
-    //};
+    page = add_options_page(L("Dependencies"), "advanced");
+    optgroup = page->new_optgroup(L("Compatible printers"), L"param_dependencies_printers");
+    create_line_with_widget(optgroup.get(), "compatible_printers", "", [this](wxWindow* parent) {
+        return compatible_widget_create(parent, m_compatible_printers);
+    });
+    Option option = optgroup->get_option("compatible_printers_condition");
+    option.opt.full_width = true;
+    optgroup->append_single_option_line(option);
 
-    //optgroup = page->new_optgroup(L("Layers"));
-    //optgroup->append_single_option_line("initial_layer_height");
-
-    //optgroup = page->new_optgroup(L("Exposure"));
-    //optgroup->append_single_option_line("exposure_time");
-    //optgroup->append_single_option_line("initial_exposure_time");
-
-    //optgroup = page->new_optgroup(L("Corrections"));
-    //auto line = Line{ m_config->def()->get("material_correction")->full_label, "" };
-    //for (auto& axis : { "X", "Y", "Z" }) {
-    //    auto opt = optgroup->get_option(std::string("material_correction_") + char(std::tolower(axis[0])));
-    //    opt.opt.label = axis;
-    //    line.append_option(opt);
-    //}
-
-    //optgroup->append_line(line);
-
-    //page = add_options_page(L("Dependencies"), "wrench.png");
-    //optgroup = page->new_optgroup(L("Profile dependencies"));
-
-    //create_line_with_widget(optgroup.get(), "compatible_printers", "", [this](wxWindow* parent) {
-    //    return compatible_widget_create(parent, m_compatible_printers);
-    //});
-    //
-    //Option option = optgroup->get_option("compatible_printers_condition");
-    //option.opt.full_width = true;
-    //optgroup->append_single_option_line(option);
-
-    //create_line_with_widget(optgroup.get(), "compatible_prints", "", [this](wxWindow* parent) {
-    //    return compatible_widget_create(parent, m_compatible_prints);
-    //});
-
-    //option = optgroup->get_option("compatible_prints_condition");
-    //option.opt.full_width = true;
-    //optgroup->append_single_option_line(option);
-
-    //build_preset_description_line(optgroup.get());
-
-    //page = add_options_page(L("Material printing profile"), "printer.png");
-    //optgroup = page->new_optgroup(L("Material printing profile"));
-    //option = optgroup->get_option("material_print_speed");
-    //optgroup->append_single_option_line(option);
+    optgroup = page->new_optgroup(L("Compatible process profiles"), L"param_dependencies_printers");
+    create_line_with_widget(optgroup.get(), "compatible_prints", "", [this](wxWindow* parent) {
+        return compatible_widget_create(parent, m_compatible_prints);
+    });
+    option = optgroup->get_option("compatible_prints_condition");
+    option.opt.full_width = true;
+    optgroup->append_single_option_line(option);
 }
 
 // Reload current config (aka presets->edited_preset->config) into the UI fields.
@@ -10428,101 +10368,77 @@ void TabSLAPrint::build()
     m_presets = &m_preset_bundle->sla_prints;
     load_initial_data();
 
-//    auto page = add_options_page(L("Layers and perimeters"), "layers");
-//
-//    auto optgroup = page->new_optgroup(L("Layers"));
-//    optgroup->append_single_option_line("layer_height");
-//    optgroup->append_single_option_line("faded_layers");
-//
-//    page = add_options_page(L("Supports"), "support"/*"sla_supports"*/);
-//    optgroup = page->new_optgroup(L("Supports"));
-//    optgroup->append_single_option_line("supports_enable");
-//
-//    optgroup = page->new_optgroup(L("Support head"));
-//    optgroup->append_single_option_line("support_head_front_diameter");
-//    optgroup->append_single_option_line("support_head_penetration");
-//    optgroup->append_single_option_line("support_head_width");
-//
-//    optgroup = page->new_optgroup(L("Support pillar"));
-//    optgroup->append_single_option_line("support_pillar_diameter");
-//    optgroup->append_single_option_line("support_small_pillar_diameter_percent");
-//    optgroup->append_single_option_line("support_max_bridges_on_pillar");
-//
-//    optgroup->append_single_option_line("support_pillar_connection_mode");
-//    optgroup->append_single_option_line("support_buildplate_only");
-//    // TODO: This parameter is not used at the moment.
-//    // optgroup->append_single_option_line("support_pillar_widening_factor");
-//    optgroup->append_single_option_line("support_base_diameter");
-//    optgroup->append_single_option_line("support_base_height");
-//    optgroup->append_single_option_line("support_base_safety_distance");
-//
-//    // Mirrored parameter from Pad page for toggling elevation on the same page
-//    optgroup->append_single_option_line("support_object_elevation");
-//
-//    Line line{ "", "" };
-//    line.full_width = 1;
-//    line.widget = [this](wxWindow* parent) {
-//        return description_line_widget(parent, &m_support_object_elevation_description_line);
-//    };
-//    optgroup->append_line(line);
-//
-//    optgroup = page->new_optgroup(L("Connection of the support sticks and junctions"));
-//    optgroup->append_single_option_line("support_critical_angle");
-//    optgroup->append_single_option_line("support_max_bridge_length");
-//    optgroup->append_single_option_line("support_max_pillar_link_distance");
-//
-//    optgroup = page->new_optgroup(L("Automatic generation"));
-//    optgroup->append_single_option_line("support_points_density_relative");
-//    optgroup->append_single_option_line("support_points_minimal_distance");
-//
-//    page = add_options_page(L("Pad"), "");
-//    optgroup = page->new_optgroup(L("Pad"));
-//    optgroup->append_single_option_line("pad_enable");
-//    optgroup->append_single_option_line("pad_wall_thickness");
-//    optgroup->append_single_option_line("pad_wall_height");
-//    optgroup->append_single_option_line("pad_brim_size");
-//    optgroup->append_single_option_line("pad_max_merge_distance");
-//    // TODO: Disabling this parameter for the beta release
-////    optgroup->append_single_option_line("pad_edge_radius");
-//    optgroup->append_single_option_line("pad_wall_slope");
-//
-//    optgroup->append_single_option_line("pad_around_object");
-//    optgroup->append_single_option_line("pad_around_object_everywhere");
-//    optgroup->append_single_option_line("pad_object_gap");
-//    optgroup->append_single_option_line("pad_object_connector_stride");
-//    optgroup->append_single_option_line("pad_object_connector_width");
-//    optgroup->append_single_option_line("pad_object_connector_penetration");
-//
-//    page = add_options_page(L("Hollowing"), "hollowing");
-//    optgroup = page->new_optgroup(L("Hollowing"));
-//    optgroup->append_single_option_line("hollowing_enable");
-//    optgroup->append_single_option_line("hollowing_min_thickness");
-//    optgroup->append_single_option_line("hollowing_quality");
-//    optgroup->append_single_option_line("hollowing_closing_distance");
-//
-//    page = add_options_page(L("Advanced"), "advanced");
-//    optgroup = page->new_optgroup(L("Slicing"));
-//    optgroup->append_single_option_line("slice_closing_radius");
-//    optgroup->append_single_option_line("slicing_mode");
-//
-//    page = add_options_page(L("Output options"), "output+page_white");
-//    optgroup = page->new_optgroup(L("Output file"));
-//    Option option = optgroup->get_option("filename_format");
-//    option.opt.full_width = true;
-//    optgroup->append_single_option_line(option);
-//
-//    page = add_options_page(L("Dependencies"), "advanced");
-//    optgroup = page->new_optgroup(L("Profile dependencies"));
-//
-//    create_line_with_widget(optgroup.get(), "compatible_printers", "", [this](wxWindow* parent) {
-//        return compatible_widget_create(parent, m_compatible_printers);
-//    });
-//
-//    option = optgroup->get_option("compatible_printers_condition");
-//    option.opt.full_width = true;
-//    optgroup->append_single_option_line(option);
-//
-//    build_preset_description_line(optgroup.get());
+    auto page = add_options_page(L("Quality"), "custom-gcode_quality");
+    auto optgroup = page->new_optgroup(L("Layers"), L"param_layer_height");
+    optgroup->append_single_option_line("layer_height");
+    optgroup->append_single_option_line("faded_layers");
+
+    page = add_options_page(L("Support"), "custom-gcode_support");
+    optgroup = page->new_optgroup(L("Supports"), L"param_support");
+    optgroup->append_single_option_line("supports_enable");
+    optgroup->append_single_option_line("support_buildplate_only");
+    optgroup->append_single_option_line("support_object_elevation");
+
+    optgroup = page->new_optgroup(L("Support head"), L"param_support");
+    optgroup->append_single_option_line("support_head_front_diameter");
+    optgroup->append_single_option_line("support_head_penetration");
+    optgroup->append_single_option_line("support_head_width");
+
+    optgroup = page->new_optgroup(L("Support pillar"), L"param_support");
+    optgroup->append_single_option_line("support_pillar_diameter");
+    optgroup->append_single_option_line("support_small_pillar_diameter_percent");
+    optgroup->append_single_option_line("support_max_bridges_on_pillar");
+    optgroup->append_single_option_line("support_pillar_connection_mode");
+    optgroup->append_single_option_line("support_base_diameter");
+    optgroup->append_single_option_line("support_base_height");
+    optgroup->append_single_option_line("support_base_safety_distance");
+
+    optgroup = page->new_optgroup(L("Connection of the support sticks and junctions"), L"param_support");
+    optgroup->append_single_option_line("support_critical_angle");
+    optgroup->append_single_option_line("support_max_bridge_length");
+    optgroup->append_single_option_line("support_max_pillar_link_distance");
+
+    optgroup = page->new_optgroup(L("Automatic generation"), L"param_support");
+    optgroup->append_single_option_line("support_points_density_relative");
+    optgroup->append_single_option_line("support_points_minimal_distance");
+
+    page = add_options_page(L("Pad"), "custom-gcode_support");
+    optgroup = page->new_optgroup(L("Pad"), L"param_advanced");
+    optgroup->append_single_option_line("pad_enable");
+    optgroup->append_single_option_line("pad_wall_thickness");
+    optgroup->append_single_option_line("pad_wall_height");
+    optgroup->append_single_option_line("pad_brim_size");
+    optgroup->append_single_option_line("pad_max_merge_distance");
+    optgroup->append_single_option_line("pad_wall_slope");
+    optgroup->append_single_option_line("pad_around_object");
+    optgroup->append_single_option_line("pad_around_object_everywhere");
+    optgroup->append_single_option_line("pad_object_gap");
+    optgroup->append_single_option_line("pad_object_connector_stride");
+    optgroup->append_single_option_line("pad_object_connector_width");
+    optgroup->append_single_option_line("pad_object_connector_penetration");
+
+    page = add_options_page(L("Hollowing"), "custom-gcode_strength");
+    optgroup = page->new_optgroup(L("Hollowing"), L"param_advanced");
+    optgroup->append_single_option_line("hollowing_enable");
+    optgroup->append_single_option_line("hollowing_min_thickness");
+    optgroup->append_single_option_line("hollowing_quality");
+    optgroup->append_single_option_line("hollowing_closing_distance");
+
+    page = add_options_page(L("Others"), "custom-gcode_other");
+    optgroup = page->new_optgroup(L("Slicing"), L"param_advanced");
+    optgroup->append_single_option_line("slice_closing_radius");
+    optgroup = page->new_optgroup(L("Output file"), L"param_advanced");
+    Option option = optgroup->get_option("filename_format");
+    option.opt.full_width = true;
+    optgroup->append_single_option_line(option);
+
+    optgroup = page->new_optgroup(L("Compatible printers"), L"param_dependencies_printers");
+    create_line_with_widget(optgroup.get(), "compatible_printers", "", [this](wxWindow* parent) {
+        return compatible_widget_create(parent, m_compatible_printers);
+    });
+    option = optgroup->get_option("compatible_printers_condition");
+    option.opt.full_width = true;
+    optgroup->append_single_option_line(option);
 }
 
 // Reload current config (aka presets->edited_preset->config) into the UI fields.

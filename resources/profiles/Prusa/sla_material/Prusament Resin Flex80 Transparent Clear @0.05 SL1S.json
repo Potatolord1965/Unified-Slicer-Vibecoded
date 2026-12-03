@@ -1,0 +1,16 @@
+{
+	"type": "sla_material",
+	"name": "Prusament Resin Flex80 Transparent Clear @0.05 SL1S",
+	"inherits": "0.05_sl1s",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1s_slow"
+	],
+	"exposure_time": "5",
+	"initial_exposure_time": "25",
+	"material_type": "Flexible",
+	"material_vendor": "Prusa Polymers",
+	"material_colour": "#F3F6F4",
+	"material_print_speed": "slow"
+}

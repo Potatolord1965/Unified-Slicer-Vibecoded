@@ -1,0 +1,16 @@
+{
+	"type": "sla_material",
+	"name": "Prusament Resin Model Transparent Clear @0.1 SL1S",
+	"inherits": "0.1_sl1s",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1s_slow"
+	],
+	"exposure_time": "3.2",
+	"initial_exposure_time": "10",
+	"material_type": "Tough",
+	"material_vendor": "Prusa Polymers",
+	"material_colour": "#F3F6F4",
+	"material_print_speed": "slow"
+}

@@ -1,0 +1,15 @@
+{
+	"type": "sla_material",
+	"name": "Prusament Resin Tough Bright Yellow @0.1",
+	"inherits": "common 0.1",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1_fast"
+	],
+	"exposure_time": "13",
+	"initial_exposure_time": "45",
+	"material_type": "Tough",
+	"material_vendor": "Prusa Polymers",
+	"material_colour": "#F9DB4C"
+}

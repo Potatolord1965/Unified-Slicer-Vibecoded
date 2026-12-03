@@ -1,0 +1,12 @@
+{
+	"type": "sla_print",
+	"name": "SL1S",
+	"inherits": "sla_print_common",
+	"from": "system",
+	"instantiation": "false",
+	"support_head_front_diameter": "0.5",
+	"support_head_penetration": "0.5",
+	"support_pillar_diameter": "1",
+	"filename_format": "[input_filename_base].sl1s",
+	"compatible_printers_condition": "printer_model==\"Prusa SL1S SPEED\""
+}

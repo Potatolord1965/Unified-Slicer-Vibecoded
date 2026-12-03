@@ -1,0 +1,16 @@
+{
+	"type": "sla_material",
+	"name": "Prusament Resin BioBased60 Natural Yellow @0.025 SL1S",
+	"inherits": "0.025_sl1s",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1s_slow"
+	],
+	"exposure_time": "2.8",
+	"initial_exposure_time": "30",
+	"material_type": "Tough",
+	"material_vendor": "Prusa Polymers",
+	"material_colour": "#ECDE05",
+	"material_print_speed": "slow"
+}

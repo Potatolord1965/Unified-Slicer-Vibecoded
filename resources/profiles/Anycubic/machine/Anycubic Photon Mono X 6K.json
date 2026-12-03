@@ -1,0 +1,11 @@
+{
+	"type": "machine_model",
+	"name": "Anycubic Photon Mono X 6K",
+	"model_id": "PHOTON MONO X 6K",
+	"nozzle_diameter": "default",
+	"machine_tech": "SLA",
+	"family": "Anycubic",
+	"bed_model": "",
+	"bed_texture": "",
+	"default_materials": "Anycubic Plant-based UV Resin Grey 23 @MONO 0.05"
+}

@@ -1,0 +1,15 @@
+{
+	"type": "sla_material",
+	"name": "Monocure 3D Grey Rapid Resin @0.05",
+	"inherits": "common 0.05",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1_fast"
+	],
+	"exposure_time": "10",
+	"initial_exposure_time": "30",
+	"material_type": "Tough",
+	"material_vendor": "Monocure",
+	"material_colour": "#C0C0C0"
+}

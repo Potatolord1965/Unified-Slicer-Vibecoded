@@ -1,0 +1,11 @@
+{
+	"type": "machine_model",
+	"name": "Prusa SL1S SPEED",
+	"model_id": "SL1S",
+	"nozzle_diameter": "default",
+	"machine_tech": "SLA",
+	"family": "Prusa",
+	"bed_model": "sl1s_bed.stl",
+	"bed_texture": "sl1s.svg",
+	"default_materials": "Prusament Resin Tough Prusa Orange @0.05 SL1S"
+}

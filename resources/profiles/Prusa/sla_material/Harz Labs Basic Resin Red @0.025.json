@@ -1,0 +1,15 @@
+{
+	"type": "sla_material",
+	"name": "Harz Labs Basic Resin Red @0.025",
+	"inherits": "common 0.025",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1_fast"
+	],
+	"exposure_time": "10",
+	"initial_exposure_time": "20",
+	"material_type": "Tough",
+	"material_vendor": "Harz Labs",
+	"material_colour": "#EC0000"
+}

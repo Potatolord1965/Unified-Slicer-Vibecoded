@@ -1,0 +1,11 @@
+{
+	"type": "machine_model",
+	"name": "Prusa SL1",
+	"model_id": "SL1",
+	"nozzle_diameter": "default",
+	"machine_tech": "SLA",
+	"family": "Prusa",
+	"bed_model": "sl1_bed.stl",
+	"bed_texture": "sl1.svg",
+	"default_materials": "Prusament Resin Tough Prusa Orange @0.05"
+}

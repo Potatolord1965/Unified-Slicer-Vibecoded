@@ -5508,7 +5508,10 @@ void PartPlate::update_slice_context(BackgroundSlicingProcess & process)
 
 	process.set_fff_print(m_print);
 	process.set_gcode_result(m_gcode_result);
-	process.select_technology(this->printer_technology);
+	// Plates always carry an FFF Print; keep the technology the plater selected, so a resin printer
+	// slices through the plater's single SLAPrint.
+	const PrinterTechnology tech = process.current_printer_technology();
+	process.select_technology(tech == ptUnknown ? this->printer_technology : tech);
 	process.set_current_plate(this);
 	m_print->set_status_callback(statuscb);
 	process.switch_print_preprocess();
@@ -6371,6 +6374,9 @@ void PartPlateList::set_default_wipe_tower_pos_for_plate(int plate_idx, bool ini
     ConfigOptionFloats *wipe_tower_y = proj_cfg.opt<ConfigOptionFloats>("wipe_tower_y");
     wipe_tower_x->values.resize(m_plate_list.size(), wipe_tower_x->values.front());
     wipe_tower_y->values.resize(m_plate_list.size(), wipe_tower_y->values.front());
+    // A resin printer has no wipe tower, and its config lacks the filament keys the estimate reads.
+    if (wxGetApp().preset_bundle->printers.get_edited_preset().printer_technology() == ptSLA)
+        return;
 
     auto printer_structure_opt = wxGetApp().preset_bundle->printers.get_edited_preset().config.option<ConfigOptionEnum<PrinterStructure>>("printer_structure");
     // set the default position, the same with print config(left top)

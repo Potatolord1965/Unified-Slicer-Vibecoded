@@ -1,0 +1,15 @@
+{
+	"type": "sla_material",
+	"name": "Prusament Resin Flex Gingiva Mask @0.05 SL1S",
+	"inherits": "0.05_sl1s",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1s_slow"
+	],
+	"exposure_time": "3",
+	"initial_exposure_time": "20",
+	"material_type": "Medical",
+	"material_vendor": "Prusa Polymers",
+	"material_colour": "#DB7F80"
+}

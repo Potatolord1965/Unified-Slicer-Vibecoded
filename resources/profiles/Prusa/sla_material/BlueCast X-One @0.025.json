@@ -1,0 +1,15 @@
+{
+	"type": "sla_material",
+	"name": "BlueCast X-One @0.025",
+	"inherits": "common 0.025",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1_fast"
+	],
+	"exposure_time": "25",
+	"initial_exposure_time": "35",
+	"material_type": "Casting",
+	"material_vendor": "BlueCast",
+	"material_colour": "#C0C0C0"
+}
