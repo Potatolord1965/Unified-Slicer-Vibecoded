@@ -6049,6 +6049,23 @@ std::string GUI_App::handle_web_request(std::string cmd)
                         home->AddProjectFolder();
                 });
             }
+            else if (command_str.compare("homepage_rename_project") == 0 || command_str.compare("homepage_move_project") == 0) {
+                std::string path, name;
+                if (auto data = root.get_child_optional("data")) {
+                    path = data->get<std::string>("path", "");
+                    name = data->get<std::string>("name", "");
+                }
+                // Deferred: both can show a modal dialog, which must not run inside the webview's message handler.
+                if (!path.empty())
+                    CallAfter([rename = command_str == "homepage_rename_project", path, name]() {
+                        if (WebViewPanel* home = WebViewPanel::if_built()) {
+                            if (rename)
+                                home->RenameProject(path, name);
+                            else
+                                home->MoveProject(path);
+                        }
+                    });
+            }
             else if (command_str.compare("homepage_remove_project_folder") == 0) {
                 std::string folder;
                 if (auto data = root.get_child_optional("data"))

@@ -13,6 +13,31 @@ The Home tab's main board (`resources/web/homepage`) has two project lists.
 Both lists share one item template and switch together between cards and rows (card or list view,
 remembered per machine in the page's local storage).
 
+## Sorting All projects
+
+All projects can be sorted by last modified (the default), recently opened, date created, name,
+printer, file size or location, and the order reversed. The page sorts (`SortProjects` in
+`js/home.js`) from fields the search sends with each project; the choice is remembered in the page's
+local storage like the view. Projects missing the value sorted on stay at the end in either direction.
+
+- **Recently opened** uses the project's best place in any slicer's recent list (`recent_rank`), since
+  those lists keep an order but no times. Projects in no recent list follow, newest first.
+- **Printer** is the printer preset the project was saved with (`ProjectLibrary::project_printer`,
+  `printer_settings_id` from the project config). Reading it decompresses that entry, so it is cached
+  per file and modified time for the next search, and cloud-only files are not read. The list gets a
+  heading per printer.
+- **Date created** comes from the file system and is unknown on some Linux file systems.
+
+## Renaming and moving a project
+
+Each project's menu (its More button, or a right-click) renames it in place or moves it to another
+folder (`WebViewPanel::RenameProject`/`MoveProject`). `ProjectLibrary::move_project` never replaces an
+existing file and falls back to copy-then-delete across volumes. The app's recent list
+(`MainFrame::rename_recent_project`) and the open project follow the file, so neither points at the old
+path. Other slicers' recent lists are theirs and are left alone. A project moved to a folder that All
+projects doesn't search (and not in the app's recent list) would drop out of the list, so the app offers
+to add that folder.
+
 ## Finding the projects
 
 `ProjectLibrary::collect` (`src/libslic3r/ProjectLibrary.{hpp,cpp}`) does the search and is unit

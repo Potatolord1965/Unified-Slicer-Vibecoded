@@ -12,6 +12,7 @@ function OnInit()
                        pluginTip.querySelector("a"));
 
 	InitProjectView();
+	InitProjectSort();
 	Set_ProjectList_Events();
 
 	SendMsg_GetLoginInfo();
@@ -34,12 +35,44 @@ function Set_ProjectList_Events()
 {
 	$(document).on("mousedown", ".FileItem", function(e)
 	{
-		if( e.which == 1 )
+		if( e.which == 1 && !$(this).hasClass("Renaming") )
 			OnOpenRecentFile( encodeURI($(this).attr('fpath')) );
 	});
 
+	$(document).on("contextmenu", ".FileItem", function(e){
+		if( $(this).find(".FileActionsMore").length )
+			OpenProjectMenu($(this), e.clientX, e.clientY);
+		return false;
+	});
 	$(document).bind("contextmenu",function(e){
 		return false;
+	});
+	$(document).on("mousedown", ".FileActionsMore", function(e){
+		if( e.which == 1 )
+		{
+			let rect=this.getBoundingClientRect();
+			OpenProjectMenu($(this).closest(".FileItem"), rect.left, rect.bottom+4);
+		}
+		return false; // Block events from parent
+	});
+	$(document).on("click keydown", ".ProjectMenuItem", function(e){
+		if( e.type=="keydown" && e.key!=="Enter" && e.key!==" " )
+			return;
+		OnProjectMenuItem($(this).attr("action"));
+		return false;
+	});
+	$(document).on("mousedown", function(e){
+		if( m_ProjectMenuItem && $(e.target).closest("#ProjectMenu").length==0 )
+			CloseProjectMenu();
+	});
+	$(document).on("keydown", function(e){
+		if( m_ProjectMenuItem && e.key==="Escape" )
+			CloseProjectMenu();
+	});
+	$("#ContentBoard").on("scroll", CloseProjectMenu);
+	// Typing a new name: the item's own handlers must not open the project.
+	$(document).on("mousedown click", ".ProjectRenameInput", function(e){
+		e.stopPropagation();
 	});
 
 	// ORCA file actions
@@ -99,12 +132,17 @@ function ProjectItemHtml( OneFile, bRecent )
 {
 	let sPath=OneFile['path'];
 	let sTime=OneFile['time'] || "";
+	if( !bRecent && m_ProjectSort=="created" )
+		sTime=FormatProjectTime(OneFile['created']);
 	let bPublished=OneFile['published'] == '1';
 	let bExist=!bRecent || !isNaN(sTime[0]); // a recent file without a time stamp is missing
 	let sThumb=bRecent ? (OneFile["image"] || sImages[sPath]) : (sImages[sPath] || m_ProjectThumbs[sPath]);
 	// All projects thumbnails are asked for as the cards scroll into view (ObserveProjectThumbnails).
 	let bPending=!bRecent && sThumb===undefined && !OneFile['cloud_only'];
-	let sTip=OneFile['cloud_only'] ? sPath+"\n"+T("cloud_only_file", "Stored online. Opening it downloads it.") : sPath;
+	let sPrinter=OneFile['printer'] || "";
+	let sTip=sPrinter!="" ? sPath+"\n"+sPrinter : sPath;
+	if( OneFile['cloud_only'] )
+		sTip+="\n"+T("cloud_only_file", "Stored online. Opening it downloads it.");
 
 	let sBadge=bPublished? '<span class="FilePublishedBadge">'+EscapeHtml(T("published_badge", "PUB"))+'</span>':'';
 	let sLogoBadge=bPublished? '<img class="FileLogoBadge" src="../../images/OrcaSlicer_gradient_circle.svg" alt="" />':'';
@@ -115,12 +153,35 @@ function ProjectItemHtml( OneFile, bRecent )
 				'<div class="FileNamePack">'+sBadge+'<div class="FileName TextS1">'+EscapeHtml(OneFile['project_name'])+'</div></div>'+
 				'<div class="FileLocation">'+EscapeHtml(ParentFolder(sPath))+'</div>'+
 				'<div class="FileApps">'+EscapeHtml((OneFile['opened_in'] || []).join(", "))+'</div>'+
+				'<div class="FilePrinter">'+EscapeHtml(sPrinter)+'</div>'+
+				'<div class="FileSize">'+EscapeHtml(FormatFileSize(OneFile['size']))+'</div>'+
 				'<div class="FileDate">'+EscapeHtml(sTime)+'</div>'+
 				'<div class="FileActions">'+
 					'<div class="FileActionsReveal '+(bExist ? 'ButtonStyleConfirm' : 'ButtonStyleDisabled')+' ButtonTypeWindow" fpath="'+(bExist ? EscapeHtml(sPath) : '')+'" data-i18n="show_in_folder">Show in folder</div>'+
+					(bExist ? '<div class="FileActionsMore ButtonStyleRegular ButtonTypeWindow" title="'+EscapeHtml(T("project_actions", "More actions"))+'"><div class="icon16"></div></div>' : '')+
 					(bRecent ? '<div class="FileActionsRemove ButtonStyleAlert ButtonTypeWindow" fpath="'+EscapeHtml(sPath)+'"><div class="icon16"></div></div>' : '')+
 				'</div>'+
 			'</div>';
+}
+
+// Seconds since 1970 as the app writes times ("2026-12-03 14:05:09", local time); "" when unknown.
+function FormatProjectTime( nSeconds )
+{
+	if( !nSeconds )
+		return "";
+	let d=new Date(nSeconds*1000);
+	let pad=function(n) { return (n<10 ? "0" : "")+n; };
+	return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+" "+pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds());
+}
+
+function FormatFileSize( nBytes )
+{
+	if( !nBytes )
+		return "";
+	let pUnits=["B", "KB", "MB", "GB"];
+	let n=0;
+	while( nBytes>=1024 && n<pUnits.length-1 ) { nBytes/=1024; n++; }
+	return (n==0 ? nBytes : nBytes.toFixed(nBytes<10 ? 1 : 0))+" "+pUnits[n];
 }
 
 /*------Card or list view------*/
@@ -471,7 +532,7 @@ function Set_AccountMenu_Event() {
   });
 
   /*----Enter and Space activate the div-based buttons of this panel----*/
-  $(document).on("keydown", "#LoginArea [role=button], #LoginArea [role=menuitem], #NavCollapseBtn, .ViewButton", function (e) {
+  $(document).on("keydown", "#LoginArea [role=button], #LoginArea [role=menuitem], #NavCollapseBtn, .ViewButton, #ProjectsSortReverse", function (e) {
     if (e.key !== "Enter" && e.key !== " " && e.key !== "Spacebar") return;
     e.preventDefault();
     this.click();
@@ -502,6 +563,161 @@ function ShowRecentFileList( pList )
 
 	// A project was opened or saved since the last search: its list entry may be new.
 	RequestAllProjects(true);
+}
+
+/*------A project's menu: rename, move, show in folder------*/
+var m_ProjectMenuItem=null; // the .FileItem the menu is for
+
+function OpenProjectMenu( item, nX, nY )
+{
+	m_ProjectMenuItem=item;
+	let menu=$("#ProjectMenu").addClass("Open");
+	// Keep it on screen.
+	nX=Math.min(nX, window.innerWidth-menu.outerWidth()-8);
+	nY=Math.min(nY, window.innerHeight-menu.outerHeight()-8);
+	menu.css({ left: Math.max(8, nX)+"px", top: Math.max(8, nY)+"px" });
+	menu.find(".ProjectMenuItem").first().focus();
+}
+
+function CloseProjectMenu()
+{
+	$("#ProjectMenu").removeClass("Open");
+	m_ProjectMenuItem=null;
+}
+
+function OnProjectMenuItem( sAction )
+{
+	let item=m_ProjectMenuItem;
+	CloseProjectMenu();
+	if( !item )
+		return;
+	let sPath=item.attr("fpath");
+	if( sAction=="rename" )
+		StartRenameProject(item);
+	else if( sAction=="move" )
+		SendProjectCommand("homepage_move_project", { path: sPath });
+	else if( sAction=="reveal" )
+	{
+		RightBtnFilePath=sPath;
+		OnExploreRecentFile();
+	}
+}
+
+function SendProjectCommand( sCommand, pData )
+{
+	SendWXMessage(JSON.stringify({ sequence_id: Math.round(new Date() / 1000), command: sCommand, data: pData }));
+}
+
+// The name becomes a text box: Enter or leaving it renames the file, Escape keeps the old name.
+function StartRenameProject( item )
+{
+	let label=item.find(".FileName");
+	let sOld=label.text();
+	let sStem=sOld.replace(/\.3mf$/i, "");
+	let input=$('<input class="ProjectRenameInput" type="text" spellcheck="false" />').val(sStem);
+	item.addClass("Renaming");
+	label.empty().append(input);
+	input.focus().select();
+
+	let bDone=false;
+	let finish=function(bCommit) {
+		if( bDone )
+			return;
+		bDone=true;
+		let sNew=String(input.val() || "").trim();
+		item.removeClass("Renaming");
+		label.text(sOld); // the lists are sent again once the file is renamed
+		if( bCommit && sNew!="" && sNew!=sStem )
+			SendProjectCommand("homepage_rename_project", { path: item.attr("fpath"), name: sNew });
+	};
+	input.on("keydown", function(e) {
+		e.stopPropagation();
+		if( e.key==="Enter" )
+			finish(true);
+		else if( e.key==="Escape" )
+			finish(false);
+	});
+	input.on("blur", function() { finish(true); });
+}
+
+/*------All projects sort order, remembered per machine like the view------*/
+var PROJECT_SORT_KEY = "UnifiedHome_ProjectSort";
+var PROJECT_SORT_REVERSE_KEY = "UnifiedHome_ProjectSortReverse";
+var m_ProjectSort="modified";
+var m_ProjectSortReverse=false;
+
+function InitProjectSort()
+{
+	let sSort=null, bReverse=false;
+	try {
+		sSort=localStorage.getItem(PROJECT_SORT_KEY);
+		bReverse=localStorage.getItem(PROJECT_SORT_REVERSE_KEY)=="1";
+	} catch (e) {}
+	if( sSort && $('#ProjectsSort option[value="'+sSort+'"]').length )
+		m_ProjectSort=sSort;
+	m_ProjectSortReverse=bReverse;
+	$("#ProjectsSort").val(m_ProjectSort);
+	ShowProjectSort();
+}
+
+function ShowProjectSort()
+{
+	$("body").attr("data-sort", m_ProjectSort);
+	$("#ProjectsSortReverse").toggleClass("Reversed", m_ProjectSortReverse).attr("aria-pressed", m_ProjectSortReverse ? "true" : "false");
+	try {
+		localStorage.setItem(PROJECT_SORT_KEY, m_ProjectSort);
+		localStorage.setItem(PROJECT_SORT_REVERSE_KEY, m_ProjectSortReverse ? "1" : "0");
+	} catch (e) {}
+}
+
+function OnProjectSortChange()
+{
+	m_ProjectSort=$("#ProjectsSort").val() || "modified";
+	ShowProjectSort();
+	RenderAllProjects();
+}
+
+function ToggleProjectSortReverse()
+{
+	m_ProjectSortReverse=!m_ProjectSortReverse;
+	ShowProjectSort();
+	RenderAllProjects();
+}
+
+function CompareText( a, b )
+{
+	return String(a || "").localeCompare(String(b || ""), undefined, { numeric: true, sensitivity: "base" });
+}
+
+// Each order's natural direction (newest, largest, A to Z) unless reversed. Projects missing the value
+// (never opened, unknown printer or creation date) stay at the end either way.
+function SortProjects( pList )
+{
+	let fnNewest=function(a, b) { return (b['modified'] || 0)-(a['modified'] || 0); };
+	let fnName=function(a, b) { return CompareText(a['project_name'], b['project_name']) || fnNewest(a, b); };
+	let pOrders={
+		modified: { key: fnNewest, then: fnName },
+		opened:   { key: function(a, b) { return a['recent_rank']-b['recent_rank']; }, then: fnNewest,
+		            missing: function(p) { return !(p['recent_rank']>=0); } },
+		created:  { key: function(a, b) { return (b['created'] || 0)-(a['created'] || 0); }, then: fnName,
+		            missing: function(p) { return !p['created']; } },
+		name:     { key: function(a, b) { return CompareText(a['project_name'], b['project_name']); }, then: fnNewest },
+		printer:  { key: function(a, b) { return CompareText(a['printer'], b['printer']); }, then: fnName,
+		            missing: function(p) { return !p['printer']; } },
+		size:     { key: function(a, b) { return (b['size'] || 0)-(a['size'] || 0); }, then: fnName },
+		location: { key: function(a, b) { return CompareText(ParentFolder(a['path']), ParentFolder(b['path'])); }, then: fnName }
+	};
+	let order=pOrders[m_ProjectSort] || pOrders.modified;
+	let nSign=m_ProjectSortReverse ? -1 : 1;
+	return pList.slice().sort(function(a, b) {
+		if( order.missing )
+		{
+			let bA=order.missing(a), bB=order.missing(b);
+			if( bA!=bB )
+				return bA ? 1 : -1;
+		}
+		return nSign*order.key(a, b) || order.then(a, b);
+	});
 }
 
 /*------All projects------*/
@@ -565,20 +781,32 @@ function ShowAllProjects( pFolders, pProjects )
 function RenderAllProjects()
 {
 	let sFilter=($("#ProjectsSearch").val() || "").trim().toLowerCase();
-	let pShown=sFilter=="" ? m_AllProjects : m_AllProjects.filter(function(p) {
+	let pShown=SortProjects(sFilter=="" ? m_AllProjects : m_AllProjects.filter(function(p) {
 		return String(p['project_name'] || "").toLowerCase().indexOf(sFilter) >= 0;
-	});
+	}));
 
 	let strHtml='<div class="ListHeader">'+
 					'<div class="FileImg"></div>'+
 					'<div class="FileNamePack" data-i18n="column_name">Name</div>'+
 					'<div class="FileLocation" data-i18n="column_location">Location</div>'+
 					'<div class="FileApps" data-i18n="column_opened_in">Opened in</div>'+
-					'<div class="FileDate" data-i18n="column_modified">Modified</div>'+
+					'<div class="FilePrinter" data-i18n="column_printer">Printer</div>'+
+					'<div class="FileSize" data-i18n="column_size">Size</div>'+
+					(m_ProjectSort=="created" ? '<div class="FileDate" data-i18n="column_created">Created</div>'
+					                          : '<div class="FileDate" data-i18n="column_modified">Modified</div>')+
 					'<div class="FileActions"></div>'+
 				'</div>';
+	let sGroup=null;
 	for(let n=0;n<pShown.length;n++)
+	{
+		// Sorted by printer: a heading starts each printer's projects.
+		if( m_ProjectSort=="printer" && pShown[n]['printer']!==sGroup )
+		{
+			sGroup=pShown[n]['printer'];
+			strHtml+='<div class="ProjectGroup">'+EscapeHtml(sGroup || T("unknown_printer", "Unknown printer"))+'</div>';
+		}
 		strHtml+=ProjectItemHtml(pShown[n], false);
+	}
 	$("#ProjectList").html(strHtml).toggle(pShown.length>0);
 	TranslatePage();
 

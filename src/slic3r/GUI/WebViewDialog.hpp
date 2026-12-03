@@ -10,6 +10,7 @@
 #include <wx/string.h>
 #include <wx/event.h>
 #include <string>
+#include <boost/filesystem/path.hpp>
 #include <vector>
 #include <functional>
 #include <map>
@@ -107,6 +108,7 @@ public:
 
     // Counts SendAllProjects() calls, so a search that finishes after a newer one started is dropped.
     unsigned m_projects_request{0};
+    bool relocate_project(const std::string& from, const boost::filesystem::path& to);
 
 public:
     void SendRecentList(int images);
@@ -120,6 +122,10 @@ public:
     // Asks for a folder to add to the "All projects" search, or removes one, then searches again.
     void AddProjectFolder();
     void RemoveProjectFolder(const std::string& folder);
+    // Renames a project file to `name` (keeping its extension), or asks for a folder to move it to.
+    // The app's recent list and the open project follow the file; both lists are sent again.
+    void RenameProject(const std::string& path, std::string name);
+    void MoveProject(const std::string& path);
     void SetLoginPanelVisibility(bool bshow);
     void SendDesignStaffpick(bool on);
     void OpenModelDetail(std::string id, NetworkAgent *agent);

@@ -296,6 +296,8 @@ class MainFrame : public DPIFrame
         virtual void AddFileToHistory(const wxString &file);
         virtual void RemoveFileFromHistory(size_t i);
         size_t FindFileInHistory(const wxString &file);
+        // Points entry `i` at `file` (a renamed or moved project), keeping its place and thumbnail.
+        void ReplaceFile(size_t i, const wxString &file);
 
         void LoadThumbnails();
 
@@ -480,6 +482,8 @@ public:
     void        get_recent_projects(boost::property_tree::wptree &tree, int images);
     void        open_recent_project(size_t file_id, wxString const & filename);
     void        remove_recent_project(size_t file_id, wxString const &filename);
+    // A project file was renamed or moved: its recent entry, if any, follows it.
+    void        rename_recent_project(const std::string &from, const std::string &to);
 
     void        technology_changed();
 
