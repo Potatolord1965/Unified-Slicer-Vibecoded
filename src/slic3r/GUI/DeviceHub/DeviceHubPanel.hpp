@@ -26,6 +26,12 @@ namespace Slic3r { namespace GUI {
 // Primary-button look in a brand colour, or the app's own when the colour is invalid.
 void style_primary(Button* button, ButtonType type, const wxColour& brand);
 
+// Gives a Device tab container the theme's page background and text colours, resolved for the
+// current mode. The frame's dark-mode pass runs once at startup: pages built later (the hub
+// rebuilds its pages as services come and go) would keep light colours, and windows left at the
+// system default take wxWidgets' own dark grey, which is darker than the theme's.
+void apply_hub_page_colours(wxWindow* window);
+
 // Account header and printers of one cloud service, or of all of them when built without a
 // provider (the "All printers" page). The printers show as a list or as cards; the choice is the
 // app setting "device_hub_view" ("list" or "cards") and holds for every page.
@@ -42,6 +48,7 @@ public:
 
     bool Show(bool show = true) override;
     void msw_rescale();
+    void on_sys_color_changed();
 
     // Colours the primary button with a brand accent; invalid for the app's default.
     void set_accent(const wxColour& colour);
@@ -148,6 +155,7 @@ private:
     // of the printer opened. Invalid (neutral) on All printers, which shows every brand.
     wxColour  current_accent() const;
     void      on_providers_changed(const std::string& provider_id);
+    void      apply_colours();
 
     wxPanel*      m_rail{nullptr};
     wxBoxSizer*   m_rail_sizer{nullptr};

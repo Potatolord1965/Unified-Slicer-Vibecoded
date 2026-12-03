@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstdlib>
 #include <functional>
+#include <initializer_list>
 #include <iterator>
 #include <map>
 #include <thread>
@@ -768,6 +769,9 @@ ElegooDevicePage::ElegooDevicePage(wxWindow* parent) : wxPanel(parent, wxID_ANY)
     header->Add(m_title, 1, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(12));
     page->Add(header, 0, wxEXPAND | wxALL, FromDIP(8));
     m_printer_page->SetSizer(page);
+
+    for (wxWindow* w : std::initializer_list<wxWindow*>{this, m_book, m_printer_page, m_title})
+        apply_hub_page_colours(w);
 }
 
 wxWindow* ElegooDevicePage::book() const { return m_book; }
