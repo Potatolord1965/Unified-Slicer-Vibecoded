@@ -172,7 +172,6 @@ constexpr std::array<ShortcutInfo, size_t(Shortcut::Count)> shortcut_table = {{
     SHORTCUT(GoToDevice,        "go_to_device",       L("Go to the Device tab"),                                 GLOBAL, {}),
     SHORTCUT(GoToMultiDevice,   "go_to_multi_device", L("Go to the Multi-device tab"),                           GLOBAL, {}),
     SHORTCUT(GoToProject,       "go_to_project",      L("Go to the Project tab"),                                GLOBAL, {}),
-    SHORTCUT(GoToCalibration,   "go_to_calibration",  L("Go to the Calibration tab"),                            GLOBAL, {}),
     // Unlayered: Ctrl+Tab and Ctrl+Shift+Tab are the fork's fixed tab keys (MainFrame, ahead of the
     // registry), so cycling ships unbound here too; a user may still give it another key.
     SHORTCUT(TabNext,           "tab_next",           L("Switch to the next tab"),                               GLOBAL, {}),

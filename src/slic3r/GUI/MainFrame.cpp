@@ -880,7 +880,6 @@ bool MainFrame::handle_global_shortcut(const KeyChord& chord)
     case Shortcut::GoToDevice: m_tabpanel->SelectPageByName(TAB_ID_MONITOR); break;
     case Shortcut::GoToMultiDevice: m_tabpanel->SelectPageByName(TAB_ID_MULTI_DEVICE); break;
     case Shortcut::GoToProject:     m_tabpanel->SelectPageByName(TAB_ID_PROJECT); break;
-    case Shortcut::GoToCalibration: m_tabpanel->SelectPageByName(TAB_ID_CALIBRATION); break;
     case Shortcut::TabNext:
     case Shortcut::TabPrevious: {
         // Cycle through the tab bar, wrapping around at either end
@@ -1661,14 +1660,9 @@ void MainFrame::init_tabpanel() {
     m_lazy_pages.push_back(m_project_page);
     m_tabpanel->AddPage(TAB_ID_PROJECT, m_project_page, _L("Project"), "tab_auxiliary_active");
 
-    // show_device() removes this tab for printers without the Bambu device tab, and the page
-    // then never builds its panel.
-    m_calibration_page = new LazyPage<CalibrationPanel>(m_tabpanel, TAB_ID_CALIBRATION, 30);
-    m_lazy_pages.push_back(m_calibration_page);
-    m_tabpanel->AddPage(TAB_ID_CALIBRATION, m_calibration_page, _L("Calibration"), "tab_calibration_active");
+    // Unified Slicer: no Calibration tab; calibration runs from the Calibration menu.
 
-    // Unified Slicer: sign in and out of every account in one place. Last of the built-in tabs;
-    // show_device() re-inserts Calibration after Project, so it stays before this one.
+    // Unified Slicer: sign in and out of every account in one place. Last of the built-in tabs.
     if (wxGetApp().is_editor()) {
         m_accounts_page = new AccountsPanel(m_tabpanel);
         m_tabpanel->AddPage(TAB_ID_ACCOUNTS, m_accounts_page, _L("Accounts"), "tab_accounts_active");
@@ -1707,7 +1701,7 @@ void MainFrame::show_device(bool should_use_native) {
                                                   !should_use_native;
     m_device_hub->show_printer_pages(want_native, want_web);
 
-    // Multi-device and Calibration need the native device stack.
+    // Multi-device needs the native device stack.
     if (want_native) {
         if (wxGetApp().is_enable_multi_machine() && !m_multi_machine_page->in_book()) {
             // TODO: change the bitmap
@@ -1715,18 +1709,7 @@ void MainFrame::show_device(bool should_use_native) {
             m_tabpanel->InsertPage(m_tabpanel->PositionAfter({TAB_ID_MONITOR}), TAB_ID_MULTI_DEVICE, m_multi_machine_page,
                                    _L("Multi-device"), "tab_multi_active");
         }
-        if (!m_calibration_page->in_book()) {
-            m_calibration_page->Show(false);
-            // Last of the built-in tabs, but plugin tabs already sit past it — anchor rather than
-            // append, so its position doesn't depend on the relayout() below running afterwards.
-            m_tabpanel->InsertPage(m_tabpanel->PositionAfter({TAB_ID_PROJECT}), TAB_ID_CALIBRATION, m_calibration_page,
-                                   _L("Calibration"), "tab_calibration_active");
-        }
     } else {
-        if ((idx = m_tabpanel->FindPage(m_calibration_page)) != wxNOT_FOUND) {
-            m_calibration_page->Show(false);
-            m_tabpanel->RemovePage(idx);
-        }
         if ((idx = m_tabpanel->FindPage(m_multi_machine_page)) != wxNOT_FOUND) {
             m_multi_machine_page->Show(false);
             m_tabpanel->RemovePage(idx);
