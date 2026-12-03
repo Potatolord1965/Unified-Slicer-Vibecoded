@@ -1538,6 +1538,12 @@ void GUI_App::start_exit_watchdog()
             } catch (...) {
                 // A failing log sink must not stop the exit.
             }
+            // OnExit, which starts the installer of a downloaded update, is never reached now. The
+            // installer waits for this process to end, so start it here.
+            try {
+                UnifiedUpdater::instance().install_pending();
+            } catch (...) {
+            }
             std::_Exit(EXIT_FAILURE);
         }).detach();
     } catch (const std::system_error& ex) {
