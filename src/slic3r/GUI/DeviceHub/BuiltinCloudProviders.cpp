@@ -701,7 +701,7 @@ void CrealityCloudProvider::refresh_printers(PrintersCallback done)
 
 namespace {
 
-// The API keys live in the file the Markforged agent plug-in shares; Eiger keeps the secret protected.
+// The API keys live in the file the Markforged agent shares; Eiger keeps the secret protected.
 nlohmann::json read_markforged_settings() { return Eiger::read_settings(); }
 bool write_markforged_settings(const nlohmann::json& settings) { return Eiger::write_settings(settings); }
 

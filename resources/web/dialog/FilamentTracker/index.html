@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Filament Tracker</title>
+<!-- The shared dialog sheets, theme.css last so its host-injected variables win. -->
+<link rel="stylesheet" type="text/css" href="../../include/global.css">
+<link rel="stylesheet" type="text/css" href="../css/common.css">
+<link rel="stylesheet" type="text/css" href="../css/theme.css">
+<style>
+  body { margin: 0; padding: 12px; font-size: 12px; }
+  h3 { margin: 12px 0 6px; font-size: 13px; }
+  .muted { color: var(--orca-muted); }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1; }
+  .spool { border: 1px solid var(--orca-border); border-radius: 6px; padding: 6px 8px; margin: 6px 0; }
+  .spool.low { border-color: #d9822b; }
+  .sw { width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--orca-border); display: inline-block; }
+  .bar { height: 5px; background: var(--orca-border); border-radius: 3px; margin-top: 4px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--orca-accent); }
+  input, select { font-size: 12px; }
+  input.n { width: 70px; }
+  button { padding: 3px 10px; }
+  button.quiet { background: transparent; color: var(--orca-fg); border-color: var(--orca-border); }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 3px; vertical-align: top; }
+  #form { display: none; border: 1px solid var(--orca-border); border-radius: 6px; padding: 8px; }
+  #form label { display: block; margin: 4px 0 1px; }
+  #form input, #form select { width: 100%; box-sizing: border-box; }
+  #status { margin-top: 8px; min-height: 1em; }
+  .ask { margin-top: 4px; }
+</style>
+</head>
+<body>
+<div class="row"><b class="grow" data-i18n="title">Filament Tracker</b><span id="stats" class="muted"></span></div>
+
+<h3 data-i18n="slots">Slots</h3>
+<table id="slots"></table>
+
+<h3 data-i18n="jobs">Jobs</h3>
+<table id="jobs"></table>
+<label class="row muted"><input type="checkbox" id="auto"><span data-i18n="auto_deduct">Subtract automatically on upload to a printer</span></label>
+
+<h3 class="row"><span class="grow" data-i18n="spools">Spools</span><button id="add" data-i18n="add_spool">Add spool</button></h3>
+<div id="form">
+  <input type="hidden" id="f_id">
+  <label data-i18n="brand">Brand</label><input id="f_brand">
+  <label data-i18n="material">Material</label><input id="f_material" placeholder="PLA, PETG, ABS…">
+  <label data-i18n="colour">Colour</label><div class="row"><input id="f_color" class="grow"><input type="color" id="f_hex" style="width:36px"></div>
+  <label data-i18n="linked_preset">Filament preset (optional)</label><select id="f_preset"></select>
+  <div class="row">
+    <div class="grow"><label data-i18n="net_weight">Net weight (g)</label><input id="f_total" type="number" value="1000"></div>
+    <div class="grow"><label data-i18n="remaining">Remaining (g)</label><input id="f_remaining" type="number" value="1000"></div>
+  </div>
+  <div class="row">
+    <div class="grow"><label data-i18n="tare">Empty spool (g)</label><input id="f_tare" type="number" value="0"></div>
+    <div class="grow"><label data-i18n="cost">Cost per kg</label><input id="f_cost" type="number" value="0"></div>
+  </div>
+  <label data-i18n="notes">Notes</label><input id="f_notes">
+  <div class="row" style="margin-top:6px"><button id="save" data-i18n="save">Save</button><button class="quiet" id="cancel" data-i18n="cancel">Cancel</button></div>
+</div>
+<div id="spools"></div>
+<label class="row muted"><input type="checkbox" id="showArch"><span data-i18n="show_archived">Show archived</span></label>
+<p id="status" class="muted"></p>
+
+<script src="../../include/i18n.js"></script>
+<script>
+var state = { spools: [], slots: {}, jobs: [], presets: [], current: [], options: {}, stats: {} };
+function $(id) { return document.getElementById(id); }
+function esc(v) { var s = document.createElement("span"); s.textContent = v == null ? "" : String(v); return s.innerHTML; }
+function send(cmd, extra) {
+  var m = extra || {}; m.command = cmd;
+  if (window.wx && typeof window.wx.postMessage === "function") window.wx.postMessage(JSON.stringify(m));
+}
+function g(v) { return (Math.round((v || 0) * 10) / 10) + " g"; }
+function spoolById(id) { for (var i = 0; i < state.spools.length; i++) if (state.spools[i].id === id) return state.spools[i]; return null; }
+function swatch(c) { return '<span class="sw" style="background:' + esc(c && c[0] === "#" ? c : "transparent") + '"></span>'; }
+
+// An inline number field with OK, in place of prompt(), which not every web view supports.
+function ask(after, label, value, done) {
+  var old = after.parentNode.querySelector(".ask"); if (old) { old.remove(); return; }
+  var box = document.createElement("div"); box.className = "ask row";
+  box.innerHTML = '<span class="muted">' + esc(label) + '</span><input class="n" type="number"><button></button>';
+  box.querySelector("input").value = value;
+  box.querySelector("button").textContent = T("ok", "OK");
+  box.querySelector("button").onclick = function () { var v = box.querySelector("input").value; if (v !== "") done(parseFloat(v)); box.remove(); };
+  after.parentNode.appendChild(box);
+  box.querySelector("input").focus();
+}
+
+function renderSlots() {
+  var n = Math.max(state.current.length, 1), rows = "";
+  for (var i = 1; i <= n; i++) {
+    var opts = '<option value="">' + esc(T("none", "(none)")) + '</option>';
+    state.spools.forEach(function (s) {
+      if (s.archived) return;
+      opts += '<option value="' + esc(s.id) + '"' + (state.slots[String(i)] === s.id ? " selected" : "") + ">" + esc(s.name) + " · " + g(s.remaining_g) + "</option>";
+    });
+    rows += "<tr><td>" + i + '</td><td class="muted">' + esc(state.current[i - 1] || "") + '</td><td><select data-slot="' + i + '">' + opts + "</select></td></tr>";
+  }
+  $("slots").innerHTML = rows;
+  Array.prototype.forEach.call($("slots").querySelectorAll("select"), function (el) {
+    el.onchange = function () { send("assign", { slot: el.dataset.slot, spool: el.value }); };
+  });
+}
+
+function renderJobs() {
+  var rows = "";
+  state.jobs.slice(0, 15).forEach(function (j) {
+    var total = (j.grams || []).reduce(function (a, b) { return a + b; }, 0);
+    var when = new Date(j.time * 1000).toLocaleString();
+    var act;
+    if (j.status === "pending")
+      act = '<button data-a="done" data-id="' + esc(j.id) + '">' + esc(T("printed", "Printed")) + '</button> ' +
+            '<button class="quiet" data-a="fail" data-id="' + esc(j.id) + '">' + esc(T("failed_btn", "Failed…")) + '</button> ' +
+            '<button class="quiet" data-a="drop" data-id="' + esc(j.id) + '">' + esc(T("discard", "Discard")) + '</button>';
+    else if (j.status === "discarded")
+      act = '<span class="muted">' + esc(T("status_discarded", "discarded")) + '</span>';
+    else
+      act = '<span class="muted">' + esc(j.status === "printed" ? T("status_printed", "printed") : T("status_failed", "failed")) + '</span> ' +
+            '<button class="quiet" data-a="undo" data-id="' + esc(j.id) + '">' + esc(T("undo", "Undo")) + '</button>';
+    rows += "<tr><td>" + esc(j.name) + '<br><span class="muted">' + esc(when) + " · " + g(total) + "</span></td><td>" + act + "</td></tr>";
+  });
+  $("jobs").innerHTML = rows || '<tr><td class="muted">' + esc(T("no_jobs", "Export or send a print to capture a job.")) + '</td></tr>';
+  Array.prototype.forEach.call($("jobs").querySelectorAll("button"), function (b) {
+    b.onclick = function () {
+      var id = b.dataset.id;
+      if (b.dataset.a === "fail")
+        ask(b, T("failed_prompt", "How much printed before it failed? (percent)"), 50, function (pc) {
+          send("complete", { id: id, fraction: Math.max(0, Math.min(100, pc || 0)) / 100 });
+        });
+      else if (b.dataset.a === "done") send("complete", { id: id, fraction: 1 });
+      else if (b.dataset.a === "drop") send("discard", { id: id });
+      else if (b.dataset.a === "undo") send("undo", { id: id });
+    };
+  });
+}
+
+function renderSpools() {
+  var html = "", low = (state.options && state.options.low_stock_g) || 50, showArch = $("showArch").checked;
+  state.spools.forEach(function (s) {
+    if (s.archived && !showArch) return;
+    var pct = s.total_g > 0 ? Math.max(0, Math.min(100, 100 * s.remaining_g / s.total_g)) : 0;
+    html += '<div class="spool' + (s.remaining_g < low ? " low" : "") + '"><div class="row">' + swatch(s.hex) +
+      '<b class="grow">' + esc(s.name) + (s.archived ? " " + esc(T("archived", "(archived)")) : "") + "</b><span>" + g(s.remaining_g) + "</span></div>" +
+      '<div class="muted">' + esc([s.material, s.brand, s.preset].filter(Boolean).join(" · ")) + "</div>" +
+      '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="row" style="margin-top:4px">' +
+      '<button class="quiet" data-a="edit" data-id="' + esc(s.id) + '">' + esc(T("edit", "Edit")) + '</button>' +
+      '<button class="quiet" data-a="weigh" data-id="' + esc(s.id) + '">' + esc(T("weigh", "Weigh")) + '</button>' +
+      '<button class="quiet" data-a="arch" data-id="' + esc(s.id) + '">' + esc(s.archived ? T("restore", "Restore") : T("archive", "Archive")) + '</button>' +
+      '<button class="quiet" data-a="del" data-id="' + esc(s.id) + '">' + esc(T("delete", "Delete")) + '</button></div></div>';
+  });
+  $("spools").innerHTML = html || '<p class="muted">' + esc(T("no_spools", "No spools yet. Add one to start tracking.")) + '</p>';
+  Array.prototype.forEach.call($("spools").querySelectorAll("button"), function (b) {
+    b.onclick = function () {
+      var s = spoolById(b.dataset.id);
+      if (!s) return;
+      if (b.dataset.a === "edit") openForm(s);
+      else if (b.dataset.a === "weigh")
+        ask(b.parentNode, T("weigh_prompt", "Weight on a scale, in grams (empty spool is %s g)", s.tare_g || 0), "", function (w) {
+          send("weigh", { id: s.id, gross: w });
+        });
+      else if (b.dataset.a === "arch") send("archive", { id: s.id, archived: !s.archived });
+      else if (b.dataset.a === "del") {
+        // A second click confirms.
+        if (b.dataset.armed) send("delete", { id: s.id });
+        else { b.dataset.armed = "1"; b.textContent = T("confirm_delete", "Delete?"); }
+      }
+    };
+  });
+}
+
+function openForm(s) {
+  s = s || {};
+  $("f_id").value = s.id || "";
+  $("f_brand").value = s.brand || ""; $("f_material").value = s.material || ""; $("f_color").value = s.color || "";
+  $("f_hex").value = s.hex || "#808080";
+  $("f_total").value = s.total_g != null ? s.total_g : 1000; $("f_remaining").value = s.remaining_g != null ? s.remaining_g : 1000;
+  $("f_tare").value = s.tare_g || 0; $("f_cost").value = s.cost_per_kg || 0; $("f_notes").value = s.notes || "";
+  var opts = '<option value="">' + esc(T("none", "(none)")) + '</option>';
+  state.presets.forEach(function (p) { opts += '<option' + (p === s.preset ? " selected" : "") + ">" + esc(p) + "</option>"; });
+  $("f_preset").innerHTML = opts;
+  $("form").style.display = "block";
+}
+
+$("add").onclick = function () { openForm(null); };
+$("cancel").onclick = function () { $("form").style.display = "none"; };
+$("save").onclick = function () {
+  send("save_spool", { spool: { id: $("f_id").value, brand: $("f_brand").value, material: $("f_material").value,
+    color: $("f_color").value, hex: $("f_hex").value, preset: $("f_preset").value, total_g: $("f_total").value,
+    remaining_g: $("f_remaining").value, tare_g: $("f_tare").value, cost_per_kg: $("f_cost").value, notes: $("f_notes").value } });
+  $("form").style.display = "none";
+};
+$("showArch").onchange = renderSpools;
+$("auto").onchange = function () { send("options", { auto_deduct_on_upload: $("auto").checked }); };
+
+function HandleStudio(m) {
+  if (typeof m === "string") { try { m = JSON.parse(m); } catch (e) { return; } }
+  if (!m || m.command !== "state") return;
+  state = m;
+  $("auto").checked = !!(m.options && m.options.auto_deduct_on_upload);
+  var st = m.stats || {};
+  $("stats").textContent = st.value ? T("stats", "Spools: %s · %s g left · value %s", st.spools, st.remaining_g, st.value.toFixed(2))
+                                    : T("stats_no_value", "Spools: %s · %s g left", st.spools, st.remaining_g);
+  renderSlots(); renderJobs(); renderSpools();
+  $("status").textContent = m.status || "";
+}
+
+TranslatePage();
+send("hello");
+</script>
+</body>
+</html>

@@ -37,6 +37,7 @@
 #include "slic3r/Utils/CrealityPrint.hpp"
 #include "slic3r/Utils/ElegooCloud.hpp"
 #include "slic3r/Utils/MarkforgedEiger.hpp"
+#include "slic3r/Utils/MarkforgedEigerPrinterAgent.hpp"
 #include "slic3r/Utils/PrintHost.hpp"
 #include "slic3r/Utils/CloudProvider.hpp"
 #include "slic3r/Utils/SnapmakerCloud.hpp"
@@ -1389,33 +1390,11 @@ public:
     PrintHostJob make_job(const SendRequest& req, const boost::filesystem::path&, wxString& error) override
     {
         PrintHostJob job;
-        // Eiger slices itself and takes STL only: write the plate's printable instances, placed as on the plate.
-        Plater*        plater = wxGetApp().plater();
-        PartPlate*     plate  = plater->get_partplate_list().get_curr_plate();
-        Model&         model  = plater->model();
-        TriangleMesh   all;
-        for (size_t oi = 0; oi < model.objects.size(); ++oi) {
-            const ModelObject* o   = model.objects[oi];
-            const TriangleMesh raw = o->raw_mesh();
-            for (size_t ii = 0; ii < o->instances.size(); ++ii) {
-                if (!o->instances[ii]->printable || plate == nullptr || !plate->contain_instance(int(oi), int(ii)))
-                    continue;
-                TriangleMesh m = raw;
-                m.transform(o->instances[ii]->get_matrix());
-                all.merge(m);
-            }
-        }
-        if (all.empty()) {
-            error = _L("The plate has nothing to print.");
-            return job;
-        }
         const std::string title = boost::filesystem::path(req.file_name.ToUTF8().data()).stem().stem().string();
         const boost::filesystem::path stl =
             boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("eiger-%%%%%%%%.stl");
-        if (!store_stl(stl.string().c_str(), &all, true)) {
-            error = _L("Could not write the plate for Eiger.");
+        if (!write_plate_stl(stl, -1, error))
             return job;
-        }
         auto opt = [&](const char* key, const char* def) {
             auto it = req.options.find(key);
             return it == req.options.end() ? std::string(def) : it->second;

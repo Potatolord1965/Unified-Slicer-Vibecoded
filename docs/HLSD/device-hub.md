@@ -120,8 +120,8 @@ user looks at it.
   UltiMaker print host and printers found over mDNS) and the printers of the Digital Factory
   workspace of the saved API token. Opening one shows its status page. See [ultimaker.md](ultimaker.md).
 - `MarkforgedCloudProvider` (`markforged`, agent `markforged_eiger`): Eiger uses API key pairs, so
-  Log in asks for the access and secret key and merges them into the agent plug-in's settings file
-  `<data_dir>/orca_plugins/markforged_eiger_data/settings.json`.
+  Log in asks for the access and secret key and merges them into the agent's settings file
+  `<data_dir>/markforged/settings.json`.
 
 A provider whose agent is not registered (plug-in not installed or turned off) shows as unavailable
 rather than disappearing, so the rail stays the same from one start to the next.

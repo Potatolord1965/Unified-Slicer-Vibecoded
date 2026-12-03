@@ -5,6 +5,7 @@
 // STL with an Eiger settings preset, waits for Eiger to slice it, finds the build Eiger made for it (the
 // API cannot create builds) and starts, queues or backlogs that build.
 
+#include <functional>
 #include <map>
 #include <string>
 #include <utility>
@@ -32,7 +33,7 @@ public:
     explicit Eiger(EigerKeys keys) : m_keys(std::move(keys)) {}
 
     // Keys from the printer preset (printhost_user / printhost_password, or printhost_apikey "ACCESS:SECRET"),
-    // else from <data_dir>/orca_plugins/markforged_eiger/markforged_eiger_data/settings.json, which the Markforged agent shares.
+    // else from <data_dir>/markforged/settings.json, which the Markforged printer agent shares.
     static EigerKeys            keys_for(const DynamicPrintConfig* printer_config);
     static void                 save_keys(const EigerKeys& keys);
     // The shared settings file as an object, "secret_key" in the clear. On disk the secret is
@@ -53,6 +54,17 @@ public:
     std::string    slice_status(const std::string& slice_job_id);
     std::vector<nlohmann::json> builds_titled(const std::string& title);
     void                        post(const std::string& path, const nlohmann::json& body);
+
+    // Uploads the STL, waits for Eiger to slice it, then starts ("now", which queues when the printer
+    // is busy), queues ("queue") or backlogs ("backlog") the build Eiger made for it; "slice" stops
+    // once it is sliced. `step(percent, status)` reports progress and returns false to cancel. Returns
+    // the outcome for the user. Throws std::runtime_error. Blocking.
+    std::string run_job(const boost::filesystem::path&                       stl,
+                        const std::string&                                   title,
+                        const std::string&                                   device,
+                        const std::string&                                   action,
+                        const std::string&                                   preset,
+                        const std::function<bool(int, const std::string&)>& step);
 
 private:
     nlohmann::json get(const std::string& path_and_query);

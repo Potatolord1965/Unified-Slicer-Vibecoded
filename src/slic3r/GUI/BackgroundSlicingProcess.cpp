@@ -1,4 +1,5 @@
 #include "BackgroundSlicingProcess.hpp"
+#include "slic3r/Utils/FilamentTracker.hpp"
 #include "GUI_App.hpp"
 #include "GUI.hpp"
 #include "MainFrame.hpp"
@@ -959,6 +960,8 @@ void BackgroundSlicingProcess::finalize_gcode()
         BOOST_LOG_TRIVIAL(error) << "Unexpected fail code(" << (int) copy_ret_val << ") durring copy_file() to " << export_path << ".";
         break;
     }
+    // Filament Tracker: the export is a print job whose filament can be subtracted from the spools.
+    FilamentTracker::capture(export_path, export_path, "File");
     if (m_export_statistics)
         export_gcode_statistics(*m_gcode_result, gcode_statistics_path(export_path));
 
@@ -1008,6 +1011,8 @@ void BackgroundSlicingProcess::export_gcode()
         // throw Slic3r::ExportError(_utf8(L("Unknown error when exporting G-code.")));
         break;
     }
+    // Filament Tracker: the export is a print job whose filament can be subtracted from the spools.
+    FilamentTracker::capture(export_path, export_path, "File");
     if (m_export_statistics)
         export_gcode_statistics(*m_gcode_result, gcode_statistics_path(export_path));
 
@@ -1053,6 +1058,8 @@ void BackgroundSlicingProcess::prepare_upload()
                 if (post_process)
                     m_upload_job.upload_data.upload_path = output_name_str;
             }
+            FilamentTracker::capture(source_path.string(), m_upload_job.upload_data.upload_path.string(),
+                                     m_upload_job.printhost ? m_upload_job.printhost->get_name() : "Printer");
         }
     } else {
         m_upload_job.upload_data.upload_path = m_sla_print->print_statistics().finalize_output_path(
