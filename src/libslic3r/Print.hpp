@@ -41,6 +41,7 @@
 #include <cstddef>
 #include <cmath>
 #include <algorithm>
+#include <atomic>
 #include <functional>
 #include <optional>
 #include <memory>
@@ -1165,6 +1166,13 @@ public:
     ApplyStatus         apply(const Model &model, DynamicPrintConfig config, bool extruder_applied = false) override;
 
     void                process(long long *time_cost_with_cache = nullptr, bool use_cache = false) override;
+    // Support preview: a task with to_object_step == posSupportMaterial makes the next process() run only the
+    // per-object steps (slicing through support) and stop before the wipe tower, skirt/brim and G-code export.
+    // The request is consumed by that process(), so every later run is a full slice that reuses the cached steps.
+    // Any other task clears a pending request. Set on the UI thread, read once by the worker.
+    void                set_task(const TaskParams &params) override;
+    // True while (and after) a process() that stopped early for a support preview, until the next process().
+    bool                support_preview_run() const { return m_support_preview_run; }
     // Exports G-code into a file name based on the path_template, returns the file path of the generated G-code file.
     // If preview_data is not null, the preview_data is filled in for the G-code visualization (not used by the command line Slic3r).
     std::string         export_gcode(const std::string& path_template, GCodeProcessorResult* result, ThumbnailsGeneratorCallback thumbnail_cb = nullptr);
@@ -1595,6 +1603,10 @@ private:
 
     static SlicingPipelineHookFn s_slicing_pipeline_hook_fn;
     bool m_pipeline_plugin_active { false };
+    // See set_task(): the pending request (written on the UI thread) and the run that consumed it (written by the
+    // worker, read by the UI to tell a running preview from a slice).
+    std::atomic<bool> m_support_preview_requested { false };
+    std::atomic<bool> m_support_preview_run { false };
     void run_pipeline_hook(SlicingPipelineStepPlugin step, const PrintObject* object) {
         if (m_pipeline_plugin_active && s_slicing_pipeline_hook_fn)
             s_slicing_pipeline_hook_fn(*this, object, step);

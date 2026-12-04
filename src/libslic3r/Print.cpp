@@ -3881,8 +3881,15 @@ void Print::run_segment_support_preview(PrintObject *member)
 }
 
 // Slicing process, running at a background thread.
+void Print::set_task(const TaskParams &params)
+{
+    m_support_preview_requested = params.to_object_step == int(posSupportMaterial);
+}
+
 void Print::process(long long *time_cost_with_cache, bool use_cache)
 {
+    // Consume a support preview request (see set_task()) even if this run returns early.
+    m_support_preview_run = m_support_preview_requested.exchange(false);
     long long start_time = 0, end_time = 0;
     if (time_cost_with_cache)
         *time_cost_with_cache = 0;
@@ -4251,6 +4258,13 @@ void Print::process(long long *time_cost_with_cache, bool use_cache)
         const size_t clipped = clip_supports_to_neighbours(*this, [this]() { this->throw_if_canceled(); });
         if (clipped > 0)
             BOOST_LOG_TRIVIAL(info) << "support clipped against neighbouring objects on " << clipped << " support layers";
+    }
+
+    // Support preview: every object step is done, so the support layers are exactly what the full slice prints
+    // (normal support reads the perimeters and bridge infill). The print-wide steps run on the next process().
+    if (m_support_preview_run) {
+        BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ": support preview, stopping before the wipe tower";
+        return;
     }
 
 

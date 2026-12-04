@@ -216,6 +216,7 @@
 #include "3DScene.hpp"
 #include "GLCanvas3D.hpp"
 #include "Selection.hpp"
+#include "SupportPreview.hpp"
 #include "GLToolbar.hpp"
 #include "GUI_Preview.hpp"
 #include "UVEditorCanvas.hpp"
@@ -7639,6 +7640,8 @@ struct Plater::priv
     void on_export_began(wxCommandEvent&);
     void on_export_finished(wxCommandEvent&);
     void on_slicing_began();
+    // Builds the Prepare view's support preview from the current print and tells the person what it shows.
+    void show_support_preview();
 
     void clear_warnings();
     void add_warning(const Slic3r::PrintStateBase::Warning &warning, size_t oid);
@@ -11469,6 +11472,13 @@ unsigned int Plater::priv::update_background_process(bool force_validation, bool
         // BBS: add only gcode mode
         q->set_only_gcode(false);
 
+    // The support preview shows the supports of one print state; any change to them (or another plate) hides it.
+    if (SupportPreview &support_preview = view3D->get_canvas3d()->get_support_preview();
+        !support_preview.empty() && (printer_technology != ptFFF || support_preview.is_stale(*background_process.fff_print()))) {
+        support_preview.clear();
+        view3D->get_canvas3d()->set_as_dirty();
+    }
+
     //BBS: add slicing related logs
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(": background process apply result=%1%")%invalidated;
     if (background_process.empty())
@@ -13403,7 +13413,10 @@ void Plater::priv::on_process_completed(SlicingProcessCompletedEvent &evt)
     // At this point of time the thread should be either finished or canceled,
     // so the following call just confirms, that the produced data were consumed.
     this->background_process.stop();
-    notification_manager->set_slicing_progress_export_possible();
+    if (evt.support_preview())
+        notification_manager->set_slicing_progress_hidden();
+    else
+        notification_manager->set_slicing_progress_export_possible();
 
     // Reset the "export G-code path" name, so that the automatic background processing will be enabled again.
     this->background_process.reset_export();
@@ -13471,8 +13484,10 @@ void Plater::priv::on_process_completed(SlicingProcessCompletedEvent &evt)
     //BBS: set the current plater's slice result to valid
     // A failed export or upload keeps a complete FFF slice valid, so Print and Export can be run again.
     if (!this->background_process.empty()) {
-        const bool slice_valid = evt.success() ||
-                                 (evt.export_failed() && printer_technology == ptFFF && this->background_process.finished());
+        // A support preview stops before the G-code, so it never makes the plate's slice valid.
+        const bool slice_valid = !evt.support_preview() &&
+                                 (evt.success() ||
+                                  (evt.export_failed() && printer_technology == ptFFF && this->background_process.finished()));
         this->background_process.get_current_plate()->update_slice_result_valid_state(slice_valid);
     }
 
@@ -13489,6 +13504,16 @@ void Plater::priv::on_process_completed(SlicingProcessCompletedEvent &evt)
     // the "Slice now" and "Export G-code" buttons based on their "out of bed" status.
     //BBS: remove this update here, will be updated in update_fff_scene later
     //this->object_list_changed();
+
+    if (evt.support_preview()) {
+        // Nothing reached the G-code viewer; show the supports in Prepare and leave the plate ready to slice.
+        m_is_slicing     = false;
+        exporting_status = ExportingStatus::NOT_EXPORTING;
+        if (evt.success())
+            show_support_preview();
+        main_frame->update_slice_print_status(MainFrame::eEventSliceUpdate, true);
+        return;
+    }
 
     // refresh preview
     if (view3D->is_dragging()) // updating scene now would interfere with the gizmo dragging
@@ -21259,6 +21284,14 @@ void Plater::reslice()
         _calib_pa_pattern_gen_gcode();
     }
 
+    // A running support preview would keep the worker busy, so start() below would not start the slice.
+    // Stop it; the slice continues from whatever object steps it finished. Its completion event is stale.
+    if (printer_technology() == ptFFF && p->background_process.running() && p->background_process.fff_print()->support_preview_run()) {
+        p->m_ignore_event = true;
+        p->background_process.stop();
+    }
+    hide_support_preview();
+
     if (printer_technology() == ptSLA) {
         for (auto& object : model().objects)
             if (object->sla_points_status == sla::PointsStatus::NoPoints)
@@ -21339,6 +21372,64 @@ void Plater::reslice()
     p->preview->reload_print();
 
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(": finished, started slicing for plate %1%") % p->partplate_list.get_curr_plate_index();
+}
+
+void Plater::preview_supports()
+{
+    if (printer_technology() != ptFFF || p->m_is_slicing)
+        return;
+    // Same refusals as reslice(): invalid data, a broken mixed filament, an editing gizmo, missing plugins.
+    if (p->process_completed_with_error == p->partplate_list.get_curr_plate_index() || sidebar().has_broken_mixed_filament() ||
+        get_view3D_canvas3D()->get_gizmos_manager().is_in_editing_mode(true) || refresh_missing_plugin_block())
+        return;
+    unsigned timeout_ms = 10000;
+    if (!stop_queue(this->get_ui_job_worker(), timeout_ms))
+        return;
+
+    unsigned int state = p->update_background_process(true);
+    if (state & priv::UPDATE_BACKGROUND_PROCESS_REFRESH_SCENE)
+        p->view3D->reload_scene(false);
+    // Validation errors are already on screen.
+    if ((state & priv::UPDATE_BACKGROUND_PROCESS_INVALID) != 0 || p->background_process.empty())
+        return;
+
+    if (p->background_process.fff_print()->is_step_done(posSupportMaterial)) {
+        // Supports are current (a finished slice, or an earlier preview): nothing to compute.
+        p->show_support_preview();
+        return;
+    }
+    PrintBase::TaskParams task;
+    task.to_object_step = int(posSupportMaterial);
+    p->background_process.set_task(task);
+    if (p->restart_background_process(state | priv::UPDATE_BACKGROUND_PROCESS_FORCE_RESTART))
+        p->m_is_slicing = true;
+    else
+        // Not started: drop the request so the next run is a full slice.
+        p->background_process.set_task(PrintBase::TaskParams());
+}
+
+void Plater::hide_support_preview()
+{
+    SupportPreview &preview = get_view3D_canvas3D()->get_support_preview();
+    if (preview.empty())
+        return;
+    preview.clear();
+    get_view3D_canvas3D()->set_as_dirty();
+}
+
+bool Plater::has_support_preview() const
+{
+    return !p->view3D->get_canvas3d()->get_support_preview().empty();
+}
+
+void Plater::priv::show_support_preview()
+{
+    GLCanvas3D *canvas = view3D->get_canvas3d();
+    if (canvas->get_support_preview().build(*background_process.fff_print()))
+        notification_manager->push_notification(_u8L("Supports are shown on the plate. Slice the plate to finish the G-code; it continues from these supports."));
+    else
+        notification_manager->push_notification(_u8L("No supports will be generated on this plate."));
+    canvas->set_as_dirty();
 }
 
 //BBS: add project slicing related logic
