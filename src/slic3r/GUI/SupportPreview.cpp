@@ -3,15 +3,19 @@
 #include "SupportPreview.hpp"
 
 #include "3DScene.hpp"
+#include "GLModel.hpp"
 #include "GLShader.hpp"
 #include "GUI_App.hpp"
 
 #include "libslic3r/ExtrusionEntity.hpp"
 #include "libslic3r/Layer.hpp"
+#include "libslic3r/Point.hpp"
 #include "libslic3r/Print.hpp"
 #include "libslic3r/libslic3r.h"
 
 #include <Eigen/Core>
+#include <memory>
+#include <utility>
 
 namespace Slic3r {
 namespace GUI {
