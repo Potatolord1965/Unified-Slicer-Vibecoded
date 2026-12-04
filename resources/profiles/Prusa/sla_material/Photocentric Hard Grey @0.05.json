@@ -1,0 +1,15 @@
+{
+	"type": "sla_material",
+	"name": "Photocentric Hard Grey @0.05",
+	"inherits": "common 0.05",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1_fast"
+	],
+	"exposure_time": "15",
+	"initial_exposure_time": "30",
+	"material_type": "Tough",
+	"material_vendor": "Photocentric",
+	"material_colour": "#808080"
+}

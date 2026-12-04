@@ -1,0 +1,16 @@
+{
+	"type": "sla_material",
+	"name": "BASF Ultracur3D ST 45 @0.05 SL1S",
+	"inherits": "0.05_sl1s",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1s_fast",
+		"legacy_fast"
+	],
+	"exposure_time": "3",
+	"initial_exposure_time": "25",
+	"material_type": "Tough",
+	"material_vendor": "BASF",
+	"material_colour": "#595959"
+}

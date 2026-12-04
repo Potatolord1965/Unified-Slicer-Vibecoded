@@ -1,0 +1,16 @@
+{
+	"type": "sla_material",
+	"name": "LOCTITE 3D IND475 @0.1 SL1S",
+	"inherits": "0.1_sl1s",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1s_fast",
+		"legacy_fast"
+	],
+	"exposure_time": "6.5",
+	"initial_exposure_time": "15",
+	"material_type": "Flexible",
+	"material_vendor": "Henkel",
+	"material_colour": "#FFFFFF"
+}

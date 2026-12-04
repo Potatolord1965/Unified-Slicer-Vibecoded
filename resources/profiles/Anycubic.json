@@ -1,6 +1,6 @@
 {
 	"name": "Anycubic",
-	"version": "02.04.00.10",
+	"version": "02.04.00.11",
 	"force_update": "0",
 	"description": "Anycubic configurations",
 	"machine_model_list": [
@@ -75,6 +75,22 @@
 		{
 			"name": "Anycubic Kobra X",
 			"sub_path": "machine/Anycubic Kobra X.json"
+		},
+		{
+			"name": "Anycubic Photon Mono",
+			"sub_path": "machine/Anycubic Photon Mono.json"
+		},
+		{
+			"name": "Anycubic Photon Mono SE",
+			"sub_path": "machine/Anycubic Photon Mono SE.json"
+		},
+		{
+			"name": "Anycubic Photon Mono X",
+			"sub_path": "machine/Anycubic Photon Mono X.json"
+		},
+		{
+			"name": "Anycubic Photon Mono X 6K",
+			"sub_path": "machine/Anycubic Photon Mono X 6K.json"
 		},
 		{
 			"name": "Anycubic Predator",
@@ -1413,6 +1429,74 @@
 		{
 			"name": "Anycubic i3 Mega S 0.4 nozzle",
 			"sub_path": "machine/Anycubic i3 Mega S 0.4 nozzle.json"
+		},
+		{
+			"name": "Anycubic Photon Mono SE resin",
+			"sub_path": "machine/Anycubic Photon Mono SE resin.json"
+		},
+		{
+			"name": "Anycubic Photon Mono X 6K resin",
+			"sub_path": "machine/Anycubic Photon Mono X 6K resin.json"
+		},
+		{
+			"name": "Anycubic Photon Mono X resin",
+			"sub_path": "machine/Anycubic Photon Mono X resin.json"
+		},
+		{
+			"name": "Anycubic Photon Mono resin",
+			"sub_path": "machine/Anycubic Photon Mono resin.json"
+		}
+	],
+	"sla_print_list": [
+		{
+			"name": "common print ANYCUBIC SLA",
+			"sub_path": "sla_print/common print ANYCUBIC SLA.json"
+		},
+		{
+			"name": "0.05 Normal @ANYCUBIC ABSTRACT",
+			"sub_path": "sla_print/0.05 Normal @ANYCUBIC ABSTRACT.json"
+		},
+		{
+			"name": "0.05 Normal @ANYCUBIC MONO",
+			"sub_path": "sla_print/0.05 Normal @ANYCUBIC MONO.json"
+		},
+		{
+			"name": "0.05 Normal @ANYCUBIC MONO SE",
+			"sub_path": "sla_print/0.05 Normal @ANYCUBIC MONO SE.json"
+		},
+		{
+			"name": "0.05 Normal @ANYCUBIC MONO X",
+			"sub_path": "sla_print/0.05 Normal @ANYCUBIC MONO X.json"
+		},
+		{
+			"name": "0.05 Normal @ANYCUBIC MONO X 6K",
+			"sub_path": "sla_print/0.05 Normal @ANYCUBIC MONO X 6K.json"
+		}
+	],
+	"sla_material_list": [
+		{
+			"name": "common ANYCUBIC SLA",
+			"sub_path": "sla_material/common ANYCUBIC SLA.json"
+		},
+		{
+			"name": "common 0.05 ANYCUBIC SLA",
+			"sub_path": "sla_material/common 0.05 ANYCUBIC SLA.json"
+		},
+		{
+			"name": "Anycubic Plant-based UV Resin Grey 23 @MONO 0.05",
+			"sub_path": "sla_material/Anycubic Plant-based UV Resin Grey 23 @MONO 0.05.json"
+		},
+		{
+			"name": "Anycubic Plant-based UV Resin Grey 28 @MONO 0.05",
+			"sub_path": "sla_material/Anycubic Plant-based UV Resin Grey 28 @MONO 0.05.json"
+		},
+		{
+			"name": "Anycubic Plant-based UV Resin Grey 30 @MONO 0.05",
+			"sub_path": "sla_material/Anycubic Plant-based UV Resin Grey 30 @MONO 0.05.json"
+		},
+		{
+			"name": "Generic Blue Resin @MONO 0.05",
+			"sub_path": "sla_material/Generic Blue Resin @MONO 0.05.json"
 		}
 	]
 }

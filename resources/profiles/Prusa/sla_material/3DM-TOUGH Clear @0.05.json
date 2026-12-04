@@ -1,0 +1,15 @@
+{
+	"type": "sla_material",
+	"name": "3DM-TOUGH Clear @0.05",
+	"inherits": "common 0.05",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1_fast"
+	],
+	"exposure_time": "15",
+	"initial_exposure_time": "30",
+	"material_type": "Tough",
+	"material_vendor": "3DM",
+	"material_colour": "#F8F8F8"
+}

@@ -1,0 +1,16 @@
+{
+	"type": "sla_material",
+	"name": "Siraya Tech Tenacious @0.05 SL1S",
+	"inherits": "0.05_sl1s",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1s_fast",
+		"legacy_fast"
+	],
+	"exposure_time": "2.7",
+	"initial_exposure_time": "28",
+	"material_type": "Tough",
+	"material_vendor": "Siraya Tech",
+	"material_colour": "#F8F8F8"
+}

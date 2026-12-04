@@ -480,6 +480,7 @@ int slice_all_printers(const std::string &vendor, const std::string &outdir)
     std::vector<std::pair<std::string, std::string>> printers; // (vendor name, preset name)
     for (const Preset &p : bundle.printers.get_presets()) {
         if (p.vendor == nullptr) continue;                 // skips the Default Printer
+        if (p.printer_technology() != ptFFF) continue;     // the slice check runs the FFF pipeline
         const std::string model   = p.config.opt_string("printer_model");
         const std::string variant = p.config.opt_string("printer_variant");
         if (model.empty() || variant.empty()) continue;    // skip non-instantiable base/common configs

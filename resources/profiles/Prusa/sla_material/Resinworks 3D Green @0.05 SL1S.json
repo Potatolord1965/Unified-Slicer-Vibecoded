@@ -1,0 +1,16 @@
+{
+	"type": "sla_material",
+	"name": "Resinworks 3D Green @0.05 SL1S",
+	"inherits": "0.05_sl1s",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1s_fast",
+		"legacy_fast"
+	],
+	"exposure_time": "7",
+	"initial_exposure_time": "25",
+	"material_type": "Tough",
+	"material_vendor": "Resinworks 3D",
+	"material_colour": "#00B900"
+}

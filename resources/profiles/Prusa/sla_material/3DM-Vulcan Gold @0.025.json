@@ -1,0 +1,15 @@
+{
+	"type": "sla_material",
+	"name": "3DM-Vulcan Gold @0.025",
+	"inherits": "common 0.025",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1_fast"
+	],
+	"exposure_time": "12",
+	"initial_exposure_time": "30",
+	"material_type": "Casting",
+	"material_vendor": "3DM",
+	"material_colour": "#B0B000"
+}

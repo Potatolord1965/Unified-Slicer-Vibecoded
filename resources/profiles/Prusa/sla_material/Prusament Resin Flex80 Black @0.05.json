@@ -1,0 +1,15 @@
+{
+	"type": "sla_material",
+	"name": "Prusament Resin Flex80 Black @0.05",
+	"inherits": "common 0.05",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1_fast"
+	],
+	"exposure_time": "10",
+	"initial_exposure_time": "30",
+	"material_type": "Flexible",
+	"material_vendor": "Prusa Polymers",
+	"material_colour": "#595959"
+}

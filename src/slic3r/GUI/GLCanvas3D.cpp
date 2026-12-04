@@ -3800,36 +3800,40 @@ void GLCanvas3D::reload_scene(bool refresh_immediately, bool force_full_scene_re
             auto clash_flag = construct_error_string(object_results, get_object_clashed_text());
             auto unprintable_flag= construct_extruder_unprintable_error(object_results, get_left_extruder_unprintable_text(), get_right_extruder_unprintable_text());
 
-            bool is_flushing_volume_valid = is_flushing_matrix_error();
-            _set_warning_notification(EWarning::FlushingVolumeZero, is_flushing_volume_valid);
-            _set_warning_notification(EWarning::ObjectClashed, clash_flag);
-            _set_warning_notification(EWarning::LeftExtruderPrintableError, unprintable_flag.first);
-            _set_warning_notification(EWarning::RightExtruderPrintableError, unprintable_flag.second);
-            //_set_warning_notification(EWarning::ObjectLimited, objectLimited);
-            //BBS: turn off the warning when fully outside
-            //_set_warning_notification(EWarning::ObjectOutside, fullyOut);
-            //if (printer_technology != ptSLA || !contained_min_one)
-            //    _set_warning_notification(EWarning::SlaSupportsOutside, false);
+            // Unified: the filament and nozzle checks read FFF keys a resin printer's config lacks.
+            const bool is_fff = wxGetApp().preset_bundle->printers.get_edited_preset().printer_technology() == ptFFF;
+            bool tpu_valid = true, filament_printable = true;
+            if (is_fff) {
+                bool is_flushing_volume_valid = is_flushing_matrix_error();
+                _set_warning_notification(EWarning::FlushingVolumeZero, is_flushing_volume_valid);
+                _set_warning_notification(EWarning::ObjectClashed, clash_flag);
+                _set_warning_notification(EWarning::LeftExtruderPrintableError, unprintable_flag.first);
+                _set_warning_notification(EWarning::RightExtruderPrintableError, unprintable_flag.second);
+                //_set_warning_notification(EWarning::ObjectLimited, objectLimited);
+                //BBS: turn off the warning when fully outside
+                //_set_warning_notification(EWarning::ObjectOutside, fullyOut);
+                //if (printer_technology != ptSLA || !contained_min_one)
+                //    _set_warning_notification(EWarning::SlaSupportsOutside, false);
 
-            auto full_config_temp = wxGetApp().preset_bundle->full_config();
-            bool tpu_valid = cur_plate->check_tpu_printable_status(full_config_temp, wxGetApp().preset_bundle->get_used_tpu_filaments(cur_plate->get_extruders(true)));
-            _set_warning_notification(EWarning::TPUPrintableError, !tpu_valid);
+                auto full_config_temp = wxGetApp().preset_bundle->full_config();
+                tpu_valid = cur_plate->check_tpu_printable_status(full_config_temp, wxGetApp().preset_bundle->get_used_tpu_filaments(cur_plate->get_extruders(true)));
+                _set_warning_notification(EWarning::TPUPrintableError, !tpu_valid);
 
-            bool filament_printable = cur_plate->check_filament_printable(full_config_temp, filament_printable_error_msg);
-            _set_warning_notification(EWarning::FilamentPrintableError, !filament_printable);
+                filament_printable = cur_plate->check_filament_printable(full_config_temp, filament_printable_error_msg);
+                _set_warning_notification(EWarning::FilamentPrintableError, !filament_printable);
 
-            bool mix_pla_and_petg = cur_plate->check_mixture_of_pla_and_petg(full_config_temp);
-            _set_warning_notification(EWarning::MixUsePLAAndPETG, !mix_pla_and_petg);
+                bool mix_pla_and_petg = cur_plate->check_mixture_of_pla_and_petg(full_config_temp);
+                _set_warning_notification(EWarning::MixUsePLAAndPETG, !mix_pla_and_petg);
 
-            bool single_extruder_mixed_risk = cur_plate->check_single_extruder_mixed_filament_risk(full_config_temp, get_single_extruder_mixed_filament_warning_text());
-            _set_warning_notification(EWarning::SingleExtruderMixedFilament, single_extruder_mixed_risk);
+                bool single_extruder_mixed_risk = cur_plate->check_single_extruder_mixed_filament_risk(full_config_temp, get_single_extruder_mixed_filament_warning_text());
+                _set_warning_notification(EWarning::SingleExtruderMixedFilament, single_extruder_mixed_risk);
 
-            bool filament_nozzle_compatible = cur_plate->check_compatible_of_nozzle_and_filament(full_config_temp, wxGetApp().preset_bundle->filament_presets, get_nozzle_filament_incompatible_text());
-            _set_warning_notification(EWarning::NozzleFilamentIncompatible, !filament_nozzle_compatible);
+                bool filament_nozzle_compatible = cur_plate->check_compatible_of_nozzle_and_filament(full_config_temp, wxGetApp().preset_bundle->filament_presets, get_nozzle_filament_incompatible_text());
+                _set_warning_notification(EWarning::NozzleFilamentIncompatible, !filament_nozzle_compatible);
 
-            bool filament_mixture_compatible = cur_plate->check_mixture_filament_compatible(full_config_temp, get_filament_mixture_warning_text());
-            _set_warning_notification(EWarning::MixtureFilamentIncompatible, !filament_mixture_compatible);
-
+                bool filament_mixture_compatible = cur_plate->check_mixture_filament_compatible(full_config_temp, get_filament_mixture_warning_text());
+                _set_warning_notification(EWarning::MixtureFilamentIncompatible, !filament_mixture_compatible);
+            }
             bool model_fits = contained_min_one && !m_model->objects.empty() && !partlyOut && object_results.filaments.empty() && tpu_valid && filament_printable;
             // Honor the missing-plugin block so this geometry-only path does not re-enable slicing
             // that Plater::validate_current_plate disabled (otherwise moving an object would briefly

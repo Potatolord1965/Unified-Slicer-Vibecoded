@@ -1,0 +1,10 @@
+{
+	"type": "sla_print",
+	"name": "0.1 Fast @SL1S",
+	"inherits": "SL1S",
+	"from": "system",
+	"instantiation": "true",
+	"layer_height": "0.1",
+	"support_head_front_diameter": "0.6",
+	"support_head_penetration": "0.6"
+}

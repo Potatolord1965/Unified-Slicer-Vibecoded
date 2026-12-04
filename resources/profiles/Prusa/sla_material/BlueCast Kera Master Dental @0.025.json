@@ -1,0 +1,15 @@
+{
+	"type": "sla_material",
+	"name": "BlueCast Kera Master Dental @0.025",
+	"inherits": "common 0.025",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1_fast"
+	],
+	"exposure_time": "6",
+	"initial_exposure_time": "45",
+	"material_type": "Medical",
+	"material_vendor": "BlueCast",
+	"material_colour": "#B0B000"
+}

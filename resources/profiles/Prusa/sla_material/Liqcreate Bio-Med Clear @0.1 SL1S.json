@@ -1,0 +1,18 @@
+{
+	"type": "sla_material",
+	"name": "Liqcreate Bio-Med Clear @0.1 SL1S",
+	"inherits": "0.1_sl1s",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1s_fast",
+		"legacy_fast"
+	],
+	"exposure_time": "8",
+	"initial_exposure_time": "60",
+	"material_type": "Medical",
+	"material_vendor": "Liqcreate",
+	"material_colour": "#F8F8F8",
+	"material_correction_x": "1.02",
+	"material_correction_y": "1.02"
+}

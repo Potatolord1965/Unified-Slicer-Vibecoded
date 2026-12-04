@@ -1,0 +1,15 @@
+{
+	"type": "sla_material",
+	"name": "Prusament Resin Tough Rich Black @0.025",
+	"inherits": "common 0.025",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1_fast"
+	],
+	"exposure_time": "5",
+	"initial_exposure_time": "35",
+	"material_type": "Tough",
+	"material_vendor": "Prusa Polymers",
+	"material_colour": "#595959"
+}

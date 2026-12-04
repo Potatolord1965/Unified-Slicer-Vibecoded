@@ -1,0 +1,15 @@
+{
+	"type": "sla_material",
+	"name": "BlueCast X10 @0.025",
+	"inherits": "common 0.025",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1_fast"
+	],
+	"exposure_time": "4",
+	"initial_exposure_time": "100",
+	"material_type": "Tough",
+	"material_vendor": "BlueCast",
+	"material_colour": "#007EFD"
+}

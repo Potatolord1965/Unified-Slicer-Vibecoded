@@ -146,7 +146,9 @@ PROFILE_SUBDIRS = ("filament", "process", "machine")
 # NOT the same thing as PROFILE_SUBDIRS above, and deliberately not merged with it:
 # machine_model is an index section whose files live in the machine/ directory, and
 # this order is the order the sections are rebuilt (and therefore written) in.
-PROFILE_TYPES = ("machine_model", "process", "filament", "machine")
+PROFILE_TYPES = ("machine_model", "process", "filament", "machine", "sla_print", "sla_material")
+# Resin (SLA) print and material presets. A bundle lists them only when it has some.
+SLA_PROFILE_TYPES = ("sla_print", "sla_material")
 
 # Data files that sit under a vendor bundle but are not presets: no name, no type.
 NON_PROFILE_FILES = {
@@ -1122,6 +1124,15 @@ def check_machine_default_materials(profiles_dir, vendor):
 
     available = (load_available_filament_profiles(profiles_dir, vendor)
                  | load_available_filament_profiles(profiles_dir, OFL))
+    # A resin printer's default materials are the bundle's resin presets.
+    resins = set()
+    for resin_file in _vendor_json_files(Path(profiles_dir) / vendor / "sla_material"):
+        try:
+            resin = load_json(resin_file)
+        except (ValueError, OSError):
+            continue
+        if isinstance(resin, dict) and "name" in resin:
+            resins.add(resin["name"])
 
     for file_path in _vendor_json_files(machine_dir):
         rel = file_path.relative_to(profiles_dir)
@@ -1144,9 +1155,10 @@ def check_machine_default_materials(profiles_dir, vendor):
             materials = [m.strip() for m in default_materials.split(";") if m.strip()]
         else:
             materials = [default_materials]
+        is_resin = str(data.get("machine_tech", "")).startswith("SL")
         for material in materials:
-            if material not in available:
-                print_error(f"Missing filament profile: '{material}' referenced in {rel}")
+            if material not in (resins if is_resin else available):
+                print_error(f"Missing {'resin' if is_resin else 'filament'} profile: '{material}' referenced in {rel}")
                 error_count += 1
     return error_count, 0
 
@@ -2895,6 +2907,8 @@ def build_index_sections(profiles_dir, vendor, profile_types=None):
             by_name[name].append(entry["sub_path"])
             entries.append(entry)
 
+        if profile_type in SLA_PROFILE_TYPES and not entries:
+            continue
         # inherits/include were ordering input only; the index holds name and sub_path
         sections[profile_type + "_list"] = [{"name": e["name"], "sub_path": e["sub_path"]}
                                             for e in topological_sort(entries)]

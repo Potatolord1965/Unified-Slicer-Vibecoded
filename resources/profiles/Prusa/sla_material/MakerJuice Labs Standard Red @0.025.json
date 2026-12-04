@@ -1,0 +1,15 @@
+{
+	"type": "sla_material",
+	"name": "MakerJuice Labs Standard Red @0.025",
+	"inherits": "common 0.025",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1_fast"
+	],
+	"exposure_time": "9",
+	"initial_exposure_time": "35",
+	"material_type": "Tough",
+	"material_vendor": "MakerJuice Labs",
+	"material_colour": "#EC0000"
+}

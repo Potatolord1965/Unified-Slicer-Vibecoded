@@ -1,0 +1,13 @@
+{
+	"type": "sla_material",
+	"name": "Anycubic Plant-based UV Resin Grey 28 @MONO 0.05",
+	"inherits": "common 0.05 ANYCUBIC SLA",
+	"from": "system",
+	"instantiation": "true",
+	"exposure_time": "2",
+	"initial_exposure_time": "28",
+	"material_type": "Plant-Based",
+	"material_vendor": "Anycubic",
+	"material_colour": "#808080",
+	"compatible_printers_condition": "printer_model==\"Anycubic Photon Mono X\""
+}

@@ -520,19 +520,45 @@ void ParamsPanel::create_layout()
 
 void ParamsPanel::rebuild_panels()
 {
+    const wxPanel* shown_tab = m_current_tab;
     refresh_tabs();
     free_sizers();
     create_layout();
+    // The shown tab went with a printer technology change: show its counterpart.
+    if (shown_tab != nullptr && m_current_tab == nullptr) {
+        select_default_tab();
+        // The page view still holds the dropped tab's page: show the new tab's own.
+        if (Tab *tab = dynamic_cast<Tab *>(m_current_tab))
+            tab->restore_last_select_item();
+    }
 }
 
 void ParamsPanel::refresh_tabs()
 {
     auto& tabs_list = wxGetApp().tabs_list;
     auto print_tech = wxGetApp().preset_bundle->printers.get_selected_preset().printer_technology();
+    // Unified: a resin printer swaps the process and filament tabs for the resin ones, so the
+    // tabs of the other technology are hidden and dropped from the layout.
+    m_tab_print = nullptr;
+    m_tab_filament = nullptr;
+    for (auto tab : tabs_list) {
+        if (tab->GetParent() != this || tab->type() == Preset::TYPE_PRINTER)
+            continue;
+        if (!tab->supports_printer_technology(print_tech)) {
+            // Its page shares the page view with the shown tab: release the page's controls now,
+            // or the hidden tab keeps fields whose windows the shown tab's page destroys.
+            if (m_current_tab == tab) {
+                tab->clear_pages();
+                m_current_tab = nullptr;
+            }
+            tab->Hide();
+        }
+    }
     for (auto tab : tabs_list)
         if (tab->supports_printer_technology(print_tech))
         {
             if (tab->GetParent() != this) continue;
+            tab->Show();
             switch (tab->type())
             {
                 case Preset::TYPE_PRINT:
@@ -660,7 +686,7 @@ void ParamsPanel::set_active_tab(wxPanel* tab)
     }
     m_left_sizer->Layout();
     if (auto dialog = dynamic_cast<wxDialog*>(GetParent())) {
-        wxString title = cur_tab->type() == Preset::TYPE_FILAMENT ? _L("Material settings") : _L("Printer settings");
+        wxString title = cur_tab->type() == Preset::TYPE_FILAMENT || cur_tab->type() == Preset::TYPE_SLA_MATERIAL ? _L("Material settings") : _L("Printer settings");
         dialog->SetTitle(title);
     }
 

@@ -1,0 +1,7 @@
+{
+	"type": "sla_material",
+	"name": "sl1s_fast",
+	"from": "system",
+	"instantiation": "false",
+	"material_print_speed": "slow"
+}

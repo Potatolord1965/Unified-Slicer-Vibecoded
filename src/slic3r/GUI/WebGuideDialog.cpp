@@ -119,6 +119,7 @@ static json guide_strings()
         {"search", _u8L("Search")},
         {"custom_printer", _u8L("Custom Printer")},
         {"nozzle", _u8L("Nozzle")},
+        {"resin_printer", _u8L("Resin printer")},
         {"create", _u8L("Create")},
         {"check_new_printers", _u8L("Check for new printers")},
         {"printer_required", _u8L("At least one printer must be selected.")},
@@ -1825,6 +1826,8 @@ int GuideFrame::LoadProfileFamily(std::string strVendor, std::string strFilePath
             StringReplace(NozzleOpt, " ", "");
             OneModel["nozzle_diameter"] = NozzleOpt;
             OneModel["materials"]       = pm["default_materials"];
+            // Unified: a resin printer has no nozzle; the guide labels its card instead.
+            OneModel["technology"]      = pm.value("machine_tech", std::string("FFF"));
 
             // wxString strCoverPath = wxString::Format("%s\\%s\\%s_cover.png", strFolder, strVendor, std::string(s1.mb_str()));
             std::string cover_file = s1 + "_cover.png";

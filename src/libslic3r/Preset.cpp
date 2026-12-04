@@ -664,6 +664,10 @@ std::string  Preset::get_type_string(Preset::Type type)
             return PRESET_PRINT_NAME;
         case Preset::Type::TYPE_PRINTER:
             return PRESET_PRINTER_NAME;
+        case Preset::Type::TYPE_SLA_PRINT:
+            return "sla_print";
+        case Preset::Type::TYPE_SLA_MATERIAL:
+            return "sla_material";
         case Preset::Type::TYPE_PHYSICAL_PRINTER:
             return "physical_printer";
         case Preset::Type::TYPE_INVALID:
@@ -1835,6 +1839,12 @@ static std::vector<std::string> s_Preset_sla_printer_options {
     "gamma_correction",
     "min_exposure_time", "max_exposure_time",
     "min_initial_exposure_time", "max_initial_exposure_time",
+    // Unified: what a resin printer needs to sit in the same printer list as the FFF ones,
+    // be sent to over the network and pick its own default print and resin profiles.
+    "printer_model", "printer_variant", "printer_notes", "thumbnails",
+    "default_sla_print_profile", "default_sla_material_profile",
+    "host_type", "print_host", "print_host_webui", "printhost_apikey", "printhost_cafile", "printhost_port",
+    "printhost_authorization_type", "printhost_user", "printhost_password", "printhost_ssl_ignore_revoke", "printer_agent",
     "inherits"
 };
 

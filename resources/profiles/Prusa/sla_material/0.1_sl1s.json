@@ -1,0 +1,12 @@
+{
+	"type": "sla_material",
+	"name": "0.1_sl1s",
+	"inherits": "sla_material_common",
+	"from": "system",
+	"instantiation": "false",
+	"compatible_prints_condition": "layer_height == 0.1",
+	"compatible_printers_condition": "printer_model==\"Prusa SL1S SPEED\"",
+	"exposure_time": "2.6",
+	"initial_exposure_time": "25",
+	"initial_layer_height": "0.1"
+}

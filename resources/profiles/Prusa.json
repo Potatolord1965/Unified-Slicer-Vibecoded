@@ -1,6 +1,6 @@
 {
 	"name": "Prusa",
-	"version": "02.04.00.19",
+	"version": "02.04.00.20",
 	"force_update": "0",
 	"description": "Prusa configurations",
 	"machine_model_list": [
@@ -67,6 +67,14 @@
 		{
 			"name": "Prusa MK4S HF",
 			"sub_path": "machine/Prusa MK4S HF.json"
+		},
+		{
+			"name": "Prusa SL1",
+			"sub_path": "machine/Prusa SL1.json"
+		},
+		{
+			"name": "Prusa SL1S SPEED",
+			"sub_path": "machine/Prusa SL1S SPEED.json"
 		},
 		{
 			"name": "Prusa XL",
@@ -3329,6 +3337,1954 @@
 		{
 			"name": "Prusa MK4S HF0.8 nozzle",
 			"sub_path": "machine/Prusa MK4S HF0.8 nozzle.json"
+		},
+		{
+			"name": "Prusa SL1 resin",
+			"sub_path": "machine/Prusa SL1 resin.json"
+		},
+		{
+			"name": "Prusa SL1S SPEED resin",
+			"sub_path": "machine/Prusa SL1S SPEED resin.json"
+		}
+	],
+	"sla_print_list": [
+		{
+			"name": "sla_print_common",
+			"sub_path": "sla_print/sla_print_common.json"
+		},
+		{
+			"name": "0.025 UltraDetail",
+			"sub_path": "sla_print/0.025 UltraDetail.json"
+		},
+		{
+			"name": "0.05 Normal",
+			"sub_path": "sla_print/0.05 Normal.json"
+		},
+		{
+			"name": "0.1 Fast",
+			"sub_path": "sla_print/0.1 Fast.json"
+		},
+		{
+			"name": "SL1S",
+			"sub_path": "sla_print/SL1S.json"
+		},
+		{
+			"name": "0.025 UltraDetail @SL1S",
+			"sub_path": "sla_print/0.025 UltraDetail @SL1S.json"
+		},
+		{
+			"name": "0.05 Normal @SL1S",
+			"sub_path": "sla_print/0.05 Normal @SL1S.json"
+		},
+		{
+			"name": "0.1 Fast @SL1S",
+			"sub_path": "sla_print/0.1 Fast @SL1S.json"
+		}
+	],
+	"sla_material_list": [
+		{
+			"name": "legacy_fast",
+			"sub_path": "sla_material/legacy_fast.json"
+		},
+		{
+			"name": "sl1_fast",
+			"sub_path": "sla_material/sl1_fast.json"
+		},
+		{
+			"name": "sl1s_fast",
+			"sub_path": "sla_material/sl1s_fast.json"
+		},
+		{
+			"name": "sl1s_slow",
+			"sub_path": "sla_material/sl1s_slow.json"
+		},
+		{
+			"name": "sla_material_common",
+			"sub_path": "sla_material/sla_material_common.json"
+		},
+		{
+			"name": "0.025_sl1s",
+			"sub_path": "sla_material/0.025_sl1s.json"
+		},
+		{
+			"name": "0.05_sl1s",
+			"sub_path": "sla_material/0.05_sl1s.json"
+		},
+		{
+			"name": "0.1_sl1s",
+			"sub_path": "sla_material/0.1_sl1s.json"
+		},
+		{
+			"name": "common 0.025",
+			"sub_path": "sla_material/common 0.025.json"
+		},
+		{
+			"name": "common 0.035",
+			"sub_path": "sla_material/common 0.035.json"
+		},
+		{
+			"name": "common 0.05",
+			"sub_path": "sla_material/common 0.05.json"
+		},
+		{
+			"name": "common 0.1",
+			"sub_path": "sla_material/common 0.1.json"
+		},
+		{
+			"name": "3DJake Blue @0.025 SL1S",
+			"sub_path": "sla_material/3DJake Blue @0.025 SL1S.json"
+		},
+		{
+			"name": "3DM-ABS Orange @0.025 SL1S",
+			"sub_path": "sla_material/3DM-ABS Orange @0.025 SL1S.json"
+		},
+		{
+			"name": "3DM-TOUGH Clear @0.025 SL1S",
+			"sub_path": "sla_material/3DM-TOUGH Clear @0.025 SL1S.json"
+		},
+		{
+			"name": "Ameralabs TGM-7 LED @0.025 SL1S",
+			"sub_path": "sla_material/Ameralabs TGM-7 LED @0.025 SL1S.json"
+		},
+		{
+			"name": "BASF Ultracur3D EL 150 Black @0.025 SL1S",
+			"sub_path": "sla_material/BASF Ultracur3D EL 150 Black @0.025 SL1S.json"
+		},
+		{
+			"name": "BASF Ultracur3D FL 300 Black @0.025 SL1S",
+			"sub_path": "sla_material/BASF Ultracur3D FL 300 Black @0.025 SL1S.json"
+		},
+		{
+			"name": "BASF Ultracur3D RG 35 @0.025 SL1S",
+			"sub_path": "sla_material/BASF Ultracur3D RG 35 @0.025 SL1S.json"
+		},
+		{
+			"name": "BASF Ultracur3D ST 45 @0.025 SL1S",
+			"sub_path": "sla_material/BASF Ultracur3D ST 45 @0.025 SL1S.json"
+		},
+		{
+			"name": "BASF Ultracur3D ST 45 M @0.025 SL1S",
+			"sub_path": "sla_material/BASF Ultracur3D ST 45 M @0.025 SL1S.json"
+		},
+		{
+			"name": "BASF Ultracur3D ST 80 @0.025 SL1S",
+			"sub_path": "sla_material/BASF Ultracur3D ST 80 @0.025 SL1S.json"
+		},
+		{
+			"name": "BASF Ultracur3D ST 80 Black @0.025 SL1S",
+			"sub_path": "sla_material/BASF Ultracur3D ST 80 Black @0.025 SL1S.json"
+		},
+		{
+			"name": "BASF Ultracur3D ST 80 White @0.025 SL1S",
+			"sub_path": "sla_material/BASF Ultracur3D ST 80 White @0.025 SL1S.json"
+		},
+		{
+			"name": "BlueCast X-One @0.025 SL1S",
+			"sub_path": "sla_material/BlueCast X-One @0.025 SL1S.json"
+		},
+		{
+			"name": "DruckWege Type D Dental Model @0.025 SL1S",
+			"sub_path": "sla_material/DruckWege Type D Dental Model @0.025 SL1S.json"
+		},
+		{
+			"name": "DruckWege Type D Standard Pigmentfrei Clear @0.025 SL1S",
+			"sub_path": "sla_material/DruckWege Type D Standard Pigmentfrei Clear @0.025 SL1S.json"
+		},
+		{
+			"name": "DruckWege Type D Standard White @0.025 SL1S",
+			"sub_path": "sla_material/DruckWege Type D Standard White @0.025 SL1S.json"
+		},
+		{
+			"name": "Liqcreate Clear Impact @0.025 SL1S",
+			"sub_path": "sla_material/Liqcreate Clear Impact @0.025 SL1S.json"
+		},
+		{
+			"name": "Liqcreate Premium Model @0.025 SL1S",
+			"sub_path": "sla_material/Liqcreate Premium Model @0.025 SL1S.json"
+		},
+		{
+			"name": "Liqcreate Strong X @0.025 SL1S",
+			"sub_path": "sla_material/Liqcreate Strong X @0.025 SL1S.json"
+		},
+		{
+			"name": "Liqcreate Wax Castable @0.025 SL1S",
+			"sub_path": "sla_material/Liqcreate Wax Castable @0.025 SL1S.json"
+		},
+		{
+			"name": "Peopoly Deft White @0.025 SL1S",
+			"sub_path": "sla_material/Peopoly Deft White @0.025 SL1S.json"
+		},
+		{
+			"name": "Peopoly Neo Clear @0.025 SL1S",
+			"sub_path": "sla_material/Peopoly Neo Clear @0.025 SL1S.json"
+		},
+		{
+			"name": "PrimaCreator Flex Clear @0.025 SL1S",
+			"sub_path": "sla_material/PrimaCreator Flex Clear @0.025 SL1S.json"
+		},
+		{
+			"name": "PrimaCreator Tough Clear @0.025 SL1S",
+			"sub_path": "sla_material/PrimaCreator Tough Clear @0.025 SL1S.json"
+		},
+		{
+			"name": "PrimaCreator Tough Light Grey @0.025 SL1S",
+			"sub_path": "sla_material/PrimaCreator Tough Light Grey @0.025 SL1S.json"
+		},
+		{
+			"name": "PrimaCreator Tough White @0.025 SL1S",
+			"sub_path": "sla_material/PrimaCreator Tough White @0.025 SL1S.json"
+		},
+		{
+			"name": "PrimaCreator Water Washable Transparent @0.025 SL1S",
+			"sub_path": "sla_material/PrimaCreator Water Washable Transparent @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Herbal Green @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Herbal Green @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Ivory White @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Ivory White @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Magma Red @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Magma Red @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Natural Yellow @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Natural Yellow @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Obsidian Black @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Obsidian Black @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Sapphire Blue @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Sapphire Blue @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Flex Anatomic Red @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Flex Anatomic Red @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Flex Gingiva Mask @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Flex Gingiva Mask @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Flex80 Black @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Flex80 Black @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Flex80 Transparent Clear @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Flex80 Transparent Clear @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Flex80 White @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Flex80 White @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Alabaster White @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Alabaster White @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Anthracite Grey @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Anthracite Grey @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Brick Red @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Brick Red @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Bright Cyan @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Bright Cyan @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Bright Magenta @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Bright Magenta @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Bright Yellow @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Bright Yellow @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Classic Red @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Classic Red @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Grass Green @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Grass Green @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Neutral Beige @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Neutral Beige @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Prusa Orange @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Prusa Orange @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Rich Black @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Rich Black @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Sandstone @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Sandstone @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Solid Grey @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Solid Grey @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Terra Brown @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Terra Brown @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Transparent Amber @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Transparent Amber @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Transparent Clear @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Transparent Clear @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Transparent Green @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Transparent Green @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Transparent Red @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Transparent Red @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Ultra Violet @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Ultra Violet @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Anthracite Grey @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Anthracite Grey @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Brick Red @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Brick Red @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Bright Yellow @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Bright Yellow @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Classic Red @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Classic Red @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Grass Green @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Grass Green @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Prusa Orange @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Prusa Orange @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Rich Black @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Rich Black @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Sandstone Model @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Sandstone Model @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Terra Brown @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Terra Brown @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Transparent Amber @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Transparent Amber @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Transparent Green @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Transparent Green @0.025 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Transparent Red @0.025 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Transparent Red @0.025 SL1S.json"
+		},
+		{
+			"name": "Resinworks 3D Green @0.025 SL1S",
+			"sub_path": "sla_material/Resinworks 3D Green @0.025 SL1S.json"
+		},
+		{
+			"name": "3DJake Blue @0.05 SL1S",
+			"sub_path": "sla_material/3DJake Blue @0.05 SL1S.json"
+		},
+		{
+			"name": "3DM-ABS @0.05 SL1S",
+			"sub_path": "sla_material/3DM-ABS @0.05 SL1S.json"
+		},
+		{
+			"name": "3DM-ABS Orange @0.05 SL1S",
+			"sub_path": "sla_material/3DM-ABS Orange @0.05 SL1S.json"
+		},
+		{
+			"name": "3DM-DENT @0.05 SL1S",
+			"sub_path": "sla_material/3DM-DENT @0.05 SL1S.json"
+		},
+		{
+			"name": "3DM-HR Green @0.05 SL1S",
+			"sub_path": "sla_material/3DM-HR Green @0.05 SL1S.json"
+		},
+		{
+			"name": "3DM-HR Red Wine @0.05 SL1S",
+			"sub_path": "sla_material/3DM-HR Red Wine @0.05 SL1S.json"
+		},
+		{
+			"name": "3DM-TOUGH Clear @0.05 SL1S",
+			"sub_path": "sla_material/3DM-TOUGH Clear @0.05 SL1S.json"
+		},
+		{
+			"name": "3DM-Vulcan Gold @0.05 SL1S",
+			"sub_path": "sla_material/3DM-Vulcan Gold @0.05 SL1S.json"
+		},
+		{
+			"name": "3DM-XPRO White @0.05 SL1S",
+			"sub_path": "sla_material/3DM-XPRO White @0.05 SL1S.json"
+		},
+		{
+			"name": "ALTANA Cubic Ink High Performance 4-1000 VP-V0 @0.05 SL1S",
+			"sub_path": "sla_material/ALTANA Cubic Ink High Performance 4-1000 VP-V0 @0.05 SL1S.json"
+		},
+		{
+			"name": "ALTANA Cubic Ink High Performance 4-2100 VP @0.05 SL1S",
+			"sub_path": "sla_material/ALTANA Cubic Ink High Performance 4-2100 VP @0.05 SL1S.json"
+		},
+		{
+			"name": "ALTANA Cubic Ink High Performance 4-2800 VP-ESD black @0.05 SL1S",
+			"sub_path": "sla_material/ALTANA Cubic Ink High Performance 4-2800 VP-ESD black @0.05 SL1S.json"
+		},
+		{
+			"name": "Ameralabs AMD 3 LED @0.05 SL1S",
+			"sub_path": "sla_material/Ameralabs AMD 3 LED @0.05 SL1S.json"
+		},
+		{
+			"name": "Ameralabs TGM-7 LED @0.05 SL1S",
+			"sub_path": "sla_material/Ameralabs TGM-7 LED @0.05 SL1S.json"
+		},
+		{
+			"name": "Asiga Denta Model @0.05 SL1S",
+			"sub_path": "sla_material/Asiga Denta Model @0.05 SL1S.json"
+		},
+		{
+			"name": "Asiga PlasGRAY @0.05 SL1S",
+			"sub_path": "sla_material/Asiga PlasGRAY @0.05 SL1S.json"
+		},
+		{
+			"name": "BASF Ultracur3D EL 150 Black @0.05 SL1S",
+			"sub_path": "sla_material/BASF Ultracur3D EL 150 Black @0.05 SL1S.json"
+		},
+		{
+			"name": "BASF Ultracur3D FL 300 Black @0.05 SL1S",
+			"sub_path": "sla_material/BASF Ultracur3D FL 300 Black @0.05 SL1S.json"
+		},
+		{
+			"name": "BASF Ultracur3D RG 35 @0.05 SL1S",
+			"sub_path": "sla_material/BASF Ultracur3D RG 35 @0.05 SL1S.json"
+		},
+		{
+			"name": "BASF Ultracur3D ST 45 @0.05 SL1S",
+			"sub_path": "sla_material/BASF Ultracur3D ST 45 @0.05 SL1S.json"
+		},
+		{
+			"name": "BASF Ultracur3D ST 45 M @0.05 SL1S",
+			"sub_path": "sla_material/BASF Ultracur3D ST 45 M @0.05 SL1S.json"
+		},
+		{
+			"name": "BASF Ultracur3D ST 80 @0.05 SL1S",
+			"sub_path": "sla_material/BASF Ultracur3D ST 80 @0.05 SL1S.json"
+		},
+		{
+			"name": "BASF Ultracur3D ST 80 Black @0.05 SL1S",
+			"sub_path": "sla_material/BASF Ultracur3D ST 80 Black @0.05 SL1S.json"
+		},
+		{
+			"name": "BASF Ultracur3D ST 80 White @0.05 SL1S",
+			"sub_path": "sla_material/BASF Ultracur3D ST 80 White @0.05 SL1S.json"
+		},
+		{
+			"name": "BlueCast EcoGray @0.05 SL1S",
+			"sub_path": "sla_material/BlueCast EcoGray @0.05 SL1S.json"
+		},
+		{
+			"name": "BlueCast Phrozen Wax @0.05 SL1S",
+			"sub_path": "sla_material/BlueCast Phrozen Wax @0.05 SL1S.json"
+		},
+		{
+			"name": "BlueCast X-One @0.05 SL1S",
+			"sub_path": "sla_material/BlueCast X-One @0.05 SL1S.json"
+		},
+		{
+			"name": "Dragon Resin Metalshine Brass @0.05 SL1S",
+			"sub_path": "sla_material/Dragon Resin Metalshine Brass @0.05 SL1S.json"
+		},
+		{
+			"name": "Dragon Resin Metalshine Dark Brass @0.05 SL1S",
+			"sub_path": "sla_material/Dragon Resin Metalshine Dark Brass @0.05 SL1S.json"
+		},
+		{
+			"name": "Dragon Resin Metalshine Metal Grey @0.05 SL1S",
+			"sub_path": "sla_material/Dragon Resin Metalshine Metal Grey @0.05 SL1S.json"
+		},
+		{
+			"name": "DruckWege Type D Dental Model @0.05 SL1S",
+			"sub_path": "sla_material/DruckWege Type D Dental Model @0.05 SL1S.json"
+		},
+		{
+			"name": "DruckWege Type D Standard Pigmentfrei Clear @0.05 SL1S",
+			"sub_path": "sla_material/DruckWege Type D Standard Pigmentfrei Clear @0.05 SL1S.json"
+		},
+		{
+			"name": "DruckWege Type D Standard White @0.05 SL1S",
+			"sub_path": "sla_material/DruckWege Type D Standard White @0.05 SL1S.json"
+		},
+		{
+			"name": "Esun Bio-Photopolymer Resin White @0.05 SL1S",
+			"sub_path": "sla_material/Esun Bio-Photopolymer Resin White @0.05 SL1S.json"
+		},
+		{
+			"name": "Esun Standard Resin Black @0.05 SL1S",
+			"sub_path": "sla_material/Esun Standard Resin Black @0.05 SL1S.json"
+		},
+		{
+			"name": "FunToDo Ash Grey @0.05 SL1S",
+			"sub_path": "sla_material/FunToDo Ash Grey @0.05 SL1S.json"
+		},
+		{
+			"name": "FunToDo Industrial Blend Unpigmented @0.05 SL1S",
+			"sub_path": "sla_material/FunToDo Industrial Blend Unpigmented @0.05 SL1S.json"
+		},
+		{
+			"name": "FunToDo Snow White @0.05 SL1S",
+			"sub_path": "sla_material/FunToDo Snow White @0.05 SL1S.json"
+		},
+		{
+			"name": "Harz Labs Basic Resin Red @0.05 SL1S",
+			"sub_path": "sla_material/Harz Labs Basic Resin Red @0.05 SL1S.json"
+		},
+		{
+			"name": "Harz Labs Model Resin Black @0.05 SL1S",
+			"sub_path": "sla_material/Harz Labs Model Resin Black @0.05 SL1S.json"
+		},
+		{
+			"name": "Harz Labs Model Resin Cherry @0.05 SL1S",
+			"sub_path": "sla_material/Harz Labs Model Resin Cherry @0.05 SL1S.json"
+		},
+		{
+			"name": "LOCTITE 3D 3843 HDT60 High Toughness @0.05 SL1S",
+			"sub_path": "sla_material/LOCTITE 3D 3843 HDT60 High Toughness @0.05 SL1S.json"
+		},
+		{
+			"name": "LOCTITE 3D IND475 @0.05 SL1S",
+			"sub_path": "sla_material/LOCTITE 3D IND475 @0.05 SL1S.json"
+		},
+		{
+			"name": "LOCTITE 3D PRO476 @0.05 SL1S",
+			"sub_path": "sla_material/LOCTITE 3D PRO476 @0.05 SL1S.json"
+		},
+		{
+			"name": "Liqcreate Bio-Med Clear @0.05 SL1S",
+			"sub_path": "sla_material/Liqcreate Bio-Med Clear @0.05 SL1S.json"
+		},
+		{
+			"name": "Liqcreate Clear Impact @0.05 SL1S",
+			"sub_path": "sla_material/Liqcreate Clear Impact @0.05 SL1S.json"
+		},
+		{
+			"name": "Liqcreate Dental Model Pro Beige @0.05 SL1S",
+			"sub_path": "sla_material/Liqcreate Dental Model Pro Beige @0.05 SL1S.json"
+		},
+		{
+			"name": "Liqcreate Dental Model Pro Grey @0.05 SL1S",
+			"sub_path": "sla_material/Liqcreate Dental Model Pro Grey @0.05 SL1S.json"
+		},
+		{
+			"name": "Liqcreate Flexible-X @0.05 SL1S",
+			"sub_path": "sla_material/Liqcreate Flexible-X @0.05 SL1S.json"
+		},
+		{
+			"name": "Liqcreate Premium Model @0.05 SL1S",
+			"sub_path": "sla_material/Liqcreate Premium Model @0.05 SL1S.json"
+		},
+		{
+			"name": "Liqcreate Strong X @0.05 SL1S",
+			"sub_path": "sla_material/Liqcreate Strong X @0.05 SL1S.json"
+		},
+		{
+			"name": "Liqcreate Tough-X @0.05 SL1S",
+			"sub_path": "sla_material/Liqcreate Tough-X @0.05 SL1S.json"
+		},
+		{
+			"name": "Liqcreate Wax Castable @0.05 SL1S",
+			"sub_path": "sla_material/Liqcreate Wax Castable @0.05 SL1S.json"
+		},
+		{
+			"name": "Monocure 3D Black Rapid Resin @0.05 SL1S",
+			"sub_path": "sla_material/Monocure 3D Black Rapid Resin @0.05 SL1S.json"
+		},
+		{
+			"name": "Monocure 3D Blue Rapid Resin @0.05 SL1S",
+			"sub_path": "sla_material/Monocure 3D Blue Rapid Resin @0.05 SL1S.json"
+		},
+		{
+			"name": "Monocure 3D Clear Rapid Resin @0.05 SL1S",
+			"sub_path": "sla_material/Monocure 3D Clear Rapid Resin @0.05 SL1S.json"
+		},
+		{
+			"name": "Monocure 3D Grey Rapid Resin @0.05 SL1S",
+			"sub_path": "sla_material/Monocure 3D Grey Rapid Resin @0.05 SL1S.json"
+		},
+		{
+			"name": "Monocure 3D White Rapid Resin @0.05 SL1S",
+			"sub_path": "sla_material/Monocure 3D White Rapid Resin @0.05 SL1S.json"
+		},
+		{
+			"name": "NextDent Cast Purple @0.05 SL1S",
+			"sub_path": "sla_material/NextDent Cast Purple @0.05 SL1S.json"
+		},
+		{
+			"name": "NextDent Model 2.0 Grey @0.05 SL1S",
+			"sub_path": "sla_material/NextDent Model 2.0 Grey @0.05 SL1S.json"
+		},
+		{
+			"name": "Peopoly Deft White @0.05 SL1S",
+			"sub_path": "sla_material/Peopoly Deft White @0.05 SL1S.json"
+		},
+		{
+			"name": "Peopoly Neo Clear @0.05 SL1S",
+			"sub_path": "sla_material/Peopoly Neo Clear @0.05 SL1S.json"
+		},
+		{
+			"name": "Photocentric Hard Grey @0.05 SL1S",
+			"sub_path": "sla_material/Photocentric Hard Grey @0.05 SL1S.json"
+		},
+		{
+			"name": "PrimaCreator Flex Clear @0.05 SL1S",
+			"sub_path": "sla_material/PrimaCreator Flex Clear @0.05 SL1S.json"
+		},
+		{
+			"name": "PrimaCreator Tough Clear @0.05 SL1S",
+			"sub_path": "sla_material/PrimaCreator Tough Clear @0.05 SL1S.json"
+		},
+		{
+			"name": "PrimaCreator Tough Light Grey @0.05 SL1S",
+			"sub_path": "sla_material/PrimaCreator Tough Light Grey @0.05 SL1S.json"
+		},
+		{
+			"name": "PrimaCreator Tough White @0.05 SL1S",
+			"sub_path": "sla_material/PrimaCreator Tough White @0.05 SL1S.json"
+		},
+		{
+			"name": "PrimaCreator Water Washable Transparent @0.05 SL1S",
+			"sub_path": "sla_material/PrimaCreator Water Washable Transparent @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Herbal Green @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Herbal Green @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Ivory White @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Ivory White @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Magma Red @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Magma Red @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Natural Yellow @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Natural Yellow @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Obsidian Black @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Obsidian Black @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Sapphire Blue @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Sapphire Blue @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Flex Anatomic Red @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Flex Anatomic Red @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Flex Gingiva Mask @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Flex Gingiva Mask @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Flex80 Black @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Flex80 Black @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Flex80 Transparent Clear @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Flex80 Transparent Clear @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Flex80 White @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Flex80 White @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Alabaster White @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Alabaster White @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Anthracite Grey @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Anthracite Grey @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Brick Red @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Brick Red @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Bright Cyan @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Bright Cyan @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Bright Magenta @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Bright Magenta @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Bright Yellow @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Bright Yellow @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Classic Red @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Classic Red @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Grass Green @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Grass Green @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Neutral Beige @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Neutral Beige @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Prusa Orange @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Prusa Orange @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Rich Black @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Rich Black @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Sandstone @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Sandstone @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Solid Grey @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Solid Grey @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Terra Brown @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Terra Brown @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Transparent Amber @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Transparent Amber @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Transparent Clear @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Transparent Clear @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Transparent Green @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Transparent Green @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Transparent Red @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Transparent Red @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Ultra Violet @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Ultra Violet @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Anthracite Grey @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Anthracite Grey @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Brick Red @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Brick Red @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Bright Yellow @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Bright Yellow @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Classic Red @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Classic Red @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Grass Green @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Grass Green @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Prusa Orange @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Prusa Orange @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Rich Black @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Rich Black @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Sandstone Model @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Sandstone Model @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Terra Brown @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Terra Brown @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Transparent Amber @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Transparent Amber @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Transparent Green @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Transparent Green @0.05 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Transparent Red @0.05 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Transparent Red @0.05 SL1S.json"
+		},
+		{
+			"name": "Resinworks 3D Green @0.05 SL1S",
+			"sub_path": "sla_material/Resinworks 3D Green @0.05 SL1S.json"
+		},
+		{
+			"name": "Resinworks 3D Violet @0.05 SL1S",
+			"sub_path": "sla_material/Resinworks 3D Violet @0.05 SL1S.json"
+		},
+		{
+			"name": "Siraya Tech Blu Blue @0.05 SL1S",
+			"sub_path": "sla_material/Siraya Tech Blu Blue @0.05 SL1S.json"
+		},
+		{
+			"name": "Siraya Tech Blu Clear V2 @0.05 SL1S",
+			"sub_path": "sla_material/Siraya Tech Blu Clear V2 @0.05 SL1S.json"
+		},
+		{
+			"name": "Siraya Tech Fast Black @0.05 SL1S",
+			"sub_path": "sla_material/Siraya Tech Fast Black @0.05 SL1S.json"
+		},
+		{
+			"name": "Siraya Tech Fast Grey @0.05 SL1S",
+			"sub_path": "sla_material/Siraya Tech Fast Grey @0.05 SL1S.json"
+		},
+		{
+			"name": "Siraya Tech Sculpt @0.05 SL1S",
+			"sub_path": "sla_material/Siraya Tech Sculpt @0.05 SL1S.json"
+		},
+		{
+			"name": "Siraya Tech Simple Clear @0.05 SL1S",
+			"sub_path": "sla_material/Siraya Tech Simple Clear @0.05 SL1S.json"
+		},
+		{
+			"name": "Siraya Tech Tenacious @0.05 SL1S",
+			"sub_path": "sla_material/Siraya Tech Tenacious @0.05 SL1S.json"
+		},
+		{
+			"name": "3DJake Blue @0.1 SL1S",
+			"sub_path": "sla_material/3DJake Blue @0.1 SL1S.json"
+		},
+		{
+			"name": "3DM-ABS Orange @0.1 SL1S",
+			"sub_path": "sla_material/3DM-ABS Orange @0.1 SL1S.json"
+		},
+		{
+			"name": "3DM-TOUGH Clear @0.1 SL1S",
+			"sub_path": "sla_material/3DM-TOUGH Clear @0.1 SL1S.json"
+		},
+		{
+			"name": "ALTANA Cubic Ink High Performance 4-1000 VP-V0 @0.1 SL1S",
+			"sub_path": "sla_material/ALTANA Cubic Ink High Performance 4-1000 VP-V0 @0.1 SL1S.json"
+		},
+		{
+			"name": "ALTANA Cubic Ink High Performance 4-2100 VP @0.1 SL1S",
+			"sub_path": "sla_material/ALTANA Cubic Ink High Performance 4-2100 VP @0.1 SL1S.json"
+		},
+		{
+			"name": "ALTANA Cubic Ink High Performance 4-2800 VP-ESD black @0.1 SL1S",
+			"sub_path": "sla_material/ALTANA Cubic Ink High Performance 4-2800 VP-ESD black @0.1 SL1S.json"
+		},
+		{
+			"name": "Ameralabs TGM-7 LED @0.1 SL1S",
+			"sub_path": "sla_material/Ameralabs TGM-7 LED @0.1 SL1S.json"
+		},
+		{
+			"name": "BASF Ultracur3D EL 150 Black @0.1 SL1S",
+			"sub_path": "sla_material/BASF Ultracur3D EL 150 Black @0.1 SL1S.json"
+		},
+		{
+			"name": "BASF Ultracur3D FL 300 Black @0.1 SL1S",
+			"sub_path": "sla_material/BASF Ultracur3D FL 300 Black @0.1 SL1S.json"
+		},
+		{
+			"name": "BASF Ultracur3D RG 35 @0.1 SL1S",
+			"sub_path": "sla_material/BASF Ultracur3D RG 35 @0.1 SL1S.json"
+		},
+		{
+			"name": "BASF Ultracur3D ST 45 @0.1 SL1S",
+			"sub_path": "sla_material/BASF Ultracur3D ST 45 @0.1 SL1S.json"
+		},
+		{
+			"name": "BASF Ultracur3D ST 45 M @0.1 SL1S",
+			"sub_path": "sla_material/BASF Ultracur3D ST 45 M @0.1 SL1S.json"
+		},
+		{
+			"name": "BASF Ultracur3D ST 80 @0.1 SL1S",
+			"sub_path": "sla_material/BASF Ultracur3D ST 80 @0.1 SL1S.json"
+		},
+		{
+			"name": "BASF Ultracur3D ST 80 Black @0.1 SL1S",
+			"sub_path": "sla_material/BASF Ultracur3D ST 80 Black @0.1 SL1S.json"
+		},
+		{
+			"name": "BASF Ultracur3D ST 80 White @0.1 SL1S",
+			"sub_path": "sla_material/BASF Ultracur3D ST 80 White @0.1 SL1S.json"
+		},
+		{
+			"name": "BlueCast X-One @0.1 SL1S",
+			"sub_path": "sla_material/BlueCast X-One @0.1 SL1S.json"
+		},
+		{
+			"name": "DruckWege Type D Dental Model @0.1 SL1S",
+			"sub_path": "sla_material/DruckWege Type D Dental Model @0.1 SL1S.json"
+		},
+		{
+			"name": "LOCTITE 3D 3843 HDT60 High Toughness @0.1 SL1S",
+			"sub_path": "sla_material/LOCTITE 3D 3843 HDT60 High Toughness @0.1 SL1S.json"
+		},
+		{
+			"name": "LOCTITE 3D IND475 @0.1 SL1S",
+			"sub_path": "sla_material/LOCTITE 3D IND475 @0.1 SL1S.json"
+		},
+		{
+			"name": "LOCTITE 3D PRO476 @0.1 SL1S",
+			"sub_path": "sla_material/LOCTITE 3D PRO476 @0.1 SL1S.json"
+		},
+		{
+			"name": "Liqcreate Bio-Med Clear @0.1 SL1S",
+			"sub_path": "sla_material/Liqcreate Bio-Med Clear @0.1 SL1S.json"
+		},
+		{
+			"name": "Liqcreate Clear Impact @0.1 SL1S",
+			"sub_path": "sla_material/Liqcreate Clear Impact @0.1 SL1S.json"
+		},
+		{
+			"name": "Liqcreate Dental Model Pro Beige @0.1 SL1S",
+			"sub_path": "sla_material/Liqcreate Dental Model Pro Beige @0.1 SL1S.json"
+		},
+		{
+			"name": "Liqcreate Dental Model Pro Grey @0.1 SL1S",
+			"sub_path": "sla_material/Liqcreate Dental Model Pro Grey @0.1 SL1S.json"
+		},
+		{
+			"name": "Liqcreate Flexible-X @0.1 SL1S",
+			"sub_path": "sla_material/Liqcreate Flexible-X @0.1 SL1S.json"
+		},
+		{
+			"name": "Liqcreate Premium Model @0.1 SL1S",
+			"sub_path": "sla_material/Liqcreate Premium Model @0.1 SL1S.json"
+		},
+		{
+			"name": "Liqcreate Strong X @0.1 SL1S",
+			"sub_path": "sla_material/Liqcreate Strong X @0.1 SL1S.json"
+		},
+		{
+			"name": "Liqcreate Tough-X @0.1 SL1S",
+			"sub_path": "sla_material/Liqcreate Tough-X @0.1 SL1S.json"
+		},
+		{
+			"name": "Liqcreate Wax Castable @0.1 SL1S",
+			"sub_path": "sla_material/Liqcreate Wax Castable @0.1 SL1S.json"
+		},
+		{
+			"name": "Peopoly Deft White @0.1 SL1S",
+			"sub_path": "sla_material/Peopoly Deft White @0.1 SL1S.json"
+		},
+		{
+			"name": "Peopoly Neo Clear @0.1 SL1S",
+			"sub_path": "sla_material/Peopoly Neo Clear @0.1 SL1S.json"
+		},
+		{
+			"name": "PrimaCreator Flex Clear @0.1 SL1S",
+			"sub_path": "sla_material/PrimaCreator Flex Clear @0.1 SL1S.json"
+		},
+		{
+			"name": "PrimaCreator Tough Clear @0.1 SL1S",
+			"sub_path": "sla_material/PrimaCreator Tough Clear @0.1 SL1S.json"
+		},
+		{
+			"name": "PrimaCreator Tough Light Grey @0.1 SL1S",
+			"sub_path": "sla_material/PrimaCreator Tough Light Grey @0.1 SL1S.json"
+		},
+		{
+			"name": "PrimaCreator Tough White @0.1 SL1S",
+			"sub_path": "sla_material/PrimaCreator Tough White @0.1 SL1S.json"
+		},
+		{
+			"name": "PrimaCreator Water Washable Transparent @0.1 SL1S",
+			"sub_path": "sla_material/PrimaCreator Water Washable Transparent @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Herbal Green @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Herbal Green @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Ivory White @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Ivory White @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Magma Red @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Magma Red @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Natural Yellow @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Natural Yellow @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Obsidian Black @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Obsidian Black @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Sapphire Blue @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Sapphire Blue @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Flex Anatomic Red @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Flex Anatomic Red @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Flex Gingiva Mask @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Flex Gingiva Mask @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Flex80 Black @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Flex80 Black @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Flex80 Transparent Clear @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Flex80 Transparent Clear @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Flex80 White @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Flex80 White @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Alabaster White @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Alabaster White @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Anthracite Grey @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Anthracite Grey @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Brick Red @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Brick Red @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Bright Cyan @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Bright Cyan @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Bright Magenta @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Bright Magenta @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Bright Yellow @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Bright Yellow @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Classic Red @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Classic Red @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Grass Green @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Grass Green @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Neutral Beige @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Neutral Beige @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Prusa Orange @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Prusa Orange @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Rich Black @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Rich Black @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Sandstone @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Sandstone @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Solid Grey @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Solid Grey @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Terra Brown @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Terra Brown @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Transparent Amber @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Transparent Amber @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Transparent Clear @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Transparent Clear @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Transparent Green @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Transparent Green @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Transparent Red @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Transparent Red @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Model Ultra Violet @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Model Ultra Violet @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Anthracite Grey @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Anthracite Grey @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Brick Red @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Brick Red @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Bright Yellow @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Bright Yellow @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Classic Red @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Classic Red @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Grass Green @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Grass Green @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Prusa Orange @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Prusa Orange @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Rich Black @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Rich Black @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Sandstone Model @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Sandstone Model @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Terra Brown @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Terra Brown @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Transparent Amber @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Transparent Amber @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Transparent Green @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Transparent Green @0.1 SL1S.json"
+		},
+		{
+			"name": "Prusament Resin Tough Transparent Red @0.1 SL1S",
+			"sub_path": "sla_material/Prusament Resin Tough Transparent Red @0.1 SL1S.json"
+		},
+		{
+			"name": "Resinworks 3D Green @0.1 SL1S",
+			"sub_path": "sla_material/Resinworks 3D Green @0.1 SL1S.json"
+		},
+		{
+			"name": "3DJake High Precision Blue @0.025",
+			"sub_path": "sla_material/3DJake High Precision Blue @0.025.json"
+		},
+		{
+			"name": "3DJake High Precision Grey @0.025",
+			"sub_path": "sla_material/3DJake High Precision Grey @0.025.json"
+		},
+		{
+			"name": "3DM-ABS @0.025",
+			"sub_path": "sla_material/3DM-ABS @0.025.json"
+		},
+		{
+			"name": "3DM-HR Red Wine @0.025",
+			"sub_path": "sla_material/3DM-HR Red Wine @0.025.json"
+		},
+		{
+			"name": "3DM-TOUGH Clear @0.025",
+			"sub_path": "sla_material/3DM-TOUGH Clear @0.025.json"
+		},
+		{
+			"name": "3DM-Vulcan Gold @0.025",
+			"sub_path": "sla_material/3DM-Vulcan Gold @0.025.json"
+		},
+		{
+			"name": "Ameralabs TGM-7 LED @0.025",
+			"sub_path": "sla_material/Ameralabs TGM-7 LED @0.025.json"
+		},
+		{
+			"name": "BlueCast Castable Wax @0.025",
+			"sub_path": "sla_material/BlueCast Castable Wax @0.025.json"
+		},
+		{
+			"name": "BlueCast EcoGray @0.025",
+			"sub_path": "sla_material/BlueCast EcoGray @0.025.json"
+		},
+		{
+			"name": "BlueCast Kera Master Dental @0.025",
+			"sub_path": "sla_material/BlueCast Kera Master Dental @0.025.json"
+		},
+		{
+			"name": "BlueCast Model Dental Gray @0.025",
+			"sub_path": "sla_material/BlueCast Model Dental Gray @0.025.json"
+		},
+		{
+			"name": "BlueCast Phrozen Wax @0.025",
+			"sub_path": "sla_material/BlueCast Phrozen Wax @0.025.json"
+		},
+		{
+			"name": "BlueCast X-One @0.025",
+			"sub_path": "sla_material/BlueCast X-One @0.025.json"
+		},
+		{
+			"name": "BlueCast X10 @0.025",
+			"sub_path": "sla_material/BlueCast X10 @0.025.json"
+		},
+		{
+			"name": "DruckWege Type D High Temp @0.025",
+			"sub_path": "sla_material/DruckWege Type D High Temp @0.025.json"
+		},
+		{
+			"name": "Esun Bio-Photopolymer Resin White @0.025",
+			"sub_path": "sla_material/Esun Bio-Photopolymer Resin White @0.025.json"
+		},
+		{
+			"name": "Esun Standard Resin Black @0.025",
+			"sub_path": "sla_material/Esun Standard Resin Black @0.025.json"
+		},
+		{
+			"name": "FunToDo Castable Blend Red @0.025",
+			"sub_path": "sla_material/FunToDo Castable Blend Red @0.025.json"
+		},
+		{
+			"name": "FunToDo Snow White @0.025",
+			"sub_path": "sla_material/FunToDo Snow White @0.025.json"
+		},
+		{
+			"name": "Harz Labs Basic Resin Red @0.025",
+			"sub_path": "sla_material/Harz Labs Basic Resin Red @0.025.json"
+		},
+		{
+			"name": "Harz Labs Dental Cast Red @0.025",
+			"sub_path": "sla_material/Harz Labs Dental Cast Red @0.025.json"
+		},
+		{
+			"name": "Harz Labs Model Resin Black @0.025",
+			"sub_path": "sla_material/Harz Labs Model Resin Black @0.025.json"
+		},
+		{
+			"name": "Harz Labs Model Resin Cherry @0.025",
+			"sub_path": "sla_material/Harz Labs Model Resin Cherry @0.025.json"
+		},
+		{
+			"name": "MakerJuice Labs Standard Red @0.025",
+			"sub_path": "sla_material/MakerJuice Labs Standard Red @0.025.json"
+		},
+		{
+			"name": "Monocure 3D Black Rapid Resin @0.025",
+			"sub_path": "sla_material/Monocure 3D Black Rapid Resin @0.025.json"
+		},
+		{
+			"name": "Monocure 3D Blue Rapid Resin @0.025",
+			"sub_path": "sla_material/Monocure 3D Blue Rapid Resin @0.025.json"
+		},
+		{
+			"name": "NextDent Cast Purple @0.025",
+			"sub_path": "sla_material/NextDent Cast Purple @0.025.json"
+		},
+		{
+			"name": "NextDent Model 2.0 Grey @0.025",
+			"sub_path": "sla_material/NextDent Model 2.0 Grey @0.025.json"
+		},
+		{
+			"name": "NextDent Surgical Guide @0.025",
+			"sub_path": "sla_material/NextDent Surgical Guide @0.025.json"
+		},
+		{
+			"name": "Photocentric Ash Grey @0.025",
+			"sub_path": "sla_material/Photocentric Ash Grey @0.025.json"
+		},
+		{
+			"name": "PrimaCreator Flex Clear @0.025",
+			"sub_path": "sla_material/PrimaCreator Flex Clear @0.025.json"
+		},
+		{
+			"name": "PrimaCreator Tough Clear @0.025",
+			"sub_path": "sla_material/PrimaCreator Tough Clear @0.025.json"
+		},
+		{
+			"name": "PrimaCreator Tough Light Grey @0.025",
+			"sub_path": "sla_material/PrimaCreator Tough Light Grey @0.025.json"
+		},
+		{
+			"name": "PrimaCreator Tough White @0.025",
+			"sub_path": "sla_material/PrimaCreator Tough White @0.025.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Herbal Green @0.025",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Herbal Green @0.025.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Ivory White @0.025",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Ivory White @0.025.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Magma Red @0.025",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Magma Red @0.025.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Natural Yellow @0.025",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Natural Yellow @0.025.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Obsidian Black @0.025",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Obsidian Black @0.025.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Sapphire Blue @0.025",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Sapphire Blue @0.025.json"
+		},
+		{
+			"name": "Prusament Resin Flex80 Black @0.025",
+			"sub_path": "sla_material/Prusament Resin Flex80 Black @0.025.json"
+		},
+		{
+			"name": "Prusament Resin Flex80 Transparent Clear @0.025",
+			"sub_path": "sla_material/Prusament Resin Flex80 Transparent Clear @0.025.json"
+		},
+		{
+			"name": "Prusament Resin Flex80 White @0.025",
+			"sub_path": "sla_material/Prusament Resin Flex80 White @0.025.json"
+		},
+		{
+			"name": "Prusament Resin Model Alabaster White @0.025",
+			"sub_path": "sla_material/Prusament Resin Model Alabaster White @0.025.json"
+		},
+		{
+			"name": "Prusament Resin Model Neutral Beige @0.025",
+			"sub_path": "sla_material/Prusament Resin Model Neutral Beige @0.025.json"
+		},
+		{
+			"name": "Prusament Resin Model Solid Grey @0.025",
+			"sub_path": "sla_material/Prusament Resin Model Solid Grey @0.025.json"
+		},
+		{
+			"name": "Prusament Resin Model Ultra Violet @0.025",
+			"sub_path": "sla_material/Prusament Resin Model Ultra Violet @0.025.json"
+		},
+		{
+			"name": "Prusament Resin Tough Anthracite Grey @0.025",
+			"sub_path": "sla_material/Prusament Resin Tough Anthracite Grey @0.025.json"
+		},
+		{
+			"name": "Prusament Resin Tough Brick Red @0.025",
+			"sub_path": "sla_material/Prusament Resin Tough Brick Red @0.025.json"
+		},
+		{
+			"name": "Prusament Resin Tough Bright Yellow @0.025",
+			"sub_path": "sla_material/Prusament Resin Tough Bright Yellow @0.025.json"
+		},
+		{
+			"name": "Prusament Resin Tough Classic Red @0.025",
+			"sub_path": "sla_material/Prusament Resin Tough Classic Red @0.025.json"
+		},
+		{
+			"name": "Prusament Resin Tough Grass Green @0.025",
+			"sub_path": "sla_material/Prusament Resin Tough Grass Green @0.025.json"
+		},
+		{
+			"name": "Prusament Resin Tough Prusa Orange @0.025",
+			"sub_path": "sla_material/Prusament Resin Tough Prusa Orange @0.025.json"
+		},
+		{
+			"name": "Prusament Resin Tough Rich Black @0.025",
+			"sub_path": "sla_material/Prusament Resin Tough Rich Black @0.025.json"
+		},
+		{
+			"name": "Prusament Resin Tough Sandstone Model @0.025",
+			"sub_path": "sla_material/Prusament Resin Tough Sandstone Model @0.025.json"
+		},
+		{
+			"name": "Prusament Resin Tough Terra Brown @0.025",
+			"sub_path": "sla_material/Prusament Resin Tough Terra Brown @0.025.json"
+		},
+		{
+			"name": "Prusament Resin Tough Transparent Amber @0.025",
+			"sub_path": "sla_material/Prusament Resin Tough Transparent Amber @0.025.json"
+		},
+		{
+			"name": "Prusament Resin Tough Transparent Green @0.025",
+			"sub_path": "sla_material/Prusament Resin Tough Transparent Green @0.025.json"
+		},
+		{
+			"name": "Prusament Resin Tough Transparent Red @0.025",
+			"sub_path": "sla_material/Prusament Resin Tough Transparent Red @0.025.json"
+		},
+		{
+			"name": "Resinworks 3D Green @0.025",
+			"sub_path": "sla_material/Resinworks 3D Green @0.025.json"
+		},
+		{
+			"name": "Resinworks 3D Violet @0.025",
+			"sub_path": "sla_material/Resinworks 3D Violet @0.025.json"
+		},
+		{
+			"name": "Siraya Tech Blu Blue @0.025",
+			"sub_path": "sla_material/Siraya Tech Blu Blue @0.025.json"
+		},
+		{
+			"name": "Siraya Tech Blu Clear V2 @0.025",
+			"sub_path": "sla_material/Siraya Tech Blu Clear V2 @0.025.json"
+		},
+		{
+			"name": "Siraya Tech Easy @0.025",
+			"sub_path": "sla_material/Siraya Tech Easy @0.025.json"
+		},
+		{
+			"name": "Siraya Tech Fast Black @0.025",
+			"sub_path": "sla_material/Siraya Tech Fast Black @0.025.json"
+		},
+		{
+			"name": "Siraya Tech Fast Grey @0.025",
+			"sub_path": "sla_material/Siraya Tech Fast Grey @0.025.json"
+		},
+		{
+			"name": "Siraya Tech Sculpt @0.025",
+			"sub_path": "sla_material/Siraya Tech Sculpt @0.025.json"
+		},
+		{
+			"name": "Siraya Tech Simple Clear @0.025",
+			"sub_path": "sla_material/Siraya Tech Simple Clear @0.025.json"
+		},
+		{
+			"name": "Siraya Tech Tenacious @0.025",
+			"sub_path": "sla_material/Siraya Tech Tenacious @0.025.json"
+		},
+		{
+			"name": "Zortrax Black @0.025",
+			"sub_path": "sla_material/Zortrax Black @0.025.json"
+		},
+		{
+			"name": "3DJake High Precision Blue @0.05",
+			"sub_path": "sla_material/3DJake High Precision Blue @0.05.json"
+		},
+		{
+			"name": "3DJake High Precision Grey @0.05",
+			"sub_path": "sla_material/3DJake High Precision Grey @0.05.json"
+		},
+		{
+			"name": "3DM-ABS @0.05",
+			"sub_path": "sla_material/3DM-ABS @0.05.json"
+		},
+		{
+			"name": "3DM-BLACK @0.05",
+			"sub_path": "sla_material/3DM-BLACK @0.05.json"
+		},
+		{
+			"name": "3DM-DENT @0.05",
+			"sub_path": "sla_material/3DM-DENT @0.05.json"
+		},
+		{
+			"name": "3DM-HR Green @0.05",
+			"sub_path": "sla_material/3DM-HR Green @0.05.json"
+		},
+		{
+			"name": "3DM-HR Red Wine @0.05",
+			"sub_path": "sla_material/3DM-HR Red Wine @0.05.json"
+		},
+		{
+			"name": "3DM-HTR140 (high temperature) @0.05",
+			"sub_path": "sla_material/3DM-HTR140 (high temperature) @0.05.json"
+		},
+		{
+			"name": "3DM-TOUGH Clear @0.05",
+			"sub_path": "sla_material/3DM-TOUGH Clear @0.05.json"
+		},
+		{
+			"name": "3DM-Vulcan Gold @0.05",
+			"sub_path": "sla_material/3DM-Vulcan Gold @0.05.json"
+		},
+		{
+			"name": "3DM-XPRO White @0.05",
+			"sub_path": "sla_material/3DM-XPRO White @0.05.json"
+		},
+		{
+			"name": "Ameralabs AMD 3 LED @0.05",
+			"sub_path": "sla_material/Ameralabs AMD 3 LED @0.05.json"
+		},
+		{
+			"name": "Ameralabs TGM-7 LED @0.05",
+			"sub_path": "sla_material/Ameralabs TGM-7 LED @0.05.json"
+		},
+		{
+			"name": "Asiga Denta Model @0.05",
+			"sub_path": "sla_material/Asiga Denta Model @0.05.json"
+		},
+		{
+			"name": "Asiga PlasGRAY @0.05",
+			"sub_path": "sla_material/Asiga PlasGRAY @0.05.json"
+		},
+		{
+			"name": "BlueCast 23LS @0.05",
+			"sub_path": "sla_material/BlueCast 23LS @0.05.json"
+		},
+		{
+			"name": "BlueCast Castable Wax @0.05",
+			"sub_path": "sla_material/BlueCast Castable Wax @0.05.json"
+		},
+		{
+			"name": "BlueCast EcoGray @0.05",
+			"sub_path": "sla_material/BlueCast EcoGray @0.05.json"
+		},
+		{
+			"name": "BlueCast Kera Master Dental @0.05",
+			"sub_path": "sla_material/BlueCast Kera Master Dental @0.05.json"
+		},
+		{
+			"name": "BlueCast LCD-DLP Original @0.05",
+			"sub_path": "sla_material/BlueCast LCD-DLP Original @0.05.json"
+		},
+		{
+			"name": "BlueCast Model Dental Gray @0.05",
+			"sub_path": "sla_material/BlueCast Model Dental Gray @0.05.json"
+		},
+		{
+			"name": "BlueCast Phrozen Wax @0.05",
+			"sub_path": "sla_material/BlueCast Phrozen Wax @0.05.json"
+		},
+		{
+			"name": "BlueCast S+ @0.05",
+			"sub_path": "sla_material/BlueCast S+ @0.05.json"
+		},
+		{
+			"name": "BlueCast X-One @0.05",
+			"sub_path": "sla_material/BlueCast X-One @0.05.json"
+		},
+		{
+			"name": "BlueCast X10 @0.05",
+			"sub_path": "sla_material/BlueCast X10 @0.05.json"
+		},
+		{
+			"name": "BlueCast X5 @0.05",
+			"sub_path": "sla_material/BlueCast X5 @0.05.json"
+		},
+		{
+			"name": "Dragon Resin Metalshine Brass @0.05",
+			"sub_path": "sla_material/Dragon Resin Metalshine Brass @0.05.json"
+		},
+		{
+			"name": "Dragon Resin Metalshine Dark Brass @0.05",
+			"sub_path": "sla_material/Dragon Resin Metalshine Dark Brass @0.05.json"
+		},
+		{
+			"name": "Dragon Resin Metalshine Metal Grey @0.05",
+			"sub_path": "sla_material/Dragon Resin Metalshine Metal Grey @0.05.json"
+		},
+		{
+			"name": "DruckWege Type D High Temp @0.05",
+			"sub_path": "sla_material/DruckWege Type D High Temp @0.05.json"
+		},
+		{
+			"name": "Esun Bio-Photopolymer Resin White @0.05",
+			"sub_path": "sla_material/Esun Bio-Photopolymer Resin White @0.05.json"
+		},
+		{
+			"name": "Esun Standard Resin Black @0.05",
+			"sub_path": "sla_material/Esun Standard Resin Black @0.05.json"
+		},
+		{
+			"name": "FunToDo Ash Grey @0.05",
+			"sub_path": "sla_material/FunToDo Ash Grey @0.05.json"
+		},
+		{
+			"name": "FunToDo Castable Blend Red @0.05",
+			"sub_path": "sla_material/FunToDo Castable Blend Red @0.05.json"
+		},
+		{
+			"name": "FunToDo Industrial Blend Unpigmented @0.05",
+			"sub_path": "sla_material/FunToDo Industrial Blend Unpigmented @0.05.json"
+		},
+		{
+			"name": "FunToDo Snow White @0.05",
+			"sub_path": "sla_material/FunToDo Snow White @0.05.json"
+		},
+		{
+			"name": "Harz Labs Basic Resin Red @0.05",
+			"sub_path": "sla_material/Harz Labs Basic Resin Red @0.05.json"
+		},
+		{
+			"name": "Harz Labs Dental Cast Red @0.05",
+			"sub_path": "sla_material/Harz Labs Dental Cast Red @0.05.json"
+		},
+		{
+			"name": "Harz Labs Model Resin Black @0.05",
+			"sub_path": "sla_material/Harz Labs Model Resin Black @0.05.json"
+		},
+		{
+			"name": "Harz Labs Model Resin Cherry @0.05",
+			"sub_path": "sla_material/Harz Labs Model Resin Cherry @0.05.json"
+		},
+		{
+			"name": "MakerJuice Labs Standard Red @0.05",
+			"sub_path": "sla_material/MakerJuice Labs Standard Red @0.05.json"
+		},
+		{
+			"name": "Monocure 3D Black Rapid Resin @0.05",
+			"sub_path": "sla_material/Monocure 3D Black Rapid Resin @0.05.json"
+		},
+		{
+			"name": "Monocure 3D Blue Rapid Resin @0.05",
+			"sub_path": "sla_material/Monocure 3D Blue Rapid Resin @0.05.json"
+		},
+		{
+			"name": "Monocure 3D Clear Rapid Resin @0.05",
+			"sub_path": "sla_material/Monocure 3D Clear Rapid Resin @0.05.json"
+		},
+		{
+			"name": "Monocure 3D Grey Rapid Resin @0.05",
+			"sub_path": "sla_material/Monocure 3D Grey Rapid Resin @0.05.json"
+		},
+		{
+			"name": "Monocure 3D White Rapid Resin @0.05",
+			"sub_path": "sla_material/Monocure 3D White Rapid Resin @0.05.json"
+		},
+		{
+			"name": "NextDent Cast Purple @0.05",
+			"sub_path": "sla_material/NextDent Cast Purple @0.05.json"
+		},
+		{
+			"name": "NextDent Crown Bridge @0.05",
+			"sub_path": "sla_material/NextDent Crown Bridge @0.05.json"
+		},
+		{
+			"name": "NextDent Model 2.0 Grey @0.05",
+			"sub_path": "sla_material/NextDent Model 2.0 Grey @0.05.json"
+		},
+		{
+			"name": "NextDent Surgical Guide @0.05",
+			"sub_path": "sla_material/NextDent Surgical Guide @0.05.json"
+		},
+		{
+			"name": "Photocentric Ash Grey @0.05",
+			"sub_path": "sla_material/Photocentric Ash Grey @0.05.json"
+		},
+		{
+			"name": "Photocentric Hard Grey @0.05",
+			"sub_path": "sla_material/Photocentric Hard Grey @0.05.json"
+		},
+		{
+			"name": "PrimaCreator Flex Clear @0.05",
+			"sub_path": "sla_material/PrimaCreator Flex Clear @0.05.json"
+		},
+		{
+			"name": "PrimaCreator Tough Clear @0.05",
+			"sub_path": "sla_material/PrimaCreator Tough Clear @0.05.json"
+		},
+		{
+			"name": "PrimaCreator Tough Light Grey @0.05",
+			"sub_path": "sla_material/PrimaCreator Tough Light Grey @0.05.json"
+		},
+		{
+			"name": "PrimaCreator Tough White @0.05",
+			"sub_path": "sla_material/PrimaCreator Tough White @0.05.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Herbal Green @0.05",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Herbal Green @0.05.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Ivory White @0.05",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Ivory White @0.05.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Magma Red @0.05",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Magma Red @0.05.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Natural Yellow @0.05",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Natural Yellow @0.05.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Obsidian Black @0.05",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Obsidian Black @0.05.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Sapphire Blue @0.05",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Sapphire Blue @0.05.json"
+		},
+		{
+			"name": "Prusament Resin Flex80 Black @0.05",
+			"sub_path": "sla_material/Prusament Resin Flex80 Black @0.05.json"
+		},
+		{
+			"name": "Prusament Resin Flex80 Transparent Clear @0.05",
+			"sub_path": "sla_material/Prusament Resin Flex80 Transparent Clear @0.05.json"
+		},
+		{
+			"name": "Prusament Resin Flex80 White @0.05",
+			"sub_path": "sla_material/Prusament Resin Flex80 White @0.05.json"
+		},
+		{
+			"name": "Prusament Resin Model Alabaster White @0.05",
+			"sub_path": "sla_material/Prusament Resin Model Alabaster White @0.05.json"
+		},
+		{
+			"name": "Prusament Resin Model Neutral Beige @0.05",
+			"sub_path": "sla_material/Prusament Resin Model Neutral Beige @0.05.json"
+		},
+		{
+			"name": "Prusament Resin Model Solid Grey @0.05",
+			"sub_path": "sla_material/Prusament Resin Model Solid Grey @0.05.json"
+		},
+		{
+			"name": "Prusament Resin Model Ultra Violet @0.05",
+			"sub_path": "sla_material/Prusament Resin Model Ultra Violet @0.05.json"
+		},
+		{
+			"name": "Prusament Resin Tough Anthracite Grey @0.05",
+			"sub_path": "sla_material/Prusament Resin Tough Anthracite Grey @0.05.json"
+		},
+		{
+			"name": "Prusament Resin Tough Brick Red @0.05",
+			"sub_path": "sla_material/Prusament Resin Tough Brick Red @0.05.json"
+		},
+		{
+			"name": "Prusament Resin Tough Bright Yellow @0.05",
+			"sub_path": "sla_material/Prusament Resin Tough Bright Yellow @0.05.json"
+		},
+		{
+			"name": "Prusament Resin Tough Classic Red @0.05",
+			"sub_path": "sla_material/Prusament Resin Tough Classic Red @0.05.json"
+		},
+		{
+			"name": "Prusament Resin Tough Grass Green @0.05",
+			"sub_path": "sla_material/Prusament Resin Tough Grass Green @0.05.json"
+		},
+		{
+			"name": "Prusament Resin Tough Prusa Orange @0.05",
+			"sub_path": "sla_material/Prusament Resin Tough Prusa Orange @0.05.json"
+		},
+		{
+			"name": "Prusament Resin Tough Rich Black @0.05",
+			"sub_path": "sla_material/Prusament Resin Tough Rich Black @0.05.json"
+		},
+		{
+			"name": "Prusament Resin Tough Sandstone Model @0.05",
+			"sub_path": "sla_material/Prusament Resin Tough Sandstone Model @0.05.json"
+		},
+		{
+			"name": "Prusament Resin Tough Terra Brown @0.05",
+			"sub_path": "sla_material/Prusament Resin Tough Terra Brown @0.05.json"
+		},
+		{
+			"name": "Prusament Resin Tough Transparent Amber @0.05",
+			"sub_path": "sla_material/Prusament Resin Tough Transparent Amber @0.05.json"
+		},
+		{
+			"name": "Prusament Resin Tough Transparent Green @0.05",
+			"sub_path": "sla_material/Prusament Resin Tough Transparent Green @0.05.json"
+		},
+		{
+			"name": "Prusament Resin Tough Transparent Red @0.05",
+			"sub_path": "sla_material/Prusament Resin Tough Transparent Red @0.05.json"
+		},
+		{
+			"name": "Resinworks 3D Green @0.05",
+			"sub_path": "sla_material/Resinworks 3D Green @0.05.json"
+		},
+		{
+			"name": "Resinworks 3D Violet @0.05",
+			"sub_path": "sla_material/Resinworks 3D Violet @0.05.json"
+		},
+		{
+			"name": "Siraya Tech Blu Blue @0.05",
+			"sub_path": "sla_material/Siraya Tech Blu Blue @0.05.json"
+		},
+		{
+			"name": "Siraya Tech Blu Clear V2 @0.05",
+			"sub_path": "sla_material/Siraya Tech Blu Clear V2 @0.05.json"
+		},
+		{
+			"name": "Siraya Tech Easy @0.05",
+			"sub_path": "sla_material/Siraya Tech Easy @0.05.json"
+		},
+		{
+			"name": "Siraya Tech Fast Black @0.05",
+			"sub_path": "sla_material/Siraya Tech Fast Black @0.05.json"
+		},
+		{
+			"name": "Siraya Tech Fast Grey @0.05",
+			"sub_path": "sla_material/Siraya Tech Fast Grey @0.05.json"
+		},
+		{
+			"name": "Siraya Tech Sculpt @0.05",
+			"sub_path": "sla_material/Siraya Tech Sculpt @0.05.json"
+		},
+		{
+			"name": "Siraya Tech Simple Clear @0.05",
+			"sub_path": "sla_material/Siraya Tech Simple Clear @0.05.json"
+		},
+		{
+			"name": "Siraya Tech Tenacious @0.05",
+			"sub_path": "sla_material/Siraya Tech Tenacious @0.05.json"
+		},
+		{
+			"name": "Zortrax Black @0.05",
+			"sub_path": "sla_material/Zortrax Black @0.05.json"
+		},
+		{
+			"name": "Ameralabs TGM-7 LED @0.1",
+			"sub_path": "sla_material/Ameralabs TGM-7 LED @0.1.json"
+		},
+		{
+			"name": "BlueCast EcoGray @0.1",
+			"sub_path": "sla_material/BlueCast EcoGray @0.1.json"
+		},
+		{
+			"name": "BlueCast Kera Master Dental @0.1",
+			"sub_path": "sla_material/BlueCast Kera Master Dental @0.1.json"
+		},
+		{
+			"name": "BlueCast X-One @0.1",
+			"sub_path": "sla_material/BlueCast X-One @0.1.json"
+		},
+		{
+			"name": "PrimaCreator Flex Clear @0.1",
+			"sub_path": "sla_material/PrimaCreator Flex Clear @0.1.json"
+		},
+		{
+			"name": "PrimaCreator Tough Clear @0.1",
+			"sub_path": "sla_material/PrimaCreator Tough Clear @0.1.json"
+		},
+		{
+			"name": "PrimaCreator Tough Light Grey @0.1",
+			"sub_path": "sla_material/PrimaCreator Tough Light Grey @0.1.json"
+		},
+		{
+			"name": "PrimaCreator Tough White @0.1",
+			"sub_path": "sla_material/PrimaCreator Tough White @0.1.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Herbal Green @0.1",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Herbal Green @0.1.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Ivory White @0.1",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Ivory White @0.1.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Magma Red @0.1",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Magma Red @0.1.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Natural Yellow @0.1",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Natural Yellow @0.1.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Obsidian Black @0.1",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Obsidian Black @0.1.json"
+		},
+		{
+			"name": "Prusament Resin BioBased60 Sapphire Blue @0.1",
+			"sub_path": "sla_material/Prusament Resin BioBased60 Sapphire Blue @0.1.json"
+		},
+		{
+			"name": "Prusament Resin Flex80 Black @0.1",
+			"sub_path": "sla_material/Prusament Resin Flex80 Black @0.1.json"
+		},
+		{
+			"name": "Prusament Resin Flex80 Transparent Clear @0.1",
+			"sub_path": "sla_material/Prusament Resin Flex80 Transparent Clear @0.1.json"
+		},
+		{
+			"name": "Prusament Resin Flex80 White @0.1",
+			"sub_path": "sla_material/Prusament Resin Flex80 White @0.1.json"
+		},
+		{
+			"name": "Prusament Resin Model Alabaster White @0.1",
+			"sub_path": "sla_material/Prusament Resin Model Alabaster White @0.1.json"
+		},
+		{
+			"name": "Prusament Resin Model Neutral Beige @0.1",
+			"sub_path": "sla_material/Prusament Resin Model Neutral Beige @0.1.json"
+		},
+		{
+			"name": "Prusament Resin Model Solid Grey @0.1",
+			"sub_path": "sla_material/Prusament Resin Model Solid Grey @0.1.json"
+		},
+		{
+			"name": "Prusament Resin Model Ultra Violet @0.1",
+			"sub_path": "sla_material/Prusament Resin Model Ultra Violet @0.1.json"
+		},
+		{
+			"name": "Prusament Resin Tough Anthracite Grey @0.1",
+			"sub_path": "sla_material/Prusament Resin Tough Anthracite Grey @0.1.json"
+		},
+		{
+			"name": "Prusament Resin Tough Brick Red @0.1",
+			"sub_path": "sla_material/Prusament Resin Tough Brick Red @0.1.json"
+		},
+		{
+			"name": "Prusament Resin Tough Bright Yellow @0.1",
+			"sub_path": "sla_material/Prusament Resin Tough Bright Yellow @0.1.json"
+		},
+		{
+			"name": "Prusament Resin Tough Classic Red @0.1",
+			"sub_path": "sla_material/Prusament Resin Tough Classic Red @0.1.json"
+		},
+		{
+			"name": "Prusament Resin Tough Grass Green @0.1",
+			"sub_path": "sla_material/Prusament Resin Tough Grass Green @0.1.json"
+		},
+		{
+			"name": "Prusament Resin Tough Prusa Orange @0.1",
+			"sub_path": "sla_material/Prusament Resin Tough Prusa Orange @0.1.json"
+		},
+		{
+			"name": "Prusament Resin Tough Rich Black @0.1",
+			"sub_path": "sla_material/Prusament Resin Tough Rich Black @0.1.json"
+		},
+		{
+			"name": "Prusament Resin Tough Sandstone Model @0.1",
+			"sub_path": "sla_material/Prusament Resin Tough Sandstone Model @0.1.json"
+		},
+		{
+			"name": "Prusament Resin Tough Terra Brown @0.1",
+			"sub_path": "sla_material/Prusament Resin Tough Terra Brown @0.1.json"
+		},
+		{
+			"name": "Prusament Resin Tough Transparent Amber @0.1",
+			"sub_path": "sla_material/Prusament Resin Tough Transparent Amber @0.1.json"
+		},
+		{
+			"name": "Prusament Resin Tough Transparent Green @0.1",
+			"sub_path": "sla_material/Prusament Resin Tough Transparent Green @0.1.json"
+		},
+		{
+			"name": "Prusament Resin Tough Transparent Red @0.1",
+			"sub_path": "sla_material/Prusament Resin Tough Transparent Red @0.1.json"
+		},
+		{
+			"name": "sl1s_hv",
+			"sub_path": "sla_material/sl1s_hv.json"
 		}
 	]
 }

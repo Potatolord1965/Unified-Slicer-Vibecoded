@@ -152,6 +152,8 @@ struct VendorCacheData
     std::vector<CachedPreset> process_entries;
     std::vector<CachedPreset> filament_entries;
     std::vector<CachedPreset> machine_entries;
+    std::vector<CachedPreset> sla_print_entries;
+    std::vector<CachedPreset> sla_material_entries;
     uint64_t                  parse_errors = 0;
 };
 

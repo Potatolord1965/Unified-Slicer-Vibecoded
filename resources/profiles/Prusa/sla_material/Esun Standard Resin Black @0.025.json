@@ -1,0 +1,15 @@
+{
+	"type": "sla_material",
+	"name": "Esun Standard Resin Black @0.025",
+	"inherits": "common 0.025",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1_fast"
+	],
+	"exposure_time": "6",
+	"initial_exposure_time": "30",
+	"material_type": "Tough",
+	"material_vendor": "Esun",
+	"material_colour": "#595959"
+}

@@ -1,0 +1,16 @@
+{
+	"type": "sla_material",
+	"name": "Asiga PlasGRAY @0.05 SL1S",
+	"inherits": "0.05_sl1s",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1s_fast",
+		"legacy_fast"
+	],
+	"exposure_time": "9.7",
+	"initial_exposure_time": "48",
+	"material_type": "Tough",
+	"material_vendor": "Asiga",
+	"material_colour": "#C0C0C0"
+}

@@ -1,0 +1,15 @@
+{
+	"type": "sla_material",
+	"name": "Zortrax Black @0.05",
+	"inherits": "common 0.05",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1_fast"
+	],
+	"exposure_time": "7",
+	"initial_exposure_time": "35",
+	"material_type": "Tough",
+	"material_vendor": "Zortrax",
+	"material_colour": "#595959"
+}

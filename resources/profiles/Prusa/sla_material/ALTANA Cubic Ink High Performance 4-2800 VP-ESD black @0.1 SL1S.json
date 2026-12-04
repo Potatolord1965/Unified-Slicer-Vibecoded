@@ -1,0 +1,17 @@
+{
+	"type": "sla_material",
+	"name": "ALTANA Cubic Ink High Performance 4-2800 VP-ESD black @0.1 SL1S",
+	"inherits": "0.1_sl1s",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1s_slow"
+	],
+	"exposure_time": "11",
+	"initial_exposure_time": "25",
+	"material_type": "Tough",
+	"material_vendor": "Altana",
+	"material_colour": "#595959",
+	"material_correction_x": "1.01",
+	"material_correction_y": "1.01"
+}

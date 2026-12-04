@@ -1,0 +1,18 @@
+{
+	"type": "sla_material",
+	"name": "ALTANA Cubic Ink High Performance 4-2100 VP @0.05 SL1S",
+	"inherits": "0.05_sl1s",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1s_fast",
+		"legacy_fast"
+	],
+	"exposure_time": "4",
+	"initial_exposure_time": "10",
+	"material_type": "Tough",
+	"material_vendor": "Altana",
+	"material_colour": "#595959",
+	"material_correction_x": "1.01",
+	"material_correction_y": "1.01"
+}

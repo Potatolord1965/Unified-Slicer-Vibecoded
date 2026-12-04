@@ -1,0 +1,15 @@
+{
+	"type": "sla_material",
+	"name": "NextDent Crown Bridge @0.05",
+	"inherits": "common 0.05",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1_fast"
+	],
+	"exposure_time": "11",
+	"initial_exposure_time": "35",
+	"material_type": "Medical",
+	"material_vendor": "NextDent",
+	"material_colour": "#FFFFFF"
+}

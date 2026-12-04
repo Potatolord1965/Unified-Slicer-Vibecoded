@@ -15,6 +15,7 @@
 #include <cassert>
 #include <boost/algorithm/string/split.hpp>
 #include <boost/algorithm/string/classification.hpp>
+#include <boost/algorithm/string/case_conv.hpp>
 #include <boost/algorithm/string/predicate.hpp>
 #include <climits>
 #include <array>
@@ -926,6 +927,9 @@ struct Sidebar::priv
 
     PlaterPresetComboBox *combo_print = nullptr;
     std::vector<PlaterPresetComboBox*> combos_filament;
+    // Unified: shown in place of the filament section while a resin printer is selected.
+    wxPanel*              m_panel_resin        = nullptr;
+    bool                  m_filament_open_before_resin = true;
     int editing_filament = -1;
     wxBoxSizer *sizer_filaments = nullptr;
 
@@ -3567,6 +3571,39 @@ Sidebar::Sidebar(Plater *parent)
     }
 
     {
+    // Unified: the resin section, which takes the filament section's place for a resin printer.
+    p->m_panel_resin = new wxPanel(p->scrolled, wxID_ANY);
+    p->m_panel_resin->SetBackgroundColour(*wxWHITE);
+    auto *resin_sizer = new wxBoxSizer(wxVERTICAL);
+
+    auto *resin_title = new StaticBox(p->m_panel_resin, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL | wxBORDER_NONE);
+    resin_title->SetBackgroundColor(title_bg);
+    resin_title->SetBackgroundColor2(0xF1F1F1);
+    auto *title_sizer = new wxBoxSizer(wxHORIZONTAL);
+    auto *resin_icon  = new ScalableButton(resin_title, wxID_ANY, "filament");
+    auto *resin_label = new Label(resin_title, _L("Resin"), LB_PROPAGATE_MOUSE_EVENT);
+    title_sizer->Add(resin_icon, 0, wxALIGN_CENTER | wxLEFT, FromDIP(SidebarProps::TitlebarMargin()));
+    title_sizer->Add(resin_label, 0, wxALIGN_CENTER | wxLEFT | wxRIGHT, FromDIP(SidebarProps::ElementSpacing()));
+    title_sizer->SetMinSize(-1, FromDIP(30));
+    resin_title->SetSizer(title_sizer);
+    resin_sizer->Add(resin_title, 0, wxEXPAND);
+
+    p->combo_sla_material = new PlaterPresetComboBox(p->m_panel_resin, Preset::TYPE_SLA_MATERIAL);
+    auto *edit_resin = new ScalableButton(p->m_panel_resin, wxID_ANY, "menu_filament");
+    edit_resin->SetToolTip(_L("Click to edit preset"));
+    edit_resin->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { p->combo_sla_material->switch_to_tab(); });
+    p->combo_sla_material->edit_btn = edit_resin;
+    auto *combo_sizer = new wxBoxSizer(wxHORIZONTAL);
+    combo_sizer->Add(p->combo_sla_material, 1, wxALL | wxEXPAND, FromDIP(2))->SetMinSize({-1, 30 * wxGetApp().em_unit() / 10});
+    combo_sizer->Add(edit_resin, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(SidebarProps::ElementSpacing()) - FromDIP(2));
+    resin_sizer->Add(combo_sizer, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP | wxBOTTOM, FromDIP(SidebarProps::ContentMargin()));
+
+    p->m_panel_resin->SetSizer(resin_sizer);
+    scrolled_sizer->Add(p->m_panel_resin, 0, wxEXPAND);
+    p->m_panel_resin->Hide();
+    }
+
+    {
     //add project title
     auto params_panel = ((MainFrame*)parent->GetParent())->m_param_panel;
     if (params_panel) {
@@ -3814,6 +3851,36 @@ void Sidebar::remove_unused_filament_combos(const size_t current_extruder_count)
     }
 }
 
+// Unified: a resin printer has no nozzles, filaments or bed types. Show the resin section in
+// place of the filament section, and hide the nozzle and bed controls of the printer section.
+void Sidebar::update_printer_technology()
+{
+    if (p->m_panel_resin == nullptr)
+        return;
+    const bool sla = wxGetApp().preset_bundle->printers.get_edited_preset().printer_technology() == ptSLA;
+    if (sla) {
+        // Remember whether the filament section was open, to restore it as the user left it.
+        if (p->m_panel_filament_title->IsShown())
+            p->m_filament_open_before_resin = p->m_filament_area_wrapper->IsShown();
+        p->m_panel_filament_title->Hide();
+        p->m_panel_filament_separator->Hide();
+        p->m_filament_area_wrapper->Hide();
+        p->panel_nozzle_dia->Hide();
+        p->panel_printer_bed->Hide();
+        p->extruder_dual_sizer->Show(false);
+        p->extruder_single_sizer->Show(false);
+        p->combo_sla_material->update();
+    } else if (!p->m_panel_filament_title->IsShown()) {
+        p->m_panel_filament_title->Show();
+        p->m_filament_area_wrapper->Show(p->m_filament_open_before_resin);
+        p->m_panel_filament_separator->Show(!p->m_filament_open_before_resin);
+    }
+    p->m_panel_resin->Show(sla);
+    if (m_scrolled_sizer)
+        m_scrolled_sizer->Layout();
+    p->scrolled->Layout();
+}
+
 void Sidebar::update_all_preset_comboboxes()
 {
     PresetBundle &preset_bundle = *wxGetApp().preset_bundle;
@@ -3933,7 +4000,8 @@ void Sidebar::update_all_preset_comboboxes()
     if (print_tech == ptFFF) {
         for (PlaterPresetComboBox* cb : p->combos_filament)
             cb->update();
-    }
+    } else if (p->combo_sla_material)
+        p->combo_sla_material->update();
 
     if (p->combo_printer) {
         p->combo_printer->update();
@@ -3991,11 +4059,13 @@ void Sidebar::update_presets(Preset::Type preset_type)
         break;
         }
     case Preset::TYPE_SLA_PRINT:
-        ;// p->combo_sla_print->update();
+        if (Tab *tab = wxGetApp().get_tab(Preset::TYPE_SLA_PRINT))
+            tab->get_combo_box()->update();
         break;
 
     case Preset::TYPE_SLA_MATERIAL:
-        ;// p->combo_sla_material->update();
+        if (p->combo_sla_material)
+            p->combo_sla_material->update();
         break;
 
     case Preset::TYPE_PRINTER:
@@ -4179,6 +4249,7 @@ void Sidebar::update_presets(Preset::Type preset_type)
         if (GUI::wxGetApp().plater())
             GUI::wxGetApp().plater()->update_machine_sync_status();
 
+        update_printer_technology();
         Layout();
 
         break;
@@ -7911,6 +7982,8 @@ Plater::priv::priv(Plater *q, MainFrame *main_frame)
 
     this->q->SetFont(Slic3r::GUI::wxGetApp().normal_font());
 
+    // Unified: resin printers slice through this one SLAPrint; the plates only carry FFF prints.
+    background_process.set_sla_print(&sla_print);
     //BBS: use the first partplate's print for background process
     partplate_list.update_slice_context_to_current_plate(background_process);
     /*
@@ -19822,6 +19895,16 @@ void Plater::export_gcode(bool prefer_removable)
         return;
     }
     default_output_file = fs::path(Slic3r::fold_utf8_to_ascii(default_output_file.string()));
+    // Unified: the resin pipeline writes only the SL1 archive so far. Writing it under another printer's
+    // extension (.pwmx, .ctb...) would make a file that printer cannot read.
+    if (printer_technology() == ptSLA) {
+        const std::string ext = boost::algorithm::to_lower_copy(default_output_file.extension().string());
+        if (ext != ".sl1" && ext != ".sl1s") {
+            // TRN %1% is a file extension such as ".pwmx".
+            show_error(this, format_wxstr(_L("Unified Slicer cannot write %1% files for this resin printer yet."), ext));
+            return;
+        }
+    }
     AppConfig 				&appconfig 				 = *wxGetApp().app_config;
     RemovableDriveManager 	&removable_drive_manager = *wxGetApp().removable_drive_manager();
     // Get a last save path, either to removable media or to an internal media.

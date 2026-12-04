@@ -1,0 +1,15 @@
+{
+	"type": "sla_material",
+	"name": "FunToDo Castable Blend Red @0.05",
+	"inherits": "common 0.05",
+	"from": "system",
+	"instantiation": "true",
+	"include": [
+		"sl1_fast"
+	],
+	"exposure_time": "15",
+	"initial_exposure_time": "35",
+	"material_type": "Casting",
+	"material_vendor": "FunToDo",
+	"material_colour": "#EC0000"
+}
