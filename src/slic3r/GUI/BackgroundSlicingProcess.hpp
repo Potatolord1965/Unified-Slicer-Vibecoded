@@ -65,6 +65,9 @@ public:
 	bool 		success()   const { return m_status == Finished; }
 	bool 		cancelled() const { return m_status == Cancelled; }
 	bool		error() 	const { return m_status == Error; }
+	// The run was a support preview (Print::set_task() with posSupportMaterial): it stopped before the G-code.
+	bool		support_preview() const { return m_support_preview; }
+	void		set_support_preview(bool value) { m_support_preview = value; }
 	// Unhandled error produced by stdlib or a Win32 structured exception, or unhandled Slic3r's own critical exception.
 	bool 		critical_error() const;
 	// A critical error that leaves the sliced data unusable. A failed export (export_failed()) is critical too,
@@ -82,6 +85,7 @@ public:
 private:
 	StatusType 			m_status;
 	std::exception_ptr 	m_exception;
+	bool 				m_support_preview { false };
 };
 
 //BBS: move it to plater.hpp
