@@ -97,11 +97,8 @@ private:
     std::string                           m_declined_package;
     double                                m_progress{0.};
     bool                                  m_restart_after_install{false};
-#ifdef _WIN32
     // install_pending() runs from OnExit and from the exit watchdog; only the first starts the helper.
-    // Windows only: elsewhere nothing reads it, and clang's -Wunused-private-field fails the build.
     bool                                  m_install_started{false};
-#endif
     int                                   m_next_listener{1};
     std::map<int, std::function<void()>> m_listeners;
 };
