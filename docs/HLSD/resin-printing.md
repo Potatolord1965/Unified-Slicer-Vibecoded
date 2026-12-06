@@ -71,3 +71,21 @@ store lift, retract and wait settings, which live on the resin profile (`bottom_
 `wait_before_exposure`; speeds in mm/min) and only affect export, not slicing.
 
 Encrypted formats (Chitubox `.ctb` v4+, newer Elegoo and Anycubic Ultra printers) are not written.
+
+## Sending and the Device tab
+
+A resin printer with a connection (`print_host`) gets the Print action next to export. Send writes the
+resin file in the background process (`BackgroundSlicingProcess::process_sla` hands it to
+`prepare_upload`) and the print host upload queue sends it. The send dialog is the plain print host one:
+the FDM options of the vendor send dialogs (time-lapse, bed leveling, plate type) do not apply, so
+`current_send_vendor` returns none for resin printers.
+
+The connection's host type picks the protocol. A resin printer left on the default host type is a Prusa
+SL1/SL1S (`SL1Host`); the networked Elegoo Saturn and Mars printers use ElegooLink, which speaks SDCP to
+them on port 3030: chunked upload to `/uploadFile/upload`, then a start-print command on the
+`/websocket` socket with only the file name and the first layer.
+
+Resin printers with a connection are listed under USB & LAN on the Device tab. SDCP printers report
+their state there (`sdcp_query_status`), and opening one shows `SdcpPrinterDialog`, its status with
+pause, resume and stop, since these printers have no web page. Other resin hosts are probed for a
+reachable port like any network printer.

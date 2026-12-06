@@ -837,6 +837,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/MarkforgedEiger.cpp
     Utils/MarkforgedEiger.hpp
     Utils/ElegooLink.hpp
+    Utils/SdcpStatus.cpp
+    Utils/SdcpStatus.hpp
     Utils/EmbossStyleManager.cpp
     Utils/EmbossStyleManager.hpp
     Utils/ESP3D.cpp

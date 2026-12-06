@@ -21764,6 +21764,8 @@ void Plater::send_gcode_legacy(int plate_idx, Export3mfProgressFn proFn)
     // Orca: the use_3mf printer option makes us send a .gcode.3mf to the printer
     const auto* use_3mf_opt = physical_printer_config->option<ConfigOptionBool>("use_3mf");
     const bool  use_3mf     = use_3mf_opt != nullptr && use_3mf_opt->value;
+    // Unified: a resin printer is sent its sliced resin file, with none of the FDM print options.
+    const bool  sla         = Preset::printer_technology(*physical_printer_config) == ptSLA;
 
     upload_job.upload_data.use_3mf = use_3mf;
     // Orca: the concrete plate to export/send (PLATE_CURRENT_IDX resolves to the current plate).
@@ -21825,7 +21827,10 @@ void Plater::send_gcode_legacy(int plate_idx, Export3mfProgressFn proFn)
                                           ff_code_opt != nullptr && !ff_code_opt->value.empty();
 
         std::unique_ptr<PrintHostSendDialog> pDlg;
-        if (host_type == htElegooLink) {
+        if (sla) {
+            pDlg = std::make_unique<PrintHostSendDialog>(default_output_file, upload_job.printhost->get_post_upload_actions(), groups,
+                                                         storage_paths, storage_names, config->get_bool("open_device_tab_post_upload"));
+        } else if (host_type == htElegooLink) {
             pDlg = std::make_unique<ElegooPrintHostSendDialog>(default_output_file, upload_job.printhost->get_post_upload_actions(), groups,
                                                                storage_paths, storage_names,
                                                                config->get_bool("open_device_tab_post_upload"));

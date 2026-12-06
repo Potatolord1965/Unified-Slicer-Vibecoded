@@ -51,6 +51,7 @@ src/slic3r/GUI/DeviceHub/BuiltinCloudProviders.cpp
 src/slic3r/GUI/DeviceHub/CloudPrinterProvider.cpp
 src/slic3r/GUI/DeviceHub/DeviceHubPanel.cpp
 src/slic3r/GUI/DeviceHub/LocalPrintersProvider.cpp
+src/slic3r/GUI/DeviceHub/SdcpPrinterDialog.cpp
 src/slic3r/GUI/DeviceTab/uiAmsHumidityPopup.h
 src/slic3r/GUI/DeviceTab/uiAmsHumidityPopup.cpp
 src/slic3r/GUI/DeviceTab/uiDeviceUpdateVersion.h

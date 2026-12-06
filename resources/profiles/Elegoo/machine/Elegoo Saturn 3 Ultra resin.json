@@ -25,6 +25,7 @@
 	"display_height": "122.88",
 	"printable_height": "260",
 	"sla_archive_format": "goo",
+	"host_type": "elegoolink",
 	"elefant_foot_compensation": "0.2",
 	"elefant_foot_min_width": "0.2",
 	"min_exposure_time": "1",

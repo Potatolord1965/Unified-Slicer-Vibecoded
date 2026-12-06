@@ -367,6 +367,10 @@ void BackgroundSlicingProcess::process_sla()
 
             // m_print->set_status(100, (boost::format(_utf8(L("Masked SLA file exported to %1%"))) % export_path).str());
             m_print->set_status(100, (boost::format(_utf8("Masked SLA file exported to %1%")) % export_path).str());
+        } else if (!m_upload_job.empty()) {
+            // Unified: Send writes the resin file and queues its upload.
+            wxQueueEvent(GUI::wxGetApp().mainframe->m_plater, new wxCommandEvent(m_event_export_began_id));
+            prepare_upload();
         } else {
             // m_print->set_status(100, _utf8(L("Slicing complete")));
             m_print->set_status(100, _utf8("Slicing complete"));
