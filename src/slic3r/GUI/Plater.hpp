@@ -37,6 +37,7 @@
 #include "libslic3r/enum_bitmask.hpp"
 #include "libslic3r/Preset.hpp"
 #include "libslic3r/BoundingBox.hpp"
+#include "libslic3r/ObjectID.hpp"
 #include "libslic3r/GCode/GCodeProcessor.hpp"
 #include "Jobs/Job.hpp"
 #include "Jobs/Worker.hpp"
@@ -644,8 +645,15 @@ public:
     // FFF: slice the current plate only up to its supports and draw them in Prepare; the next Slice continues
     // from there instead of starting over. See docs/HLSD/support-preview.md.
     void preview_supports();
+    // Hides the drawing and ends support editing.
     void hide_support_preview();
     bool has_support_preview() const;
+    // A support preview is being computed.
+    bool is_previewing_supports() const;
+    // Support editor: a support blocker over one previewed cluster (world box), or a support enforcer cube of
+    // `size` mm at a world point on the model. Undoable, saved with the project; the preview is recomputed.
+    void remove_support_cluster(ObjectID model_object_id, ObjectID model_instance_id, const BoundingBoxf3 &box);
+    void add_support_at(int obj_idx, int instance_idx, const Vec3d &point, double size);
     // A slice the person asked for that threw on this (main) thread: the usual slicing error
     // (notification + "slice" diagnostics), not a crash (UiException). Fatal kinds are rethrown.
     void show_slice_exception(std::exception_ptr e);

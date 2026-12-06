@@ -1590,6 +1590,11 @@ private:
     // instance. Visualization only; support_lean() resolves the same direction for slicing.
     void _render_support_direction_arrows(const Transform3d& view_matrix, const Transform3d& projection_matrix);
     void _render_support_preview(const Transform3d& view_matrix, const Transform3d& projection_matrix);
+    // Support editor (Plater::preview_supports()): the mode panel over the Prepare view, and the clicks that
+    // remove a support cluster or add support on the model. True while a remove or add mode is on.
+    bool _support_editing_active() const;
+    bool _on_support_edit_mouse(const wxMouseEvent& evt, const Point& pos);
+    void _render_support_edit_panel();
     // Build the light-space depth shadow map (consumed by gouraud/phong for object & self shadows)
     // and cast it onto the build plate. Realistic view only.
     void _render_shadows(const Transform3d& view_matrix, const Transform3d& projection_matrix);
