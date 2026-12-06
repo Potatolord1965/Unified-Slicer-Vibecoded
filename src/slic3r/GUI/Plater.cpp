@@ -216,6 +216,7 @@
 #include "3DScene.hpp"
 #include "GLCanvas3D.hpp"
 #include "Selection.hpp"
+#include "SupportPreview.hpp"
 #include "GLToolbar.hpp"
 #include "GUI_Preview.hpp"
 #include "UVEditorCanvas.hpp"
@@ -7328,6 +7329,8 @@ struct Plater::priv
     bool m_ignore_event{false};
     bool m_slice_all{false};
     bool m_is_slicing {false};
+    // A support preview task was started and has not completed.
+    bool m_previewing_supports {false};
     // Missing-plugin set signatures (sorted full refs joined by '\n'), one per notification. They
     // gate plugin-load re-validation and avoid needlessly recreating the notification when the set
     // is unchanged. Whether missing plugins block slicing is derived directly from PluginResolver
@@ -7709,6 +7712,8 @@ struct Plater::priv
     void on_export_began(wxCommandEvent&);
     void on_export_finished(wxCommandEvent&);
     void on_slicing_began();
+    // Builds the Prepare view's support preview from the current print and tells the person what it shows.
+    void show_support_preview();
 
     void clear_warnings();
     void add_warning(const Slic3r::PrintStateBase::Warning &warning, size_t oid);
@@ -11541,6 +11546,13 @@ unsigned int Plater::priv::update_background_process(bool force_validation, bool
         // BBS: add only gcode mode
         q->set_only_gcode(false);
 
+    // The support preview shows the supports of one print state; any change to them (or another plate) hides it.
+    if (SupportPreview &support_preview = view3D->get_canvas3d()->get_support_preview();
+        !support_preview.empty() && (printer_technology != ptFFF || support_preview.is_stale(*background_process.fff_print()))) {
+        support_preview.clear();
+        view3D->get_canvas3d()->set_as_dirty();
+    }
+
     //BBS: add slicing related logs
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(": background process apply result=%1%")%invalidated;
     if (background_process.empty())
@@ -13475,7 +13487,10 @@ void Plater::priv::on_process_completed(SlicingProcessCompletedEvent &evt)
     // At this point of time the thread should be either finished or canceled,
     // so the following call just confirms, that the produced data were consumed.
     this->background_process.stop();
-    notification_manager->set_slicing_progress_export_possible();
+    if (evt.support_preview())
+        notification_manager->set_slicing_progress_hidden();
+    else
+        notification_manager->set_slicing_progress_export_possible();
 
     // Reset the "export G-code path" name, so that the automatic background processing will be enabled again.
     this->background_process.reset_export();
@@ -13543,8 +13558,10 @@ void Plater::priv::on_process_completed(SlicingProcessCompletedEvent &evt)
     //BBS: set the current plater's slice result to valid
     // A failed export or upload keeps a complete FFF slice valid, so Print and Export can be run again.
     if (!this->background_process.empty()) {
-        const bool slice_valid = evt.success() ||
-                                 (evt.export_failed() && printer_technology == ptFFF && this->background_process.finished());
+        // A support preview stops before the G-code, so it never makes the plate's slice valid.
+        const bool slice_valid = !evt.support_preview() &&
+                                 (evt.success() ||
+                                  (evt.export_failed() && printer_technology == ptFFF && this->background_process.finished()));
         this->background_process.get_current_plate()->update_slice_result_valid_state(slice_valid);
     }
 
@@ -13561,6 +13578,17 @@ void Plater::priv::on_process_completed(SlicingProcessCompletedEvent &evt)
     // the "Slice now" and "Export G-code" buttons based on their "out of bed" status.
     //BBS: remove this update here, will be updated in update_fff_scene later
     //this->object_list_changed();
+
+    m_previewing_supports = false;
+    if (evt.support_preview()) {
+        // Nothing reached the G-code viewer; show the supports in Prepare and leave the plate ready to slice.
+        m_is_slicing     = false;
+        exporting_status = ExportingStatus::NOT_EXPORTING;
+        if (evt.success())
+            show_support_preview();
+        main_frame->update_slice_print_status(MainFrame::eEventSliceUpdate, true);
+        return;
+    }
 
     // refresh preview
     if (view3D->is_dragging()) // updating scene now would interfere with the gizmo dragging
@@ -21331,6 +21359,15 @@ void Plater::reslice()
         _calib_pa_pattern_gen_gcode();
     }
 
+    // A running support preview would keep the worker busy, so start() below would not start the slice.
+    // Stop it; the slice continues from whatever object steps it finished. Its completion event is stale.
+    if (printer_technology() == ptFFF && p->background_process.running() && p->background_process.fff_print()->support_preview_run()) {
+        p->m_ignore_event = true;
+        p->background_process.stop();
+        p->m_previewing_supports = false;
+    }
+    hide_support_preview();
+
     if (printer_technology() == ptSLA) {
         for (auto& object : model().objects)
             if (object->sla_points_status == sla::PointsStatus::NoPoints)
@@ -21411,6 +21448,127 @@ void Plater::reslice()
     p->preview->reload_print();
 
     BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(": finished, started slicing for plate %1%") % p->partplate_list.get_curr_plate_index();
+}
+
+void Plater::preview_supports()
+{
+    if (printer_technology() != ptFFF || p->m_is_slicing)
+        return;
+    // Same refusals as reslice(): invalid data, a broken mixed filament, an editing gizmo, missing plugins.
+    if (p->process_completed_with_error == p->partplate_list.get_curr_plate_index() || sidebar().has_broken_mixed_filament() ||
+        get_view3D_canvas3D()->get_gizmos_manager().is_in_editing_mode(true) || refresh_missing_plugin_block())
+        return;
+    unsigned timeout_ms = 10000;
+    if (!stop_queue(this->get_ui_job_worker(), timeout_ms))
+        return;
+
+    unsigned int state = p->update_background_process(true);
+    if (state & priv::UPDATE_BACKGROUND_PROCESS_REFRESH_SCENE)
+        p->view3D->reload_scene(false);
+    // Validation errors are already on screen.
+    if ((state & priv::UPDATE_BACKGROUND_PROCESS_INVALID) != 0 || p->background_process.empty())
+        return;
+
+    if (p->background_process.fff_print()->is_step_done(posSupportMaterial)) {
+        // Supports are current (a finished slice, or an earlier preview): nothing to compute.
+        p->show_support_preview();
+        return;
+    }
+    PrintBase::TaskParams task;
+    task.to_object_step = int(posSupportMaterial);
+    p->background_process.set_task(task);
+    if (p->restart_background_process(state | priv::UPDATE_BACKGROUND_PROCESS_FORCE_RESTART)) {
+        p->m_is_slicing          = true;
+        p->m_previewing_supports = true;
+        get_view3D_canvas3D()->set_as_dirty();
+    } else
+        // Not started: drop the request so the next run is a full slice.
+        p->background_process.set_task(PrintBase::TaskParams());
+}
+
+void Plater::hide_support_preview()
+{
+    SupportPreview &preview = get_view3D_canvas3D()->get_support_preview();
+    if (preview.empty() && preview.edit_mode() == SupportPreview::EditMode::None)
+        return;
+    preview.clear();
+    preview.set_edit_mode(SupportPreview::EditMode::None);
+    get_view3D_canvas3D()->set_as_dirty();
+}
+
+bool Plater::has_support_preview() const
+{
+    return !p->view3D->get_canvas3d()->get_support_preview().empty();
+}
+
+bool Plater::is_previewing_supports() const
+{
+    return p->m_previewing_supports;
+}
+
+// Adds a support modifier box, aligned with the bed, centred on `world_box` of instance `instance_idx`.
+// The support generators already honour blockers and enforcers, and a project saves them, so an edit needs no
+// new engine or file data.
+static ModelVolume *add_support_box(ModelObject &object, int instance_idx, const BoundingBoxf3 &world_box, ModelVolumeType type,
+                                    const std::string &name)
+{
+    const Geometry::Transformation &instance = object.instances[size_t(instance_idx)]->get_transformation();
+    const Vec3d                     size     = world_box.size();
+    TriangleMesh                    mesh(its_make_cube(size.x(), size.y(), size.z()));
+    ModelVolume                    *volume   = object.add_volume(std::move(mesh), type);
+    const Transform3d               to_object = instance.get_matrix_no_offset().inverse();
+    volume->set_transformation(to_object);
+    volume->set_offset(to_object * (world_box.center() - instance.get_offset()));
+    volume->name = name;
+    return volume;
+}
+
+void Plater::remove_support_cluster(ObjectID model_object_id, ObjectID model_instance_id, const BoundingBoxf3 &box)
+{
+    int obj_idx = -1, instance_idx = -1;
+    for (size_t i = 0; i < p->model.objects.size() && obj_idx < 0; ++i)
+        if (p->model.objects[i]->id() == model_object_id) {
+            obj_idx = int(i);
+            for (size_t j = 0; j < p->model.objects[i]->instances.size(); ++j)
+                if (p->model.objects[i]->instances[j]->id() == model_instance_id)
+                    instance_idx = int(j);
+        }
+    if (obj_idx < 0 || instance_idx < 0)
+        return;
+    // The overhang the cluster holds up starts above the support's top (the top Z distance), so the blocker
+    // reaches past it; a little wider than the cluster for the interface overhanging its base.
+    BoundingBoxf3 blocker = box;
+    blocker.min -= Vec3d(1., 1., 0.);
+    blocker.max += Vec3d(1., 1., 2.);
+    blocker.min.z() = std::max(blocker.min.z(), 0.);
+    TakeSnapshot snapshot(this, _u8L("Remove support"));
+    add_support_box(*p->model.objects[size_t(obj_idx)], instance_idx, blocker, ModelVolumeType::SUPPORT_BLOCKER, _u8L("Removed support"));
+    sidebar().obj_list()->reorder_volumes_and_get_selection(obj_idx);
+    preview_supports();
+}
+
+void Plater::add_support_at(int obj_idx, int instance_idx, const Vec3d &point, double size)
+{
+    if (obj_idx < 0 || size_t(obj_idx) >= p->model.objects.size() || instance_idx < 0 ||
+        size_t(instance_idx) >= p->model.objects[size_t(obj_idx)]->instances.size())
+        return;
+    const Vec3d half = Vec3d::Constant(0.5 * size);
+    TakeSnapshot snapshot(this, _u8L("Add support"));
+    add_support_box(*p->model.objects[size_t(obj_idx)], instance_idx, BoundingBoxf3(point - half, point + half),
+                    ModelVolumeType::SUPPORT_ENFORCER, _u8L("Added support"));
+    sidebar().obj_list()->reorder_volumes_and_get_selection(obj_idx);
+    preview_supports();
+}
+
+void Plater::priv::show_support_preview()
+{
+    GLCanvas3D *canvas = view3D->get_canvas3d();
+    // The support editor panel over the view says what the supports are for.
+    if (!canvas->get_support_preview().build(*background_process.fff_print())) {
+        canvas->get_support_preview().set_edit_mode(SupportPreview::EditMode::None);
+        notification_manager->push_notification(_u8L("No supports will be generated on this plate."));
+    }
+    canvas->set_as_dirty();
 }
 
 //BBS: add project slicing related logic

@@ -2921,6 +2921,7 @@ void GLCanvas3D::_render_scene(const Camera& camera, const Size& cnv_size)
         // on multiplanar parts. _render_chunk_build_volumes() is intact; uncomment to bring it back.
         //_render_chunk_build_volumes(camera.get_view_matrix(), camera.get_projection_matrix());
         _render_support_direction_arrows(camera.get_view_matrix(), camera.get_projection_matrix());
+        _render_support_preview(camera.get_view_matrix(), camera.get_projection_matrix());
         _render_wireframe_overlay();
         m_frame_profiler.mark("transparent");
     }
@@ -5052,6 +5053,9 @@ void GLCanvas3D::on_mouse(wxMouseEvent& evt)
         }
     }
 #endif
+
+    if (_on_support_edit_mouse(evt, pos))
+        return;
 
 #ifdef __WXMSW__
 	bool on_enter_workaround = false;
@@ -9430,6 +9434,120 @@ void GLCanvas3D::_render_support_direction_arrows(const Transform3d& view_matrix
     shader->stop_using();
 }
 
+bool GLCanvas3D::_support_editing_active() const
+{
+    return m_canvas_type == ECanvasType::CanvasView3D && !m_design_canvas &&
+           m_support_preview.edit_mode() != SupportPreview::EditMode::None && m_gizmos.get_current() == nullptr;
+}
+
+bool GLCanvas3D::_on_support_edit_mouse(const wxMouseEvent& evt, const Point& pos)
+{
+    if (!_support_editing_active())
+        return false;
+    const SupportPreview::EditMode mode = m_support_preview.edit_mode();
+    if (mode == SupportPreview::EditMode::Remove && (evt.Moving() || evt.Leaving())) {
+        int hovered = -1;
+        if (!evt.Leaving()) {
+            Vec3d origin, direction;
+            CameraUtils::ray_from_screen_pos(wxGetApp().plater()->get_camera(), pos.cast<double>(), origin, direction);
+            hovered = m_support_preview.hit(origin, direction);
+        }
+        if (m_support_preview.set_hovered(hovered))
+            m_dirty = true;
+        // Object hover still runs, so the cursor feedback stays as it is.
+        return false;
+    }
+    // A plain left click edits; a drag, or a click with a modifier, keeps its usual meaning.
+    if (!evt.LeftDown() || evt.ShiftDown() || evt.CmdDown() || evt.AltDown())
+        return false;
+    if (mode == SupportPreview::EditMode::Remove) {
+        const int cluster = m_support_preview.hovered();
+        if (cluster < 0)
+            return false;
+        const SupportPreview::Cluster& c = m_support_preview.cluster(cluster);
+        wxGetApp().plater()->remove_support_cluster(c.model_object_id, c.model_instance_id, c.box);
+    } else {
+        // Add: only on the model, at the surface point under the cursor.
+        if (m_hover_volume_idxs.empty())
+            return false;
+        const GLVolume* volume = m_volumes.volumes[m_hover_volume_idxs.front()];
+        if (volume->is_modifier || volume->is_wipe_tower || volume->object_idx() < 0)
+            return false;
+        const Vec3d point = _mouse_to_3d(pos);
+        wxGetApp().plater()->add_support_at(volume->object_idx(), volume->instance_idx(), point, m_support_preview.add_size());
+    }
+    m_mouse.ignore_left_up = true;
+    m_dirty                = true;
+    return true;
+}
+
+void GLCanvas3D::_render_support_edit_panel()
+{
+    if (m_canvas_type != ECanvasType::CanvasView3D || m_design_canvas || m_gizmos.get_current() != nullptr)
+        return;
+    Plater* plater = wxGetApp().plater();
+    if (m_support_preview.empty() && m_support_preview.edit_mode() == SupportPreview::EditMode::None && !plater->is_previewing_supports())
+        return;
+
+    ImGuiWrapper& imgui = *wxGetApp().imgui();
+    const Size    cnv_size = get_canvas_size();
+    imgui.set_next_window_pos(0.5f * float(cnv_size.get_width()), 10.f * get_scale(), ImGuiCond_Always, 0.5f, 0.f);
+    imgui.begin(std::string("##support_editor"), ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove |
+                                                    ImGuiWindowFlags_NoCollapse);
+    using Mode       = SupportPreview::EditMode;
+    const Mode mode  = m_support_preview.edit_mode();
+    Mode       next  = mode;
+    imgui.text(_u8L("Supports"));
+    ImGui::SameLine();
+    if (imgui.radio_button(_L("View"), mode == Mode::None))
+        next = Mode::None;
+    ImGui::SameLine();
+    if (imgui.radio_button(_L("Remove"), mode == Mode::Remove))
+        next = Mode::Remove;
+    ImGui::SameLine();
+    if (imgui.radio_button(_L("Add"), mode == Mode::Add))
+        next = Mode::Add;
+    ImGui::SameLine();
+    const bool close = imgui.button(_L("Close"));
+
+    bool refresh = false;
+    if (plater->is_previewing_supports())
+        imgui.text(_u8L("Updating supports…"));
+    else if (m_support_preview.empty()) {
+        // A change to the model or the settings dropped the supports shown.
+        imgui.text(_u8L("The supports changed."));
+        ImGui::SameLine();
+        refresh = imgui.button(_L("Preview again"));
+    } else if (mode == Mode::Remove)
+        imgui.text(_u8L("Click a support to remove it."));
+    else if (mode == Mode::Add) {
+        imgui.text(_u8L("Click the model where it needs support."));
+        float size = m_support_preview.add_size();
+        if (imgui.slider_float(_u8L("Size") + "##support_add_size", &size, 1.f, 30.f, "%.0f mm"))
+            m_support_preview.set_add_size(size);
+    } else
+        imgui.text(_u8L("Slice the plate to finish the G-code; it continues from these supports."));
+    imgui.end();
+
+    if (next != mode) {
+        m_support_preview.set_edit_mode(next);
+        m_dirty = true;
+    }
+    // Deferred: both drop the geometry this frame is drawing.
+    if (close)
+        wxGetApp().CallAfter([] { wxGetApp().plater()->hide_support_preview(); });
+    else if (refresh)
+        wxGetApp().CallAfter([] { wxGetApp().plater()->preview_supports(); });
+}
+
+void GLCanvas3D::_render_support_preview(const Transform3d& view_matrix, const Transform3d& projection_matrix)
+{
+    // The support painting gizmo draws its own support preview for the object it paints.
+    if (m_design_canvas || dynamic_cast<const GLGizmoPainterBase*>(m_gizmos.get_current()) != nullptr)
+        return;
+    m_support_preview.render(view_matrix, projection_matrix);
+}
+
 bool GLCanvas3D::_is_below_plate_view_active() const
 {
     return dynamic_cast<const GLGizmoPainterBase*>(m_gizmos.get_current()) != nullptr && m_gizmos.is_hiding_instances();
@@ -10793,6 +10911,7 @@ void GLCanvas3D::_render_overlays()
     m_main_toolbar.render_item_windows(*this);
 
     m_gizmos.render_overlay_input_window();
+    _render_support_edit_panel();
 
     if (m_layers_editing.last_object_id >= 0 && m_layers_editing.object_max_z() > 0.0f)
         m_layers_editing.render_variable_layer_height_dialog(*this);

@@ -270,6 +270,12 @@ void BackgroundSlicingProcess::process_fff()
 
         BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << boost::format(" %1%: gcode_result reseted, will start print::process") % __LINE__;
         m_print->process();
+        if (m_fff_print->support_preview_run()) {
+            // Support preview: the print stopped after the object steps. There is no G-code to export and the
+            // G-code viewer has nothing new, so neither the slicing-finished event nor the export runs.
+            m_print->set_status(100, _utf8(L("Support preview ready")));
+            return;
+        }
         BOOST_LOG_TRIVIAL(info) << __FUNCTION__
                                 << boost::format(" %1%: after print::process, send slicing complete event to gui...") % __LINE__;
         if (m_current_plate->get_real_filament_map_mode(preset_bundle.project_config) < FilamentMapMode::fmmManual) {
@@ -416,6 +422,7 @@ void BackgroundSlicingProcess::thread_proc()
                                              exception                   ? SlicingProcessCompletedEvent::Error :
                                                                            SlicingProcessCompletedEvent::Finished,
                                              exception);
+            evt.set_support_preview(m_print == m_fff_print && m_fff_print->support_preview_run());
             BOOST_LOG_TRIVIAL(info) << __FUNCTION__
                                     << boost::format(": send SlicingProcessCompletedEvent to main, status %1%") % evt.status();
             wxQueueEvent(GUI::wxGetApp().mainframe->m_plater, evt.Clone());

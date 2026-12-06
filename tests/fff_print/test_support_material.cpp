@@ -148,6 +148,47 @@ TEST_CASE("Enforced support layers are generated", "[SupportMaterial]")
     REQUIRE(enforced.objects().front()->support_layers().size() > 0);
 }
 
+TEST_CASE("A support preview stops after the supports and the next slice continues from them", "[SupportMaterial]")
+{
+    Slic3r::Print print;
+    Slic3r::Model model;
+    Slic3r::Test::init_print({ TestMesh::overhang }, print, model, { { "enable_support", 1 } });
+
+    PrintBase::TaskParams preview;
+    preview.to_object_step = int(posSupportMaterial);
+    print.set_task(preview);
+    print.process();
+    REQUIRE(print.support_preview_run());
+    REQUIRE(print.is_step_done(posSupportMaterial));
+    REQUIRE_FALSE(print.is_step_done(psWipeTower));
+    REQUIRE_FALSE(print.is_step_done(psSkirtBrim));
+    const SupportLayer *first_support_layer = print.objects().front()->support_layers().front();
+    const size_t        support_layer_count = print.objects().front()->support_layers().size();
+    REQUIRE(support_layer_count > 0);
+
+    // The request is used up: the next run is the full slice, and it keeps the previewed support layers.
+    print.process();
+    REQUIRE_FALSE(print.support_preview_run());
+    REQUIRE(print.is_step_done(psSkirtBrim));
+    REQUIRE(print.objects().front()->support_layers().size() == support_layer_count);
+    REQUIRE(print.objects().front()->support_layers().front() == first_support_layer);
+}
+
+TEST_CASE("Any other task cancels a pending support preview", "[SupportMaterial]")
+{
+    Slic3r::Print print;
+    Slic3r::Model model;
+    Slic3r::Test::init_print({ TestMesh::overhang }, print, model, { { "enable_support", 1 } });
+
+    PrintBase::TaskParams preview;
+    preview.to_object_step = int(posSupportMaterial);
+    print.set_task(preview);
+    print.set_task(PrintBase::TaskParams());
+    print.process();
+    REQUIRE_FALSE(print.support_preview_run());
+    REQUIRE(print.is_step_done(psSkirtBrim));
+}
+
 // Support-needed statuses raised while slicing support_capital() with support off. The CLI lists these
 // in result.json and fails on them under --strict. Collected under a lock: generate_support_material()
 // runs on TBB workers.
