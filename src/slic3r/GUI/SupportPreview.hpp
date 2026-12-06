@@ -7,6 +7,7 @@
 #include "libslic3r/ObjectID.hpp"
 #include "libslic3r/Point.hpp"
 
+#include <cstddef>
 #include <memory>
 #include <utility>
 #include <vector>
