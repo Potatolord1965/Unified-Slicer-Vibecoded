@@ -1,4 +1,6 @@
 #include "SL1.hpp"
+
+#include "libslic3r/GCode/ThumbnailData.hpp"
 #include "libslic3r/ExPolygon.hpp"
 #include "libslic3r/Config.hpp"
 #include "libslic3r/libslic3r.h"

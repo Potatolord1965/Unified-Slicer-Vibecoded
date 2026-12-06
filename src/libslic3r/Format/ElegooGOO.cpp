@@ -1,5 +1,14 @@
 #include "ElegooGOO.hpp"
 
+#include <algorithm>
+#include <cstddef>
+#include <memory>
+#include "libslic3r/Config.hpp"
+#include "libslic3r/GCode/ThumbnailData.hpp"
+#include "libslic3r/Point.hpp"
+#include "libslic3r/PrintConfig.hpp"
+#include "libslic3r/SLA/RasterBase.hpp"
+
 #include <cstdint>
 #include <boost/algorithm/string/replace.hpp>
 #include <vector>

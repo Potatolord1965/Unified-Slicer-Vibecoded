@@ -1,6 +1,11 @@
 #pragma once
 
 #include <memory>
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+#include "libslic3r/Point.hpp"
 #include <string>
 
 #include "libslic3r/GCode/ThumbnailData.hpp"

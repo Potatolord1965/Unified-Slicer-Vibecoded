@@ -1,4 +1,6 @@
 #include "SLAPrint.hpp"
+
+#include "GCode/ThumbnailData.hpp"
 #include "PrintConfig.hpp"
 #include "SLA/SupportTree.hpp"
 #include "SLA/Pad.hpp"

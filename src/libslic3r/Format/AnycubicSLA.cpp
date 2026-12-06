@@ -2,6 +2,14 @@
 // (Copyright (c) 2023 Mimoja, Prusa Research 2022 Tomáš Mészáros, Lukáš Hejl, 2022 ole00; AGPLv3 or higher).
 #include "AnycubicSLA.hpp"
 
+#include <cstddef>
+#include <memory>
+#include <utility>
+#include "libslic3r/GCode/ThumbnailData.hpp"
+#include "libslic3r/Point.hpp"
+#include "libslic3r/PrintConfig.hpp"
+#include "libslic3r/SLA/RasterBase.hpp"
+
 #include <cstdint>
 #include <vector>
 

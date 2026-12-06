@@ -1,5 +1,15 @@
 #include "SLAArchiveFormats.hpp"
 
+#include <cstddef>
+#include <cstdint>
+#include <ios>
+#include <memory>
+#include <string>
+#include "libslic3r/GCode/ThumbnailData.hpp"
+#include "libslic3r/PrintConfig.hpp"
+#include "libslic3r/SLA/RasterBase.hpp"
+#include "libslic3r/libslic3r.h"
+
 #include <algorithm>
 #include <array>
 #include <cctype>

@@ -1,5 +1,10 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <cstddef>
+#include <ios>
+#include "libslic3r/Config.hpp"
+
 #include <cstdint>
 #include <fstream>
 #include <iterator>

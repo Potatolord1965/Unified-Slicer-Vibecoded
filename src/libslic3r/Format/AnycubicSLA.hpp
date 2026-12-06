@@ -1,6 +1,8 @@
 #pragma once
 
 #include <memory>
+
+#include "libslic3r/Point.hpp"
 #include <string>
 #include <utility>
 
