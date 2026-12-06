@@ -7330,6 +7330,8 @@ struct Plater::priv
     bool m_ignore_event{false};
     bool m_slice_all{false};
     bool m_is_slicing {false};
+    // A support preview task was started and has not completed.
+    bool m_previewing_supports {false};
     // Missing-plugin set signatures (sorted full refs joined by '\n'), one per notification. They
     // gate plugin-load re-validation and avoid needlessly recreating the notification when the set
     // is unchanged. Whether missing plugins block slicing is derived directly from PluginResolver
@@ -13578,6 +13580,7 @@ void Plater::priv::on_process_completed(SlicingProcessCompletedEvent &evt)
     //BBS: remove this update here, will be updated in update_fff_scene later
     //this->object_list_changed();
 
+    m_previewing_supports = false;
     if (evt.support_preview()) {
         // Nothing reached the G-code viewer; show the supports in Prepare and leave the plate ready to slice.
         m_is_slicing     = false;
@@ -21372,6 +21375,7 @@ void Plater::reslice()
     if (printer_technology() == ptFFF && p->background_process.running() && p->background_process.fff_print()->support_preview_run()) {
         p->m_ignore_event = true;
         p->background_process.stop();
+        p->m_previewing_supports = false;
     }
     hide_support_preview();
 
@@ -21484,9 +21488,11 @@ void Plater::preview_supports()
     PrintBase::TaskParams task;
     task.to_object_step = int(posSupportMaterial);
     p->background_process.set_task(task);
-    if (p->restart_background_process(state | priv::UPDATE_BACKGROUND_PROCESS_FORCE_RESTART))
-        p->m_is_slicing = true;
-    else
+    if (p->restart_background_process(state | priv::UPDATE_BACKGROUND_PROCESS_FORCE_RESTART)) {
+        p->m_is_slicing          = true;
+        p->m_previewing_supports = true;
+        get_view3D_canvas3D()->set_as_dirty();
+    } else
         // Not started: drop the request so the next run is a full slice.
         p->background_process.set_task(PrintBase::TaskParams());
 }
@@ -21494,9 +21500,10 @@ void Plater::preview_supports()
 void Plater::hide_support_preview()
 {
     SupportPreview &preview = get_view3D_canvas3D()->get_support_preview();
-    if (preview.empty())
+    if (preview.empty() && preview.edit_mode() == SupportPreview::EditMode::None)
         return;
     preview.clear();
+    preview.set_edit_mode(SupportPreview::EditMode::None);
     get_view3D_canvas3D()->set_as_dirty();
 }
 
@@ -21505,13 +21512,73 @@ bool Plater::has_support_preview() const
     return !p->view3D->get_canvas3d()->get_support_preview().empty();
 }
 
+bool Plater::is_previewing_supports() const
+{
+    return p->m_previewing_supports;
+}
+
+// Adds a support modifier box, aligned with the bed, centred on `world_box` of instance `instance_idx`.
+// The support generators already honour blockers and enforcers, and a project saves them, so an edit needs no
+// new engine or file data.
+static ModelVolume *add_support_box(ModelObject &object, int instance_idx, const BoundingBoxf3 &world_box, ModelVolumeType type,
+                                    const std::string &name)
+{
+    const Geometry::Transformation &instance = object.instances[size_t(instance_idx)]->get_transformation();
+    const Vec3d                     size     = world_box.size();
+    TriangleMesh                    mesh(its_make_cube(size.x(), size.y(), size.z()));
+    ModelVolume                    *volume   = object.add_volume(std::move(mesh), type);
+    const Transform3d               to_object = instance.get_matrix_no_offset().inverse();
+    volume->set_transformation(to_object);
+    volume->set_offset(to_object * (world_box.center() - instance.get_offset()));
+    volume->name = name;
+    return volume;
+}
+
+void Plater::remove_support_cluster(ObjectID model_object_id, ObjectID model_instance_id, const BoundingBoxf3 &box)
+{
+    int obj_idx = -1, instance_idx = -1;
+    for (size_t i = 0; i < p->model.objects.size() && obj_idx < 0; ++i)
+        if (p->model.objects[i]->id() == model_object_id) {
+            obj_idx = int(i);
+            for (size_t j = 0; j < p->model.objects[i]->instances.size(); ++j)
+                if (p->model.objects[i]->instances[j]->id() == model_instance_id)
+                    instance_idx = int(j);
+        }
+    if (obj_idx < 0 || instance_idx < 0)
+        return;
+    // The overhang the cluster holds up starts above the support's top (the top Z distance), so the blocker
+    // reaches past it; a little wider than the cluster for the interface overhanging its base.
+    BoundingBoxf3 blocker = box;
+    blocker.min -= Vec3d(1., 1., 0.);
+    blocker.max += Vec3d(1., 1., 2.);
+    blocker.min.z() = std::max(blocker.min.z(), 0.);
+    TakeSnapshot snapshot(this, _u8L("Remove support"));
+    add_support_box(*p->model.objects[size_t(obj_idx)], instance_idx, blocker, ModelVolumeType::SUPPORT_BLOCKER, _u8L("Removed support"));
+    sidebar().obj_list()->reorder_volumes_and_get_selection(obj_idx);
+    preview_supports();
+}
+
+void Plater::add_support_at(int obj_idx, int instance_idx, const Vec3d &point, double size)
+{
+    if (obj_idx < 0 || size_t(obj_idx) >= p->model.objects.size() || instance_idx < 0 ||
+        size_t(instance_idx) >= p->model.objects[size_t(obj_idx)]->instances.size())
+        return;
+    const Vec3d half = Vec3d::Constant(0.5 * size);
+    TakeSnapshot snapshot(this, _u8L("Add support"));
+    add_support_box(*p->model.objects[size_t(obj_idx)], instance_idx, BoundingBoxf3(point - half, point + half),
+                    ModelVolumeType::SUPPORT_ENFORCER, _u8L("Added support"));
+    sidebar().obj_list()->reorder_volumes_and_get_selection(obj_idx);
+    preview_supports();
+}
+
 void Plater::priv::show_support_preview()
 {
     GLCanvas3D *canvas = view3D->get_canvas3d();
-    if (canvas->get_support_preview().build(*background_process.fff_print()))
-        notification_manager->push_notification(_u8L("Supports are shown on the plate. Slice the plate to finish the G-code; it continues from these supports."));
-    else
+    // The support editor panel over the view says what the supports are for.
+    if (!canvas->get_support_preview().build(*background_process.fff_print())) {
+        canvas->get_support_preview().set_edit_mode(SupportPreview::EditMode::None);
         notification_manager->push_notification(_u8L("No supports will be generated on this plate."));
+    }
     canvas->set_as_dirty();
 }
 
