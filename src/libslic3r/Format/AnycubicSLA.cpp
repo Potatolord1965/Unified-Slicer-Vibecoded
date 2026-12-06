@@ -82,7 +82,7 @@ void AnycubicSLAArchive::export_print(const std::string    &fname,
     const MSLAPrintSettings s           = msla_print_settings(print, layer_count);
 
     constexpr uint32_t intro_size        = 12 + 9 * 4;
-    constexpr uint32_t header_size       = 12 + 4 + 21 * 4;
+    constexpr uint32_t header_size       = 12 + 4 + 20 * 4;
     constexpr uint32_t preview_size      = 12 + 4 + 3 * 4 + PREVIEW_W * PREVIEW_H * 2;
     constexpr uint32_t layers_head_size  = 12 + 4 + 4;
     constexpr uint32_t layer_record_size = 8 * 4;

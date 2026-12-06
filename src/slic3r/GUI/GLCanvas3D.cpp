@@ -2049,8 +2049,11 @@ ModelInstanceEPrintVolumeState GLCanvas3D::check_volumes_outside_state(ObjectFil
     ModelInstanceEPrintVolumeState state;
     m_volumes.check_outside_state(m_bed.build_volume(), &state, object_results);
 
-    construct_error_string(*object_results, get_object_clashed_text());
-    construct_extruder_unprintable_error(*object_results, get_left_extruder_unprintable_text(), get_right_extruder_unprintable_text());
+    // Callers that only want the state (the resin preview among them) pass no results.
+    if (object_results != nullptr) {
+        construct_error_string(*object_results, get_object_clashed_text());
+        construct_extruder_unprintable_error(*object_results, get_left_extruder_unprintable_text(), get_right_extruder_unprintable_text());
+    }
     return state;
 }
 
@@ -10612,8 +10615,24 @@ bool GLCanvas3D::_bind_gcode_shadow_map(bool bind) const
 
 void GLCanvas3D::_render_gcode_overlay(int canvas_width, int canvas_height)
 {
-    m_gcode_viewer.render_overlay(canvas_width, canvas_height, SLIDER_RIGHT_MARGIN * GCODE_VIEWER_SLIDER_SCALE);
     IMSlider *layers_slider = m_gcode_viewer.get_layers_slider();
+    // Unified: a resin print has no G-code, only the sliced layers. The layer slider cuts the
+    // shells at the chosen heights and _render_sla_slices() caps them there.
+    if (current_printer_technology() == ptSLA) {
+        if (!m_use_clipping_planes)
+            return;
+        layers_slider->render(canvas_width, canvas_height);
+        if (layers_slider->is_dirty()) {
+            const double z_low = layers_slider->GetLowerValueD(), z_high = layers_slider->GetHigherValueD();
+            set_clipping_plane(0, ClippingPlane(Vec3d::UnitZ(), -z_low));
+            set_clipping_plane(1, ClippingPlane(-Vec3d::UnitZ(), z_high));
+            set_volumes_z_range({z_low, z_high});
+            layers_slider->set_as_dirty(false);
+            post_event(SimpleEvent(EVT_GLCANVAS_UPDATE));
+        }
+        return;
+    }
+    m_gcode_viewer.render_overlay(canvas_width, canvas_height, SLIDER_RIGHT_MARGIN * GCODE_VIEWER_SLIDER_SCALE);
     IMSlider *moves_slider  = m_gcode_viewer.get_moves_slider();
 
     if (layers_slider->is_need_post_tick_event()) {

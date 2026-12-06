@@ -109,10 +109,30 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
         REQUIRE(data.size() > 64);
         if (format == slafSL1)
             CHECK(std::string(data.begin(), data.begin() + 2) == "PK");
-        else if (format == slafPWMX)
+        else if (format == slafPWMX) {
             CHECK(std::string(data.begin(), data.begin() + 8) == "ANYCUBIC");
+            // The table offsets in the intro point at their tags.
+            auto u32 = [&data](size_t at) { return uint32_t(data[at]) | uint32_t(data[at + 1]) << 8 | uint32_t(data[at + 2]) << 16 | uint32_t(data[at + 3]) << 24; };
+            CHECK(std::string(data.begin() + u32(20), data.begin() + u32(20) + 6) == "HEADER");
+            CHECK(std::string(data.begin() + u32(28), data.begin() + u32(28) + 7) == "PREVIEW");
+            const uint32_t layers = u32(36);
+            REQUIRE(std::string(data.begin() + layers, data.begin() + layers + 8) == "LAYERDEF");
+            const uint32_t count = u32(layers + 16);
+            CHECK(count == print.print_layers().size());
+            // The first layer image starts where the intro says, the last one ends the file.
+            CHECK(u32(layers + 20) == u32(44));
+            const size_t last = layers + 20 + 32 * (count - 1);
+            CHECK(u32(last) + u32(last + 4) == data.size());
+        }
         else {
             CHECK(std::string(data.begin(), data.begin() + 4) == "V3.0");
+            // The header is 195477 bytes, as Elegoo's spec gives it, and stores where the layers start.
+            auto be32 = [&data](size_t at) { return uint32_t(data[at]) << 24 | uint32_t(data[at + 1]) << 16 | uint32_t(data[at + 2]) << 8 | uint32_t(data[at + 3]); };
+            CHECK(be32(195470) == 195477);
+            // The first layer record: pause, 15 floats, light PWM and a delimiter, then the data length
+            // and the run-length data, which starts with its magic.
+            CHECK(be32(195477 + 66) > 2);
+            CHECK(data[195477 + 70] == 0x55);
             // The file ends in the magic after three zero bytes.
             CHECK(std::vector<uint8_t>(data.end() - 8, data.end()) == std::vector<uint8_t>({0x07, 0, 0, 0, 0x44, 0x4C, 0x50, 0}));
         }

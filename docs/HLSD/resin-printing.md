@@ -38,6 +38,13 @@ filaments (`PRESET_SLA_PRINT_NAME`, `PRESET_SLA_MATERIALS_NAME`).
 Resin printer presets are named `<model> resin` so they do not collide with the machine-model
 name, which the profile tool requires to be unique.
 
+## Preview
+
+A resin print has no G-code. `Preview::load_print_as_sla` loads the object, support and pad shells
+(`GLCanvas3D::load_sla_preview`) and feeds the layer slider the heights of the sliced layers. Moving the
+slider sets two clipping planes; the shells are cut there and `_render_sla_slices` draws the cut faces.
+The slider runs without extruder or color-change features.
+
 ## Slicing and export
 
 `BackgroundSlicingProcess` owns one `SLAPrint` for the plater. Plates still carry their FFF
