@@ -2918,6 +2918,7 @@ void GLCanvas3D::_render_scene(const Camera& camera, const Size& cnv_size)
         // on multiplanar parts. _render_chunk_build_volumes() is intact; uncomment to bring it back.
         //_render_chunk_build_volumes(camera.get_view_matrix(), camera.get_projection_matrix());
         _render_support_direction_arrows(camera.get_view_matrix(), camera.get_projection_matrix());
+        _render_support_preview(camera.get_view_matrix(), camera.get_projection_matrix());
         _render_wireframe_overlay();
         m_frame_profiler.mark("transparent");
     }
@@ -9425,6 +9426,14 @@ void GLCanvas3D::_render_support_direction_arrows(const Transform3d& view_matrix
         m_support_direction_arrow.render();
     }
     shader->stop_using();
+}
+
+void GLCanvas3D::_render_support_preview(const Transform3d& view_matrix, const Transform3d& projection_matrix)
+{
+    // The support painting gizmo draws its own support preview for the object it paints.
+    if (m_design_canvas || dynamic_cast<const GLGizmoPainterBase*>(m_gizmos.get_current()) != nullptr)
+        return;
+    m_support_preview.render(view_matrix, projection_matrix);
 }
 
 bool GLCanvas3D::_is_below_plate_view_active() const

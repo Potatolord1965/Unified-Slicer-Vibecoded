@@ -40,6 +40,7 @@
 #include "Camera.hpp"
 #include "SceneRaycaster.hpp"
 #include "SceneCache.hpp"
+#include "SupportPreview.hpp"
 #include "FrameProfiler.hpp"
 #include "IMToolbar.hpp"
 #include "slic3r/GUI/3DBed.hpp"
@@ -961,6 +962,8 @@ public:
     // UNLAYERED_MOD -- unit arrow (along +Z, 1 unit long) drawn per selected instance whose object
     // leans its support; see _render_support_direction_arrows().
     GLModel m_support_direction_arrow;
+    // Supports generated ahead of the full slice (Plater::preview_supports()); View3D only.
+    SupportPreview m_support_preview;
     // Depth-based shadow map used to cast object shadows onto other objects and themselves.
     unsigned int m_shadow_map_fbo{ 0 };
     unsigned int m_shadow_map_texture_id{ 0 };
@@ -1068,6 +1071,7 @@ public:
 
     const GLGizmosManager& get_gizmos_manager() const { return m_gizmos; }
     GLGizmosManager& get_gizmos_manager() { return m_gizmos; }
+    SupportPreview& get_support_preview() { return m_support_preview; }
 
     void bed_shape_changed();
 
@@ -1585,6 +1589,7 @@ private:
     // "World vertical" or "Custom", pointing along the resolved WORLD direction from above the
     // instance. Visualization only; support_lean() resolves the same direction for slicing.
     void _render_support_direction_arrows(const Transform3d& view_matrix, const Transform3d& projection_matrix);
+    void _render_support_preview(const Transform3d& view_matrix, const Transform3d& projection_matrix);
     // Build the light-space depth shadow map (consumed by gouraud/phong for object & self shadows)
     // and cast it onto the build plate. Realistic view only.
     void _render_shadows(const Transform3d& view_matrix, const Transform3d& projection_matrix);

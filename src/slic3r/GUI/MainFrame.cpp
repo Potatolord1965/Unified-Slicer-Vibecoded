@@ -2438,6 +2438,25 @@ wxBoxSizer* MainFrame::create_side_tools()
                 });
             m_slice_option_pop_up->append_button(slice_all_btn);
             m_slice_option_pop_up->append_button(slice_plate_btn);
+            // Support preview (FFF): supports of the current plate in Prepare before the full slice.
+            if (m_plater->printer_technology() == ptFFF) {
+                const bool shown = m_plater->has_support_preview();
+                SideButton* support_preview_btn = new SideButton(m_slice_option_pop_up, shown ? _L("Hide support preview") : _L("Preview supports"), "");
+                support_preview_btn->SetCornerRadius(0);
+                support_preview_btn->Bind(wxEVT_BUTTON, [this, shown](wxCommandEvent&) {
+                    if (m_slice_option_pop_up)
+                        m_slice_option_pop_up->Dismiss();
+                    if (shown)
+                        m_plater->hide_support_preview();
+                    else {
+                        // The supports are drawn in Prepare.
+                        m_tabpanel->SelectPageByName(TAB_ID_PREPARE);
+                        m_plater->exit_gizmo();
+                        m_plater->preview_supports();
+                    }
+                });
+                m_slice_option_pop_up->append_button(support_preview_btn);
+            }
             m_slice_option_pop_up->Popup(m_slice_btn);
         }
     );

@@ -641,6 +641,11 @@ public:
     bool has_toolpaths_to_export() const;
     void export_toolpaths_to_obj() const;
     void reslice();
+    // FFF: slice the current plate only up to its supports and draw them in Prepare; the next Slice continues
+    // from there instead of starting over. See docs/HLSD/support-preview.md.
+    void preview_supports();
+    void hide_support_preview();
+    bool has_support_preview() const;
     // A slice the person asked for that threw on this (main) thread: the usual slicing error
     // (notification + "slice" diagnostics), not a crash (UiException). Fatal kinds are rethrown.
     void show_slice_exception(std::exception_ptr e);
