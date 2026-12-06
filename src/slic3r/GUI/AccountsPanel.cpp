@@ -320,6 +320,14 @@ void AccountsPanel::rebuild()
         row.sign_in      = [](wxWindow*) { show_model_site("thingiverse"); };
         add_row(std::move(row));
     }
+    for (const auto& [site, name] : {std::pair<const char*, const char*>{"myminifactory", "MyMiniFactory"}, {"cults3d", "Cults3D"}}) {
+        Row row;
+        row.name         = name;
+        row.purpose      = _L("Signs in on its own page on the Home tab");
+        row.action_label = _L("Open");
+        row.sign_in      = [site = std::string(site)](wxWindow*) { show_model_site(site); };
+        add_row(std::move(row));
+    }
 
     add_section(_L("Slicer"));
     {

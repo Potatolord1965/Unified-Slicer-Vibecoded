@@ -89,3 +89,9 @@ Resin printers with a connection are listed under USB & LAN on the Device tab. S
 their state there (`sdcp_query_status`), and opening one shows `SdcpPrinterDialog`, its status with
 pause, resume and stop, since these printers have no web page. Other resin hosts are probed for a
 reachable port like any network printer.
+
+## Model libraries
+
+The Home tab lists the resin model libraries MyMiniFactory and Cults3D under their own heading, beside
+the general model sites. They are plain `ModelSiteView` panes like Thingiverse: model file links and
+downloads in them are imported into the plater.
