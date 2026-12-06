@@ -524,6 +524,15 @@ enum SLAMaterial {
     slamHeatResistant,
 };
 
+// Unified: the print file format of a resin printer. The keys are the format ids of SLAArchiveFormats.
+enum SLAArchiveFormat {
+    slafSL1,
+    slafPWMO,
+    slafPWMS,
+    slafPWMX,
+    slafGOO,
+};
+
 enum SLADisplayOrientation {
     sladoLandscape,
     sladoPortrait
@@ -899,6 +908,7 @@ CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(SupportDirection)
 CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(SeamPosition)
 CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(SeamScarfType)
 CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(SLADisplayOrientation)
+CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(SLAArchiveFormat)
 CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(SLAPillarConnectionMode)
 CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(BrimType)
 CONFIG_OPTION_ENUM_DECLARE_STATIC_MAPS(TimelapseType)
@@ -2588,6 +2598,13 @@ PRINT_CONFIG_CLASS_DEFINE(
     ((ConfigOptionFloat,                       material_correction_y))
     ((ConfigOptionFloat,                       material_correction_z))
     ((ConfigOptionEnum<SLAMaterialSpeed>,      material_print_speed))
+    ((ConfigOptionInt,                         bottom_layer_count))
+    ((ConfigOptionFloat,                       lift_distance))
+    ((ConfigOptionFloat,                       lift_speed))
+    ((ConfigOptionFloat,                       bottom_lift_distance))
+    ((ConfigOptionFloat,                       bottom_lift_speed))
+    ((ConfigOptionFloat,                       retract_speed))
+    ((ConfigOptionFloat,                       wait_before_exposure))
 )
 
 PRINT_CONFIG_CLASS_DEFINE(
@@ -2618,6 +2635,7 @@ PRINT_CONFIG_CLASS_DEFINE(
     ((ConfigOptionFloat,                      max_exposure_time))
     ((ConfigOptionFloat,                      min_initial_exposure_time))
     ((ConfigOptionFloat,                      max_initial_exposure_time))
+    ((ConfigOptionEnum<SLAArchiveFormat>,     sla_archive_format))
 )
 
 PRINT_CONFIG_CLASS_DERIVED_DEFINE0(

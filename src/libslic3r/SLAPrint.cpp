@@ -44,6 +44,8 @@
 
 #include "I18N.hpp"
 #include "PlaceholderParser.hpp"
+#include "Exception.hpp"
+#include "Format/SLAArchiveFormats.hpp"
 
 namespace Slic3r { class Polygon; }
 
@@ -265,7 +267,12 @@ SLAPrint::ApplyStatus SLAPrint::apply(const Model &model, DynamicPrintConfig con
     // Handle changes to object config defaults
     m_default_object_config.apply_only(config, object_diff, true);
 
-    if (m_printer) m_printer->apply(m_printer_config);
+    // A new archive starts without layers, so a format change also needs the rasterization redone.
+    if (! m_printer || std::find(printer_diff.begin(), printer_diff.end(), "sla_archive_format") != printer_diff.end()) {
+        m_printer = create_sla_archive(m_printer_config.sla_archive_format.value, m_printer_config);
+        update_apply_status(this->invalidate_step(slapsRasterize));
+    } else
+        m_printer->apply(m_printer_config);
 
     struct ModelObjectStatus {
         enum Status {
@@ -636,7 +643,12 @@ void SLAPrint::finalize()
 std::string SLAPrint::output_filename(const std::string &filename_base) const
 {
     DynamicConfig config = this->finished() ? this->print_statistics().config() : this->print_statistics().placeholders();
-    return this->PrintBase::output_filename(m_print_config.filename_format.value, ".sl1", filename_base, &config);
+    const SLAArchiveFormat format = m_printer_config.sla_archive_format.value;
+    // The printer reads its files by extension, so a name template that ends in another one
+    // (left over from another printer, say) gets the extension of the format actually written.
+    return sla_archive_fix_extension(
+        this->PrintBase::output_filename(m_print_config.filename_format.value, sla_archive_extension(format), filename_base, &config),
+        format);
 }
 
 StringObjectException SLAPrint::validate(std::vector<StringObjectException> *warnings, Polygons *collison_polygons, std::vector<std::pair<Polygon, float>> *height_polygons) const
@@ -694,10 +706,16 @@ StringObjectException SLAPrint::validate(std::vector<StringObjectException> *war
     return {};
 }
 
-void SLAPrint::set_printer(SLAArchive *arch)
+void SLAPrint::export_print(const std::string &fname, const ThumbnailsList &thumbnails, const std::string &projectname) const
 {
-    invalidate_step(slapsRasterize);
-    m_printer = arch;
+    if (! m_printer)
+        throw Slic3r::RuntimeError("The resin print has no layers to export.");
+    m_printer->export_print(fname, *this, thumbnails, projectname);
+}
+
+Vec2ds SLAPrint::archive_thumbnail_sizes() const
+{
+    return m_printer ? m_printer->thumbnail_sizes() : Vec2ds{};
 }
 
 bool SLAPrint::invalidate_step(SLAPrintStep step)
@@ -859,7 +877,8 @@ bool SLAPrint::invalidate_state_by_config_options(const std::vector<t_config_opt
         "display_pixels_y",
         "display_mirror_x",
         "display_mirror_y",
-        "display_orientation"
+        "display_orientation",
+        "sla_archive_format"
     };
 
     static std::unordered_set<std::string> steps_ignore = {
@@ -873,7 +892,15 @@ bool SLAPrint::invalidate_state_by_config_options(const std::vector<t_config_opt
         "bottle_cost",
         "bottle_volume",
         "bottle_weight",
-        "material_density"
+        "material_density",
+        // Motion settings, which only the vendor archive formats write at export.
+        "bottom_layer_count",
+        "lift_distance",
+        "lift_speed",
+        "bottom_lift_distance",
+        "bottom_lift_speed",
+        "retract_speed",
+        "wait_before_exposure"
     };
 
     std::vector<SLAPrintStep> steps;

@@ -860,6 +860,15 @@ static const t_config_enum_values s_keys_map_SLADisplayOrientation = {
 };
 CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(SLADisplayOrientation)
 
+static const t_config_enum_values s_keys_map_SLAArchiveFormat = {
+    { "SL1",  slafSL1 },
+    { "pwmo", slafPWMO },
+    { "pwms", slafPWMS },
+    { "pwmx", slafPWMX },
+    { "goo",  slafGOO }
+};
+CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(SLAArchiveFormat)
+
 static const t_config_enum_values s_keys_map_SLAPillarConnectionMode = {
     {"zigzag",          slapcmZigZag},
     {"cross",           slapcmCross},
@@ -10718,6 +10727,17 @@ void PrintConfigDef::init_sla_params()
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionEnum<SLADisplayOrientation>(sladoPortrait));
 
+    // Unified: the file format the printer reads. The ids are those of SLAArchiveFormats.
+    def = this->add("sla_archive_format", coEnum);
+    def->label = L("File format");
+    def->tooltip = L("The print file format this printer reads.");
+    def->enum_keys_map = &ConfigOptionEnum<SLAArchiveFormat>::get_enum_values();
+    def->enum_values = { "SL1", "pwmo", "pwms", "pwmx", "goo" };
+    def->enum_labels = { "Prusa SL1/SL1S (.sl1)", "Anycubic Photon Mono (.pwmo)", "Anycubic Photon Mono SE (.pwms)",
+                         "Anycubic Photon Mono X (.pwmx)", "Elegoo (.goo)" };
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionEnum<SLAArchiveFormat>(slafSL1));
+
     def = this->add("fast_tilt_time", coFloat);
     def->label = L("Fast");
     def->full_label = L("Fast tilt");
@@ -11332,6 +11352,72 @@ void PrintConfigDef::init_sla_params()
     def->enum_labels.push_back(" ");
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionEnum<SLAMaterialSpeed>(slamsFast));
+
+    // Unified: motion settings of MSLA printers, which take them from the print file instead of
+    // a tilt profile. Only the vendor archive formats (Anycubic, Elegoo) write them; SL1 ignores them.
+    def = this->add("bottom_layer_count", coInt);
+    def->label = L("Bottom layers");
+    def->tooltip = L("Number of layers at the start of the print that use the initial exposure time "
+                     "and the bottom lift settings, so that the print sticks to the build plate.");
+    def->min = 0;
+    def->max = 200;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionInt(4));
+
+    def = this->add("lift_distance", coFloat);
+    def->label = L("Lift distance");
+    def->tooltip = L("How far the build plate rises after each layer to peel it from the vat film.");
+    def->sidetext = L("mm");
+    def->min = 0;
+    def->max = 100;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(6.));
+
+    def = this->add("lift_speed", coFloat);
+    def->label = L("Lift speed");
+    def->tooltip = L("Speed of the build plate while it rises after a layer.");
+    def->sidetext = L("mm/min");
+    def->min = 1;
+    def->max = 1200;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(60.));
+
+    def = this->add("bottom_lift_distance", coFloat);
+    def->label = L("Bottom lift distance");
+    def->tooltip = L("Lift distance used for the bottom layers.");
+    def->sidetext = L("mm");
+    def->min = 0;
+    def->max = 100;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(6.));
+
+    def = this->add("bottom_lift_speed", coFloat);
+    def->label = L("Bottom lift speed");
+    def->tooltip = L("Lift speed used for the bottom layers.");
+    def->sidetext = L("mm/min");
+    def->min = 1;
+    def->max = 1200;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(60.));
+
+    def = this->add("retract_speed", coFloat);
+    def->label = L("Retract speed");
+    def->tooltip = L("Speed of the build plate while it returns to the vat after lifting.");
+    def->sidetext = L("mm/min");
+    def->min = 1;
+    def->max = 1200;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(150.));
+
+    def = this->add("wait_before_exposure", coFloat);
+    def->label = L("Wait before exposure");
+    def->tooltip = L("Rest time after the build plate returns and before the layer is exposed, "
+                     "so that the resin settles.");
+    def->sidetext = L("s");
+    def->min = 0;
+    def->max = 120;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(1.));
 }
 
 void PrintConfigDef::handle_legacy(t_config_option_key &opt_key, std::string &value)

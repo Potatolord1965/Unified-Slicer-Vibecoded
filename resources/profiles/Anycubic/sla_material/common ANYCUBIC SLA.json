@@ -12,5 +12,12 @@
 		"1",
 		"1",
 		"1"
-	]
+	],
+	"bottom_layer_count": "6",
+	"lift_distance": "8",
+	"lift_speed": "150",
+	"bottom_lift_distance": "9",
+	"bottom_lift_speed": "120",
+	"retract_speed": "180",
+	"wait_before_exposure": "0.5"
 }

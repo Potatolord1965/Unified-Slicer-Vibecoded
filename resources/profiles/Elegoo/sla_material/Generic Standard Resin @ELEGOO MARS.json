@@ -1,0 +1,14 @@
+{
+	"type": "sla_material",
+	"name": "Generic Standard Resin @ELEGOO MARS",
+	"inherits": "common ELEGOO SLA",
+	"from": "system",
+	"instantiation": "true",
+	"compatible_printers_condition": "printer_notes=~/.*VENDOR_ELEGOO.*/ and printer_notes=~/.*FAMILY_MARS.*/",
+	"lift_distance": "5",
+	"lift_speed": "100",
+	"bottom_lift_distance": "7",
+	"bottom_lift_speed": "80",
+	"retract_speed": "150",
+	"wait_before_exposure": "2.5"
+}

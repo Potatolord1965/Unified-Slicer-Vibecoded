@@ -45,6 +45,22 @@ name, which the profile tool requires to be unique.
 printer always slices through the plater's `SLAPrint`. FFF-only checks in the canvas (filament,
 nozzle, wipe tower) are skipped for resin printers.
 
-The output writer is the SL1 archive (`SL1Archive`), readable by Prusa SL1/SL1S. Export refuses
-any other extension a resin profile asks for (`.pwmx`, `.ctb`, ...) rather than writing SL1 data
-under a name the printer would misread.
+`sla_archive_format` on the printer profile names the print file format, and `SLAPrint::apply` creates
+the matching `SLAArchive` (`create_sla_archive` in `Format/SLAArchiveFormats.cpp`), which collects the
+rasterized layers and writes the file:
+
+| Format | Printers | Writer |
+| --- | --- | --- |
+| `SL1` (`.sl1`, `.sl1s`) | Prusa SL1/SL1S | `SL1Archive`, a zip of PNG layers |
+| `pwmo`, `pwms`, `pwmx` | Anycubic Photon Mono family | `AnycubicSLAArchive`, ported from PrusaSlicer |
+| `goo` | Elegoo Mars 4/5, Saturn 3/4 | `ElegooGOOArchive`, from Elegoo's GOO spec |
+
+The output name always ends in the format's extension (`sla_archive_fix_extension`), because printers
+pick files by extension. The format also fixes the thumbnail sizes it stores.
+
+The SL1 archive carries no motion settings (the SL1 firmware tilts by its own profile). The MSLA formats
+store lift, retract and wait settings, which live on the resin profile (`bottom_layer_count`,
+`lift_distance`, `lift_speed`, `bottom_lift_distance`, `bottom_lift_speed`, `retract_speed`,
+`wait_before_exposure`; speeds in mm/min) and only affect export, not slicing.
+
+Encrypted formats (Chitubox `.ctb` v4+, newer Elegoo and Anycubic Ultra printers) are not written.

@@ -246,8 +246,14 @@ set(lisbslic3r_sources
     Format/ResourcePathUtils.hpp
     Format/objparser.cpp
     Format/objparser.hpp
+    Format/AnycubicSLA.cpp
+    Format/AnycubicSLA.hpp
+    Format/ElegooGOO.cpp
+    Format/ElegooGOO.hpp
     Format/SL1.cpp
     Format/SL1.hpp
+    Format/SLAArchiveFormats.cpp
+    Format/SLAArchiveFormats.hpp
     Format/STEP.cpp
     Format/STEP.hpp
     Format/STL.cpp

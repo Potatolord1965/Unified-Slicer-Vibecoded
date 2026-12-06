@@ -15,7 +15,6 @@
 #include <cassert>
 #include <boost/algorithm/string/split.hpp>
 #include <boost/algorithm/string/classification.hpp>
-#include <boost/algorithm/string/case_conv.hpp>
 #include <boost/algorithm/string/predicate.hpp>
 #include <climits>
 #include <array>
@@ -19895,16 +19894,6 @@ void Plater::export_gcode(bool prefer_removable)
         return;
     }
     default_output_file = fs::path(Slic3r::fold_utf8_to_ascii(default_output_file.string()));
-    // Unified: the resin pipeline writes only the SL1 archive so far. Writing it under another printer's
-    // extension (.pwmx, .ctb...) would make a file that printer cannot read.
-    if (printer_technology() == ptSLA) {
-        const std::string ext = boost::algorithm::to_lower_copy(default_output_file.extension().string());
-        if (ext != ".sl1" && ext != ".sl1s") {
-            // TRN %1% is a file extension such as ".pwmx".
-            show_error(this, format_wxstr(_L("Unified Slicer cannot write %1% files for this resin printer yet."), ext));
-            return;
-        }
-    }
     AppConfig 				&appconfig 				 = *wxGetApp().app_config;
     RemovableDriveManager 	&removable_drive_manager = *wxGetApp().removable_drive_manager();
     // Get a last save path, either to removable media or to an internal media.

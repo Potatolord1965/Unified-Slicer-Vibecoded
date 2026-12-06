@@ -1,0 +1,11 @@
+{
+	"type": "machine_model",
+	"name": "Elegoo Mars 4 Ultra",
+	"model_id": "MARS4ULTRA",
+	"nozzle_diameter": "default",
+	"machine_tech": "SLA",
+	"family": "Elegoo",
+	"bed_model": "",
+	"bed_texture": "",
+	"default_materials": "Generic Standard Resin @ELEGOO MARS"
+}

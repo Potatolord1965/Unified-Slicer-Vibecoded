@@ -6130,6 +6130,7 @@ void TabPrinter::build_sla()
     optgroup->append_single_option_line("display_orientation");
     optgroup->append_single_option_line("display_mirror_x");
     optgroup->append_single_option_line("display_mirror_y");
+    optgroup->append_single_option_line("sla_archive_format");
 
     optgroup = page->new_optgroup(L("Tilt"), L"param_advanced");
     line = { L("Tilt time"), "" };
@@ -10301,6 +10302,16 @@ void TabSLAMaterial::build()
     optgroup = page->new_optgroup(L("Exposure"), L"param_advanced");
     optgroup->append_single_option_line("exposure_time");
     optgroup->append_single_option_line("initial_exposure_time");
+    optgroup->append_single_option_line("bottom_layer_count");
+    optgroup->append_single_option_line("wait_before_exposure");
+
+    // Unified: the motion of MSLA printers, which read it from Anycubic and Elegoo print files.
+    optgroup = page->new_optgroup(L("Lift and retract"), L"param_speed");
+    optgroup->append_single_option_line("lift_distance");
+    optgroup->append_single_option_line("lift_speed");
+    optgroup->append_single_option_line("bottom_lift_distance");
+    optgroup->append_single_option_line("bottom_lift_speed");
+    optgroup->append_single_option_line("retract_speed");
 
     optgroup = page->new_optgroup(L("Corrections"), L"param_advanced");
     auto line = Line{ m_config->def()->get("material_correction")->full_label, "" };
