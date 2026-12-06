@@ -11,6 +11,22 @@ Unified Slicer release of this repository, and the app follows that single feed.
 when its tag `vX.Y.Z` is newer than `UNIFIED_VERSION` from `version.inc`; drafts and pre-releases are
 ignored.
 
+## Beta channel
+
+A release can be tested on chosen installs before everyone gets it. `release_unified.yml` with
+"beta" ticked publishes it as a GitHub pre-release that is not marked latest, so the stable feed
+(`releases/latest`) keeps returning the previous release.
+
+An install follows the beta channel when its app config (`UnifiedSlicer.conf` in the data dir) has
+`"update_channel": "beta"` in its `app` section. It then lists the releases instead and takes the
+newest non-draft one newer than its own version, pre-releases included (`UpdateChannel`). Everything
+after that, signature checks included, is the same as on the stable channel. There is no switch in
+the app; any other value, or none, is the stable channel.
+
+This is a staging channel, not access control: a pre-release's files are public on the releases
+page. To ship a tested beta to everyone, edit the release on GitHub so it is no longer a pre-release
+and is the latest release.
+
 Nothing pops up at start. While a release is available the top bar shows an update button at its
 left end; it and Help > Check for Updates open `UpdateScreen`, which shows the release notes, the
 download progress and the actions.
