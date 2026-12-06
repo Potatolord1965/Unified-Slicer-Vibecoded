@@ -11,6 +11,12 @@ Unified Slicer release of this repository, and the app follows that single feed.
 when its tag `vX.Y.Z` is newer than `UNIFIED_VERSION` from `version.inc`; drafts and pre-releases are
 ignored.
 
+Test versions (`UNIFIED_VERSION` such as `1.5.0-beta.1`) are published as pre-releases, so only the
+beta channel sees them. With "Get beta updates" on (`beta_updates`, default false) the updater reads
+the repository's release list instead of the latest release and offers the newest version-tagged
+release, pre-releases included. A beta install with the switch off still moves on to the full
+release, which is newer in semantic versioning (`1.5.0-beta.1` < `1.5.0`).
+
 Nothing pops up at start. While a release is available the top bar shows an update button at its
 left end; it and Help > Check for Updates open `UpdateScreen`, which shows the release notes, the
 download progress and the actions.

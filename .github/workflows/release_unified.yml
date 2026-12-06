@@ -176,7 +176,11 @@ jobs:
             fi
             gh release upload "$tag" dist/* --repo "$REPO" --clobber
           else
-            gh release create "$tag" dist/* --repo "$REPO" --target "$SHA" --title "Unified Slicer $VER" \
+            # A test version (1.5.0-beta.1) is a pre-release: only installs with beta updates on get it,
+            # and it is never marked as the latest release.
+            pre=()
+            [[ "$VER" == *-* ]] && pre=(--prerelease)
+            gh release create "$tag" dist/* --repo "$REPO" --target "$SHA" --title "Unified Slicer $VER" "${pre[@]}" \
               --notes "Built from $SHA (Build all run $RUN_ID).
 
           **Windows:** run \`UnifiedSlicer-$VER-win64-setup.exe\`. It installs to Program Files with Start menu and desktop shortcuts, and uninstalls from Settings > Apps. Windows SmartScreen may warn that the app is unrecognised: click More info > Run anyway. The \`win64.zip\` is a portable copy (unzip and run \`unified-slicer.exe\`) and is what the in-app updater downloads.
