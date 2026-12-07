@@ -46,7 +46,6 @@ namespace Slic3r { namespace GUI {
 namespace {
 
 constexpr const char* AUTO_INSTALL_KEY    = "auto_install_updates";
-constexpr const char* BETA_UPDATES_KEY    = "beta_updates";
 constexpr const char* INSTALL_LOG_NAME    = "apply_update.log";
 constexpr size_t      MAX_PACKAGE_SIZE    = size_t(2) * 1024 * 1024 * 1024 - 1;
 constexpr size_t      MAX_SMALL_ASSET     = 64 * 1024;
@@ -56,29 +55,6 @@ boost::optional<Semver> parse_tag(std::string tag)
     if (!tag.empty() && (tag.front() == 'v' || tag.front() == 'V'))
         tag.erase(0, 1);
     return Semver::parse(tag);
-}
-
-// The newest release in a list of releases (GitHub's /releases), test versions included. Drafts and
-// releases not tagged with a version (the companion apps' "...-latest") are skipped. Null when none.
-nlohmann::json newest_release(const nlohmann::json& releases)
-{
-    nlohmann::json         best;
-    boost::optional<Semver> best_ver;
-    if (!releases.is_array())
-        return best;
-    for (const auto& r : releases) {
-        if (!r.is_object() || r.value("draft", false))
-            continue;
-        const std::string tag = r.value("tag_name", "");
-        if (tag.empty() || (tag.front() != 'v' && tag.front() != 'V'))
-            continue;
-        const auto ver = parse_tag(tag);
-        if (ver && (!best_ver || *best_ver < *ver)) {
-            best_ver = ver;
-            best     = r;
-        }
-    }
-    return best;
 }
 
 std::string network_error(const std::string& error, unsigned status) { return error.empty() ? "HTTP " + std::to_string(status) : error; }
@@ -177,18 +153,6 @@ bool UnifiedUpdater::auto_install_enabled()
 {
     AppConfig* cfg = wxGetApp().app_config;
     return cfg == nullptr || cfg->get(AUTO_INSTALL_KEY).empty() || cfg->get_bool(AUTO_INSTALL_KEY);
-}
-
-bool UnifiedUpdater::beta_updates_enabled()
-{
-    AppConfig* cfg = wxGetApp().app_config;
-    return cfg != nullptr && cfg->get_bool(BETA_UPDATES_KEY);
-}
-
-void UnifiedUpdater::set_beta_updates(bool enable)
-{
-    if (AppConfig* cfg = wxGetApp().app_config)
-        cfg->set_bool(BETA_UPDATES_KEY, enable);
 }
 
 void UnifiedUpdater::set_auto_install(bool enable)
@@ -306,11 +270,7 @@ void UnifiedUpdater::check()
     }
     set_state(State::Checking);
 
-    // The beta channel follows every release, test versions (GitHub pre-releases) included; the
-    // default channel only the latest full release.
-    const bool        beta = beta_updates_enabled();
-    const std::string url  = std::string("https://api.github.com/repos/") + UNIFIED_UPDATE_REPO +
-                            (beta ? "/releases?per_page=30" : "/releases/latest");
+    const std::string url = std::string("https://api.github.com/repos/") + UNIFIED_UPDATE_REPO + "/releases/latest";
     Http::get(url)
         .header("Accept", "application/vnd.github+json")
         .tls_verify(true)
@@ -323,17 +283,12 @@ void UnifiedUpdater::check()
             else
                 set_state(State::Failed, format(_u8L("Could not reach GitHub: %1%"), network_error(error, status)));
         })
-        .on_complete([this, beta](std::string body, unsigned) {
+        .on_complete([this](std::string body, unsigned) {
             try {
-                const auto parsed = nlohmann::json::parse(body);
-                const auto json   = beta ? newest_release(parsed) : parsed;
-                if (!json.is_object()) {
-                    set_state(State::UpToDate);
-                    return;
-                }
+                const auto json = nlohmann::json::parse(body);
                 const auto tag  = parse_tag(json.value("tag_name", ""));
                 const auto mine = Semver::parse(current_version());
-                if (!tag || !mine || !(*mine < *tag) || json.value("draft", false) || (!beta && json.value("prerelease", false))) {
+                if (!tag || !mine || !(*mine < *tag) || json.value("draft", false) || json.value("prerelease", false)) {
                     set_state(State::UpToDate);
                     return;
                 }

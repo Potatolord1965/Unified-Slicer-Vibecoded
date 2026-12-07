@@ -53,16 +53,6 @@ UpdateScreen::UpdateScreen(wxWindow* parent)
     });
     main->Add(m_auto, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, gap * 2);
 
-    m_beta = new wxCheckBox(this, wxID_ANY, _L("Get beta updates (test versions, before their full release)"));
-    m_beta->SetValue(UnifiedUpdater::beta_updates_enabled());
-    m_beta->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) {
-        UnifiedUpdater::set_beta_updates(m_beta->GetValue());
-        const auto state = UnifiedUpdater::instance().state();
-        if (state != UnifiedUpdater::State::Downloading && state != UnifiedUpdater::State::Ready)
-            UnifiedUpdater::instance().check();
-    });
-    main->Add(m_beta, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, gap);
-
     auto make_button = [this](const wxString& label, ButtonStyle style) {
         auto* b = new Button(this, label);
         b->SetStyle(style, ButtonType::Choice);

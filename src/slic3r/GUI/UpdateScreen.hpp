@@ -34,7 +34,6 @@ private:
     wxGauge*      m_gauge{nullptr};
     wxTextCtrl*   m_notes{nullptr};
     wxCheckBox*   m_auto{nullptr};
-    wxCheckBox*   m_beta{nullptr};
     Button*       m_check{nullptr};
     Button*       m_page{nullptr};
     Button*       m_download{nullptr};
