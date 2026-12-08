@@ -1,0 +1,11 @@
+{
+	"type": "machine_model",
+	"name": "Anycubic Photon M3",
+	"model_id": "PHOTON M3",
+	"nozzle_diameter": "default",
+	"machine_tech": "SLA",
+	"family": "Anycubic",
+	"bed_model": "",
+	"bed_texture": "",
+	"default_materials": "Generic Blue Resin @MONO 0.05"
+}

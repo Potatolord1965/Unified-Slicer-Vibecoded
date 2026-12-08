@@ -1,0 +1,9 @@
+{
+	"type": "sla_print",
+	"name": "0.05 Normal @ANYCUBIC MONO M5",
+	"inherits": "0.05 Normal @ANYCUBIC ABSTRACT",
+	"from": "system",
+	"instantiation": "true",
+	"compatible_printers_condition": "printer_notes=~/.*PHOTONMONOM5\\n.*/",
+	"filename_format": "[input_filename_base].pm5"
+}

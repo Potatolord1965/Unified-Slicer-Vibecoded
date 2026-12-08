@@ -14,6 +14,7 @@
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
 
+#include "libslic3r/Format/AnycubicSLA.hpp"
 #include "libslic3r/Format/ChituboxCTB.hpp"
 #include "libslic3r/Format/CrealityCXDLP.hpp"
 #include "libslic3r/Format/ElegooGOO.hpp"
@@ -165,6 +166,13 @@ TEST_CASE("CXDLP printer code comes from the model name", "[sla_archive]")
     CHECK(cxdlp_printer_code("Some printer") == "Some printer");
 }
 
+TEST_CASE("Anycubic layers count their lit pixels", "[sla_archive]")
+{
+    // A white run of 256, a black run of 16 and a gray run of 5.
+    const std::vector<uint8_t> rle = {0xF1, 0x00, 0x00, 0x10, 0x85};
+    CHECK(anycubic_lit_pixels(rle.data(), rle.size()) == 261);
+}
+
 TEST_CASE("Resin print files get their format's extension", "[sla_archive]")
 {
     CHECK(sla_archive_fix_extension("cube.sl1", slafGOO) == "cube.goo");
@@ -174,6 +182,8 @@ TEST_CASE("Resin print files get their format's extension", "[sla_archive]")
     CHECK(sla_archive_fix_extension("cube.sl1", slafPMSQ) == "cube.pmsq");
     CHECK(sla_archive_fix_extension("cube.goo", slafCXDLP) == "cube.cxdlp");
     CHECK(sla_archive_fix_extension("cube.sl1", slafCTB) == "cube.ctb");
+    CHECK(sla_archive_fix_extension("cube.pwmx", slafPWMB) == "cube.pwmb");
+    CHECK(sla_archive_fix_extension("cube.sl1", slafM5SP) == "cube.m5sp");
 }
 
 TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
@@ -197,7 +207,7 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
     const auto dir = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path();
     boost::filesystem::create_directories(dir);
 
-    for (SLAArchiveFormat format : {slafSL1, slafPWMX, slafPMSQ, slafGOO, slafCXDLP, slafCTB}) {
+    for (SLAArchiveFormat format : {slafSL1, slafPWMX, slafPMSQ, slafPWMB, slafPM3N, slafPM5S, slafGOO, slafCXDLP, slafCTB}) {
         config.set_key_value("sla_archive_format", new ConfigOptionEnum<SLAArchiveFormat>(format));
         SLAPrint print;
         print.apply(model, config);
@@ -224,6 +234,57 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
             CHECK(u32(layers + 20) == u32(44));
             const size_t last = layers + 20 + 32 * (count - 1);
             CHECK(u32(last) + u32(last + 4) == data.size());
+        }
+        else if (format == slafPWMB || format == slafPM3N || format == slafPM5S) {
+            auto u32 = [&data](size_t at) { return uint32_t(data[at]) | uint32_t(data[at + 1]) << 8 | uint32_t(data[at + 2]) << 16 | uint32_t(data[at + 3]) << 24; };
+            auto tag = [&data](uint32_t at, const std::string &name) { return std::string(data.begin() + at, data.begin() + at + name.size()) == name; };
+            const uint32_t version = format == slafPWMB ? 516 : format == slafPM3N ? 517 : 518;
+            CHECK(tag(0, "ANYCUBIC"));
+            CHECK(u32(12) == version);
+            CHECK(u32(16) == (version == 516 ? 8u : version == 517 ? 9u : 11u));
+            CHECK(u32(20) == (version == 516 ? 52u : version == 517 ? 56u : 64u));
+            CHECK(tag(u32(20), "HEADER"));
+            CHECK(u32(u32(20) + 12) == (version == 516 ? 84u : version == 517 ? 92u : 96u));
+            CHECK(tag(u32(28), "PREVIEW"));
+            CHECK(u32(u32(28) + 12) == 16 + 12 + 224 * 168 * 2);
+            // The gray level table sits between the preview and the layer definitions.
+            CHECK(u32(32) == u32(28) + 16 + 12 + 224 * 168 * 2);
+            CHECK(u32(u32(32) + 4) == 16);
+            const uint32_t layers = u32(36);
+            REQUIRE(layers == u32(32) + 28);
+            REQUIRE(tag(layers, "LAYERDEF"));
+            CHECK(tag(u32(40), "EXTRA"));
+            CHECK(u32(40) == layers + 16 + u32(layers + 12));
+            CHECK(tag(u32(44), "MACHINE"));
+            CHECK(u32(u32(44) + 12) == (version == 518 ? 224u : 156u));
+            CHECK(u32(u32(44) + 16 + 96 + 16 + 24) == (format == slafPWMB ? 517u : version)); // newest version the printer reads
+            if (version >= 517) {
+                CHECK(u32(u32(24) + 32) == 164); // software
+                CHECK(tag(u32(52), "MODEL"));
+            }
+            if (version >= 518) {
+                CHECK(tag(u32(56), "SUBIMGS"));
+                CHECK(tag(u32(60), "PREVIEW2"));
+                CHECK(u32(60) + 16 + 12 + 330 * 190 * 2 == u32(48));
+            }
+            const uint32_t count = u32(layers + 16);
+            REQUIRE(count == print.print_layers().size());
+            // The layer images follow each other from the image address to the end of the file, and the
+            // cube's layers have lit pixels.
+            uint32_t address = u32(48);
+            for (uint32_t i = 0; i < count; ++i) {
+                const size_t def = layers + 20 + 32 * i;
+                CHECK(u32(def) == address);
+                CHECK(u32(def + 24) == anycubic_lit_pixels(data.data() + address, u32(def + 4)));
+                CHECK(u32(def + 24) > 0);
+                if (version >= 518) {
+                    const size_t sub = u32(56) + 24 + 44 * i;
+                    CHECK(u32(sub) == address);
+                    CHECK(u32(sub + 8) == u32(def + 24));
+                }
+                address += u32(def + 4);
+            }
+            CHECK(address == data.size());
         }
         else if (format == slafCTB) {
             auto u32 = [&data](size_t at) { return uint32_t(data[at]) | uint32_t(data[at + 1]) << 8 | uint32_t(data[at + 2]) << 16 | uint32_t(data[at + 3]) << 24; };

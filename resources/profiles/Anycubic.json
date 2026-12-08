@@ -77,8 +77,44 @@
 			"sub_path": "machine/Anycubic Kobra X.json"
 		},
 		{
+			"name": "Anycubic Photon M3",
+			"sub_path": "machine/Anycubic Photon M3.json"
+		},
+		{
+			"name": "Anycubic Photon M3 Max",
+			"sub_path": "machine/Anycubic Photon M3 Max.json"
+		},
+		{
+			"name": "Anycubic Photon M3 Plus",
+			"sub_path": "machine/Anycubic Photon M3 Plus.json"
+		},
+		{
+			"name": "Anycubic Photon M3 Premium",
+			"sub_path": "machine/Anycubic Photon M3 Premium.json"
+		},
+		{
 			"name": "Anycubic Photon Mono",
 			"sub_path": "machine/Anycubic Photon Mono.json"
+		},
+		{
+			"name": "Anycubic Photon Mono 2",
+			"sub_path": "machine/Anycubic Photon Mono 2.json"
+		},
+		{
+			"name": "Anycubic Photon Mono 4K",
+			"sub_path": "machine/Anycubic Photon Mono 4K.json"
+		},
+		{
+			"name": "Anycubic Photon Mono M5",
+			"sub_path": "machine/Anycubic Photon Mono M5.json"
+		},
+		{
+			"name": "Anycubic Photon Mono M5s",
+			"sub_path": "machine/Anycubic Photon Mono M5s.json"
+		},
+		{
+			"name": "Anycubic Photon Mono M5s Pro",
+			"sub_path": "machine/Anycubic Photon Mono M5s Pro.json"
 		},
 		{
 			"name": "Anycubic Photon Mono SE",
@@ -95,6 +131,14 @@
 		{
 			"name": "Anycubic Photon Mono X 6K",
 			"sub_path": "machine/Anycubic Photon Mono X 6K.json"
+		},
+		{
+			"name": "Anycubic Photon Mono X 6Ks",
+			"sub_path": "machine/Anycubic Photon Mono X 6Ks.json"
+		},
+		{
+			"name": "Anycubic Photon Mono X2",
+			"sub_path": "machine/Anycubic Photon Mono X2.json"
 		},
 		{
 			"name": "Anycubic Predator",
@@ -1435,6 +1479,42 @@
 			"sub_path": "machine/Anycubic i3 Mega S 0.4 nozzle.json"
 		},
 		{
+			"name": "Anycubic Photon M3 Max resin",
+			"sub_path": "machine/Anycubic Photon M3 Max resin.json"
+		},
+		{
+			"name": "Anycubic Photon M3 Plus resin",
+			"sub_path": "machine/Anycubic Photon M3 Plus resin.json"
+		},
+		{
+			"name": "Anycubic Photon M3 Premium resin",
+			"sub_path": "machine/Anycubic Photon M3 Premium resin.json"
+		},
+		{
+			"name": "Anycubic Photon M3 resin",
+			"sub_path": "machine/Anycubic Photon M3 resin.json"
+		},
+		{
+			"name": "Anycubic Photon Mono 2 resin",
+			"sub_path": "machine/Anycubic Photon Mono 2 resin.json"
+		},
+		{
+			"name": "Anycubic Photon Mono 4K resin",
+			"sub_path": "machine/Anycubic Photon Mono 4K resin.json"
+		},
+		{
+			"name": "Anycubic Photon Mono M5 resin",
+			"sub_path": "machine/Anycubic Photon Mono M5 resin.json"
+		},
+		{
+			"name": "Anycubic Photon Mono M5s Pro resin",
+			"sub_path": "machine/Anycubic Photon Mono M5s Pro resin.json"
+		},
+		{
+			"name": "Anycubic Photon Mono M5s resin",
+			"sub_path": "machine/Anycubic Photon Mono M5s resin.json"
+		},
+		{
 			"name": "Anycubic Photon Mono SE resin",
 			"sub_path": "machine/Anycubic Photon Mono SE resin.json"
 		},
@@ -1447,8 +1527,16 @@
 			"sub_path": "machine/Anycubic Photon Mono X 6K resin.json"
 		},
 		{
+			"name": "Anycubic Photon Mono X 6Ks resin",
+			"sub_path": "machine/Anycubic Photon Mono X 6Ks resin.json"
+		},
+		{
 			"name": "Anycubic Photon Mono X resin",
 			"sub_path": "machine/Anycubic Photon Mono X resin.json"
+		},
+		{
+			"name": "Anycubic Photon Mono X2 resin",
+			"sub_path": "machine/Anycubic Photon Mono X2 resin.json"
 		},
 		{
 			"name": "Anycubic Photon Mono resin",
@@ -1465,8 +1553,44 @@
 			"sub_path": "sla_print/0.05 Normal @ANYCUBIC ABSTRACT.json"
 		},
 		{
+			"name": "0.05 Normal @ANYCUBIC M3",
+			"sub_path": "sla_print/0.05 Normal @ANYCUBIC M3.json"
+		},
+		{
+			"name": "0.05 Normal @ANYCUBIC M3 MAX",
+			"sub_path": "sla_print/0.05 Normal @ANYCUBIC M3 MAX.json"
+		},
+		{
+			"name": "0.05 Normal @ANYCUBIC M3 PLUS",
+			"sub_path": "sla_print/0.05 Normal @ANYCUBIC M3 PLUS.json"
+		},
+		{
+			"name": "0.05 Normal @ANYCUBIC M3 PREMIUM",
+			"sub_path": "sla_print/0.05 Normal @ANYCUBIC M3 PREMIUM.json"
+		},
+		{
 			"name": "0.05 Normal @ANYCUBIC MONO",
 			"sub_path": "sla_print/0.05 Normal @ANYCUBIC MONO.json"
+		},
+		{
+			"name": "0.05 Normal @ANYCUBIC MONO 2",
+			"sub_path": "sla_print/0.05 Normal @ANYCUBIC MONO 2.json"
+		},
+		{
+			"name": "0.05 Normal @ANYCUBIC MONO 4K",
+			"sub_path": "sla_print/0.05 Normal @ANYCUBIC MONO 4K.json"
+		},
+		{
+			"name": "0.05 Normal @ANYCUBIC MONO M5",
+			"sub_path": "sla_print/0.05 Normal @ANYCUBIC MONO M5.json"
+		},
+		{
+			"name": "0.05 Normal @ANYCUBIC MONO M5S",
+			"sub_path": "sla_print/0.05 Normal @ANYCUBIC MONO M5S.json"
+		},
+		{
+			"name": "0.05 Normal @ANYCUBIC MONO M5S PRO",
+			"sub_path": "sla_print/0.05 Normal @ANYCUBIC MONO M5S PRO.json"
 		},
 		{
 			"name": "0.05 Normal @ANYCUBIC MONO SE",
@@ -1483,6 +1607,14 @@
 		{
 			"name": "0.05 Normal @ANYCUBIC MONO X 6K",
 			"sub_path": "sla_print/0.05 Normal @ANYCUBIC MONO X 6K.json"
+		},
+		{
+			"name": "0.05 Normal @ANYCUBIC MONO X 6KS",
+			"sub_path": "sla_print/0.05 Normal @ANYCUBIC MONO X 6KS.json"
+		},
+		{
+			"name": "0.05 Normal @ANYCUBIC MONO X2",
+			"sub_path": "sla_print/0.05 Normal @ANYCUBIC MONO X2.json"
 		}
 	],
 	"sla_material_list": [

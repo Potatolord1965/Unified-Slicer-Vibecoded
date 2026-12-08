@@ -1,0 +1,9 @@
+{
+	"type": "sla_print",
+	"name": "0.05 Normal @ANYCUBIC M3 PREMIUM",
+	"inherits": "0.05 Normal @ANYCUBIC ABSTRACT",
+	"from": "system",
+	"instantiation": "true",
+	"compatible_printers_condition": "printer_notes=~/.*PHOTONM3PREMIUM\\n.*/",
+	"filename_format": "[input_filename_base].pm3r"
+}
