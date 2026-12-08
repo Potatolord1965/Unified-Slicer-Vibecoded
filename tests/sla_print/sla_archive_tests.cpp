@@ -73,6 +73,7 @@ TEST_CASE("Resin print files get their format's extension", "[sla_archive]")
     CHECK(sla_archive_fix_extension("cube.pwmx", slafPWMX) == "cube.pwmx");
     CHECK(sla_archive_fix_extension("cube.sl1s", slafSL1) == "cube.sl1s");
     CHECK(sla_archive_fix_extension("cube.goo", slafPWMO) == "cube.pwmo");
+    CHECK(sla_archive_fix_extension("cube.sl1", slafPMSQ) == "cube.pmsq");
 }
 
 TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
@@ -96,7 +97,7 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
     const auto dir = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path();
     boost::filesystem::create_directories(dir);
 
-    for (SLAArchiveFormat format : {slafSL1, slafPWMX, slafGOO}) {
+    for (SLAArchiveFormat format : {slafSL1, slafPWMX, slafPMSQ, slafGOO}) {
         config.set_key_value("sla_archive_format", new ConfigOptionEnum<SLAArchiveFormat>(format));
         SLAPrint print;
         print.apply(model, config);
@@ -109,7 +110,7 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
         REQUIRE(data.size() > 64);
         if (format == slafSL1)
             CHECK(std::string(data.begin(), data.begin() + 2) == "PK");
-        else if (format == slafPWMX) {
+        else if (format == slafPWMX || format == slafPMSQ) {
             CHECK(std::string(data.begin(), data.begin() + 8) == "ANYCUBIC");
             // The table offsets in the intro point at their tags.
             auto u32 = [&data](size_t at) { return uint32_t(data[at]) | uint32_t(data[at + 1]) << 8 | uint32_t(data[at + 2]) << 16 | uint32_t(data[at + 3]) << 24; };

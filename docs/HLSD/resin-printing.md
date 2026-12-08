@@ -59,8 +59,8 @@ rasterized layers and writes the file:
 | Format | Printers | Writer |
 | --- | --- | --- |
 | `SL1` (`.sl1`, `.sl1s`) | Prusa SL1/SL1S | `SL1Archive`, a zip of PNG layers |
-| `pwmo`, `pwms`, `pwmx` | Anycubic Photon Mono family | `AnycubicSLAArchive`, ported from PrusaSlicer |
-| `goo` | Elegoo Mars 4/5, Saturn 3/4 | `ElegooGOOArchive`, from Elegoo's GOO spec |
+| `pwmo`, `pwms`, `pwmx`, `pmsq` | Anycubic Photon Mono, Mono SE, Mono X, Mono SQ | `AnycubicSLAArchive` (format version 1), ported from PrusaSlicer |
+| `goo` | Elegoo Mars 4/5, Saturn 3/4 and their Ultra models, Phrozen Sonic Mini 8K S | `ElegooGOOArchive`, from Elegoo's GOO spec (version 3) |
 
 The output name always ends in the format's extension (`sla_archive_fix_extension`), because printers
 pick files by extension. The format also fixes the thumbnail sizes it stores.
@@ -70,7 +70,12 @@ store lift, retract and wait settings, which live on the resin profile (`bottom_
 `lift_distance`, `lift_speed`, `bottom_lift_distance`, `bottom_lift_speed`, `retract_speed`,
 `wait_before_exposure`; speeds in mm/min) and only affect export, not slicing.
 
-Encrypted formats (Chitubox `.ctb` v4+, newer Elegoo and Anycubic Ultra printers) are not written.
+Tilting-vat printers (Elegoo Saturn 4 Ultra, Mars 5 Ultra) peel by tilting the vat, so their resin profile
+stores only a token lift of 0.05 mm.
+
+Encrypted formats (Chitubox `.ctb` v4+, newer Elegoo and Anycubic Ultra printers) are not written, nor are
+Anycubic's later Photon Workshop versions (515 and up: `.pwmb`, `.pwma`, `.pm3` and newer), unencrypted
+Chitubox `.ctb` or Creality `.cxdlp`.
 
 ## Sending and the Device tab
 

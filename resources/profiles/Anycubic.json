@@ -1,6 +1,6 @@
 {
 	"name": "Anycubic",
-	"version": "02.04.00.12",
+	"version": "02.04.00.13",
 	"force_update": "0",
 	"description": "Anycubic configurations",
 	"machine_model_list": [
@@ -83,6 +83,10 @@
 		{
 			"name": "Anycubic Photon Mono SE",
 			"sub_path": "machine/Anycubic Photon Mono SE.json"
+		},
+		{
+			"name": "Anycubic Photon Mono SQ",
+			"sub_path": "machine/Anycubic Photon Mono SQ.json"
 		},
 		{
 			"name": "Anycubic Photon Mono X",
@@ -1435,6 +1439,10 @@
 			"sub_path": "machine/Anycubic Photon Mono SE resin.json"
 		},
 		{
+			"name": "Anycubic Photon Mono SQ resin",
+			"sub_path": "machine/Anycubic Photon Mono SQ resin.json"
+		},
+		{
 			"name": "Anycubic Photon Mono X 6K resin",
 			"sub_path": "machine/Anycubic Photon Mono X 6K resin.json"
 		},
@@ -1463,6 +1471,10 @@
 		{
 			"name": "0.05 Normal @ANYCUBIC MONO SE",
 			"sub_path": "sla_print/0.05 Normal @ANYCUBIC MONO SE.json"
+		},
+		{
+			"name": "0.05 Normal @ANYCUBIC MONO SQ",
+			"sub_path": "sla_print/0.05 Normal @ANYCUBIC MONO SQ.json"
 		},
 		{
 			"name": "0.05 Normal @ANYCUBIC MONO X",

@@ -13,8 +13,9 @@
 
 namespace Slic3r {
 
-// The Anycubic Photon workshop format, version 1 (.pwmo, .pwms, .pwmx), ported from PrusaSlicer.
-// All three extensions share one layout; the printer checks the resolution.
+// The Anycubic Photon workshop format, version 1 (.pwmo, .pwms, .pwmx, .pmsq), ported from PrusaSlicer.
+// These extensions share one layout; the printer checks the resolution. Later printers need
+// versions 515 to 518 of the format (.pwmb, .pwma, .pm3 and newer), which this writer does not produce.
 class AnycubicSLAArchive : public SLAArchive
 {
     SLAPrinterConfig m_cfg;

@@ -1,12 +1,16 @@
 {
 	"name": "Phrozen",
-	"version": "02.04.00.06",
+	"version": "02.04.00.07",
 	"force_update": "0",
 	"description": "Phrozen configurations",
 	"machine_model_list": [
 		{
 			"name": "Phrozen Arco",
 			"sub_path": "machine/Phrozen Arco.json"
+		},
+		{
+			"name": "Phrozen Sonic Mini 8K S",
+			"sub_path": "machine/Phrozen Sonic Mini 8K S.json"
 		}
 	],
 	"process_list": [
@@ -69,6 +73,30 @@
 		{
 			"name": "Phrozen Arco 0.4 nozzle",
 			"sub_path": "machine/Phrozen Arco 0.4 nozzle.json"
+		},
+		{
+			"name": "Phrozen Sonic Mini 8K S resin",
+			"sub_path": "machine/Phrozen Sonic Mini 8K S resin.json"
+		}
+	],
+	"sla_print_list": [
+		{
+			"name": "common print PHROZEN SLA",
+			"sub_path": "sla_print/common print PHROZEN SLA.json"
+		},
+		{
+			"name": "0.05 Normal @PHROZEN GOO",
+			"sub_path": "sla_print/0.05 Normal @PHROZEN GOO.json"
+		}
+	],
+	"sla_material_list": [
+		{
+			"name": "common PHROZEN SLA",
+			"sub_path": "sla_material/common PHROZEN SLA.json"
+		},
+		{
+			"name": "Generic Standard Resin @PHROZEN",
+			"sub_path": "sla_material/Generic Standard Resin @PHROZEN.json"
 		}
 	]
 }

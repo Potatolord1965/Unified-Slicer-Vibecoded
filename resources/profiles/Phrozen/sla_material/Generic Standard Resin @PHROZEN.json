@@ -1,0 +1,7 @@
+{
+	"type": "sla_material",
+	"name": "Generic Standard Resin @PHROZEN",
+	"inherits": "common PHROZEN SLA",
+	"from": "system",
+	"instantiation": "true"
+}

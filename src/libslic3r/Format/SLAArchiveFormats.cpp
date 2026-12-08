@@ -35,7 +35,8 @@ std::unique_ptr<SLAArchive> create_sla_archive(SLAArchiveFormat format, const SL
     switch (format) {
     case slafPWMO:
     case slafPWMS:
-    case slafPWMX: return std::make_unique<AnycubicSLAArchive>(cfg);
+    case slafPWMX:
+    case slafPMSQ: return std::make_unique<AnycubicSLAArchive>(cfg);
     case slafGOO: return std::make_unique<ElegooGOOArchive>(cfg);
     case slafSL1:
     default: return std::make_unique<SL1Archive>(cfg);
@@ -49,6 +50,7 @@ std::string sla_archive_extension(SLAArchiveFormat format)
     case slafPWMS: return ".pwms";
     case slafPWMX: return ".pwmx";
     case slafGOO: return ".goo";
+    case slafPMSQ: return ".pmsq";
     case slafSL1:
     default: return ".sl1";
     }
