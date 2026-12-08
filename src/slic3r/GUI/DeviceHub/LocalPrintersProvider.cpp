@@ -16,6 +16,7 @@
 #include <boost/log/trivial.hpp>
 #include <boost/system/error_code.hpp>
 
+#include "libslic3r/Config.hpp"
 #include "libslic3r/Preset.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/PrintConfig.hpp"
@@ -25,8 +26,10 @@
 #include "slic3r/GUI/MainFrame.hpp"
 #include "slic3r/GUI/MsgDialog.hpp"
 #include "slic3r/GUI/PhysicalPrinterDialog.hpp"
+#include "slic3r/GUI/DeviceHub/SdcpPrinterDialog.hpp"
 #include "slic3r/GUI/Tab.hpp"
 #include "slic3r/GUI/format.hpp"
+#include "slic3r/Utils/SdcpStatus.hpp"
 #include "slic3r/Utils/Serial.hpp"
 
 namespace Slic3r { namespace GUI {
@@ -42,6 +45,7 @@ struct LanTarget
     CloudPrinter printer;
     std::string  host;
     std::string  port;
+    bool         sdcp{false}; // an Elegoo resin printer, asked for its status over SDCP
 };
 
 // "http://10.0.0.5:7125/api" -> host "10.0.0.5", port "7125". Port defaults to the scheme's.
@@ -99,6 +103,28 @@ wxString host_type_label(const DynamicPrintConfig& config)
         return {};
     const size_t idx = size_t(opt->value);
     return idx < def->enum_labels.size() ? _(def->enum_labels[idx]) : wxString();
+}
+
+// An Elegoo Saturn or Mars resin printer, which reports its status over SDCP.
+bool speaks_sdcp(const DynamicPrintConfig& config)
+{
+    const auto* host_type = config.option<ConfigOptionEnum<PrintHostType>>("host_type");
+    return Preset::printer_technology(config) == ptSLA && host_type != nullptr && host_type->value == htElegooLink;
+}
+
+// The list's status text and progress from what an SDCP printer reported.
+void apply_sdcp_status(CloudPrinter& printer, const SdcpStatus& status)
+{
+    printer.online   = true;
+    printer.progress = status.progress();
+    if (status.paused)
+        printer.status = _L("Paused");
+    else if (status.printing)
+        printer.status = _L("Printing");
+    else if (status.busy)
+        printer.status = _L("Busy");
+    else
+        printer.status = _L("Idle");
 }
 
 // Claimed by one of the cloud services' rail entries.
@@ -189,6 +215,7 @@ void LocalPrintersProvider::refresh_printers(PrintersCallback done)
             const std::string& url = preset.config.opt_string("print_host");
             if (!split_host(url, t.host, t.port))
                 continue;
+            t.sdcp = speaks_sdcp(preset.config);
             t.printer.provider_id = id();
             t.printer.id          = PRESET_PREFIX + preset.name;
             t.printer.name        = from_u8(preset.name);
@@ -203,6 +230,14 @@ void LocalPrintersProvider::refresh_printers(PrintersCallback done)
     std::thread([state, done, targets = std::move(targets), provider_id]() mutable {
         std::vector<CloudPrinter> out;
         for (LanTarget& t : targets) {
+            if (SdcpStatus status; t.sdcp) {
+                if (sdcp_query_status(t.host, status, std::chrono::milliseconds(1500)))
+                    apply_sdcp_status(t.printer, status);
+                else
+                    t.printer.status = _L("Offline");
+                out.push_back(std::move(t.printer));
+                continue;
+            }
             t.printer.online = reachable(t.host, t.port, std::chrono::milliseconds(1200));
             t.printer.status = t.printer.online ? _L("Online") : _L("Offline");
             out.push_back(std::move(t.printer));
@@ -237,6 +272,15 @@ void LocalPrintersProvider::open_printer(wxWindow* parent, const std::string& pr
     Tab*              tab         = wxGetApp().get_tab(Preset::TYPE_PRINTER);
     if (bundle == nullptr || tab == nullptr)
         return;
+    // An Elegoo resin printer has no web page: its status and print controls open in a dialog.
+    if (const Preset* preset = bundle->printers.find_preset(preset_name); preset != nullptr && speaks_sdcp(preset->config)) {
+        std::string host, port;
+        if (split_host(preset->config.opt_string("print_host"), host, port)) {
+            SdcpPrinterDialog dlg(parent, from_u8(preset_name), host);
+            dlg.ShowModal();
+        }
+        return;
+    }
     if (bundle->printers.get_edited_preset().name != preset_name && !tab->select_preset(preset_name))
         return;
     wxGetApp().CallAfter([]() {

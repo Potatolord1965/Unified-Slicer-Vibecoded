@@ -1,6 +1,7 @@
 //#include "stdlib.h"
 #include "libslic3r/libslic3r.h"
 #include "libslic3r/Layer.hpp"
+#include "libslic3r/SLAPrint.hpp"
 #include "IMSlider.hpp"
 #include "GUI_Preview.hpp"
 #include "GUI_App.hpp"
@@ -353,6 +354,8 @@ void Preview::load_print(bool keep_z_range, bool only_gcode)
     PrinterTechnology tech = m_process->current_printer_technology();
     if (tech == ptFFF)
         load_print_as_fff(keep_z_range, only_gcode);
+    else if (tech == ptSLA)
+        load_print_as_sla();
 
     Layout();
 }
@@ -662,6 +665,45 @@ void Preview::update_layers_slider(const std::vector<double>& layers_z, bool kee
 }
 
 //BBS: add only gcode mode
+// Unified: the resin preview shows the object and support shells, cut by the layer slider at the
+// heights of the sliced layers (from PrusaSlicer's Preview::load_print_as_sla).
+void Preview::load_print_as_sla()
+{
+    const SLAPrint *print = m_process->sla_print();
+    if (print == nullptr || m_loaded_print == print || m_process->current_printer_technology() != ptSLA)
+        return;
+
+    std::vector<double> zs;
+    const double initial_layer_height = print->material_config().initial_layer_height.value;
+    for (const SLAPrintObject *obj : print->objects())
+        if (obj->is_step_done(slaposSliceSupports) && !obj->get_slice_index().empty()) {
+            const auto low_coord = obj->get_slice_index().front().print_level();
+            for (const auto &rec : obj->get_slice_index())
+                zs.emplace_back(initial_layer_height + (rec.print_level() - low_coord) * SCALING_FACTOR);
+        }
+    sort_remove_duplicates(zs);
+
+    m_canvas->reset_clipping_planes_cache();
+    m_canvas->set_use_clipping_planes(!zs.empty());
+    if (zs.empty()) {
+        m_canvas_widget->Refresh();
+        return;
+    }
+    if (IsShown()) {
+        m_canvas->load_sla_preview();
+        // A resin print has no extruders or color changes: the slider only picks the heights.
+        IMSlider *slider = m_canvas->get_gcode_viewer().get_layers_slider();
+        slider->SetModeAndOnlyExtruder(true, -1, false);
+        slider->SetLayersPlanar({});
+        slider->SetSliderValues(zs);
+        slider->SetMaxValue(int(zs.size()) - 1);
+        slider->SetTicksValues(CustomGCode::Info());
+        slider->SetSelectionSpan(0, slider->GetMaxValue());
+        slider->set_as_dirty();
+        m_loaded_print = print;
+    }
+}
+
 void Preview::load_print_as_fff(bool keep_z_range, bool only_gcode)
 {
     if (wxGetApp().mainframe == nullptr || wxGetApp().is_recreating_gui())

@@ -38,6 +38,13 @@ filaments (`PRESET_SLA_PRINT_NAME`, `PRESET_SLA_MATERIALS_NAME`).
 Resin printer presets are named `<model> resin` so they do not collide with the machine-model
 name, which the profile tool requires to be unique.
 
+## Preview
+
+A resin print has no G-code. `Preview::load_print_as_sla` loads the object, support and pad shells
+(`GLCanvas3D::load_sla_preview`) and feeds the layer slider the heights of the sliced layers. Moving the
+slider sets two clipping planes; the shells are cut there and `_render_sla_slices` draws the cut faces.
+The slider runs without extruder or color-change features.
+
 ## Slicing and export
 
 `BackgroundSlicingProcess` owns one `SLAPrint` for the plater. Plates still carry their FFF
@@ -45,6 +52,46 @@ name, which the profile tool requires to be unique.
 printer always slices through the plater's `SLAPrint`. FFF-only checks in the canvas (filament,
 nozzle, wipe tower) are skipped for resin printers.
 
-The output writer is the SL1 archive (`SL1Archive`), readable by Prusa SL1/SL1S. Export refuses
-any other extension a resin profile asks for (`.pwmx`, `.ctb`, ...) rather than writing SL1 data
-under a name the printer would misread.
+`sla_archive_format` on the printer profile names the print file format, and `SLAPrint::apply` creates
+the matching `SLAArchive` (`create_sla_archive` in `Format/SLAArchiveFormats.cpp`), which collects the
+rasterized layers and writes the file:
+
+| Format | Printers | Writer |
+| --- | --- | --- |
+| `SL1` (`.sl1`, `.sl1s`) | Prusa SL1/SL1S | `SL1Archive`, a zip of PNG layers |
+| `pwmo`, `pwms`, `pwmx` | Anycubic Photon Mono family | `AnycubicSLAArchive`, ported from PrusaSlicer |
+| `goo` | Elegoo Mars 4/5, Saturn 3/4 | `ElegooGOOArchive`, from Elegoo's GOO spec |
+
+The output name always ends in the format's extension (`sla_archive_fix_extension`), because printers
+pick files by extension. The format also fixes the thumbnail sizes it stores.
+
+The SL1 archive carries no motion settings (the SL1 firmware tilts by its own profile). The MSLA formats
+store lift, retract and wait settings, which live on the resin profile (`bottom_layer_count`,
+`lift_distance`, `lift_speed`, `bottom_lift_distance`, `bottom_lift_speed`, `retract_speed`,
+`wait_before_exposure`; speeds in mm/min) and only affect export, not slicing.
+
+Encrypted formats (Chitubox `.ctb` v4+, newer Elegoo and Anycubic Ultra printers) are not written.
+
+## Sending and the Device tab
+
+A resin printer with a connection (`print_host`) gets the Print action next to export. Send writes the
+resin file in the background process (`BackgroundSlicingProcess::process_sla` hands it to
+`prepare_upload`) and the print host upload queue sends it. The send dialog is the plain print host one:
+the FDM options of the vendor send dialogs (time-lapse, bed leveling, plate type) do not apply, so
+`current_send_vendor` returns none for resin printers.
+
+The connection's host type picks the protocol. A resin printer left on the default host type is a Prusa
+SL1/SL1S (`SL1Host`); the networked Elegoo Saturn and Mars printers use ElegooLink, which speaks SDCP to
+them on port 3030: chunked upload to `/uploadFile/upload`, then a start-print command on the
+`/websocket` socket with only the file name and the first layer.
+
+Resin printers with a connection are listed under USB & LAN on the Device tab. SDCP printers report
+their state there (`sdcp_query_status`), and opening one shows `SdcpPrinterDialog`, its status with
+pause, resume and stop, since these printers have no web page. Other resin hosts are probed for a
+reachable port like any network printer.
+
+## Model libraries
+
+The Home tab lists the resin model libraries MyMiniFactory and Cults3D under their own heading, beside
+the general model sites. They are plain `ModelSiteView` panes like Thingiverse: model file links and
+downloads in them are imported into the plater.

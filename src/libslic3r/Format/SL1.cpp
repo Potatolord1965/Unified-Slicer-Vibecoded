@@ -1,4 +1,6 @@
 #include "SL1.hpp"
+
+#include "libslic3r/GCode/ThumbnailData.hpp"
 #include "libslic3r/ExPolygon.hpp"
 #include "libslic3r/Config.hpp"
 #include "libslic3r/libslic3r.h"
@@ -538,6 +540,28 @@ void SL1Archive::export_print(Zipper& zipper,
         // Rethrow the exception
         throw;
     }
+}
+
+void SL1Archive::export_print(const std::string    &fname,
+                              const SLAPrint       &print,
+                              const ThumbnailsList &thumbnails,
+                              const std::string    &projectname)
+{
+    Zipper zipper(fname);
+    export_print(zipper, print, projectname);
+    for (const ThumbnailData &data : thumbnails) {
+        if (! data.is_valid())
+            continue;
+        size_t png_size = 0;
+        void  *png_data = tdefl_write_image_to_png_file_in_memory_ex((const void *) data.pixels.data(), data.width, data.height, 4,
+                                                                     &png_size, MZ_DEFAULT_LEVEL, 1);
+        if (png_data != nullptr) {
+            zipper.add_entry("thumbnail/thumbnail" + std::to_string(data.width) + "x" + std::to_string(data.height) + ".png",
+                             (const std::uint8_t *) png_data, png_size);
+            mz_free(png_data);
+        }
+    }
+    zipper.finalize();
 }
 
 } // namespace Slic3r

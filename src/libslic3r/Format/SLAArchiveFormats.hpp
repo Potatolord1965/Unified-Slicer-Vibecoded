@@ -1,0 +1,122 @@
+#pragma once
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "libslic3r/GCode/ThumbnailData.hpp"
+
+#include "libslic3r/PrintConfig.hpp"
+#include "libslic3r/SLA/RasterBase.hpp"
+
+namespace Slic3r {
+
+class SLAArchive;
+class SLAPrint;
+
+// The print file formats of resin printers. sla_archive_format on the printer profile picks one,
+// and the slicer writes that format only, under its own extension.
+
+// The archive that writes the format.
+std::unique_ptr<SLAArchive> create_sla_archive(SLAArchiveFormat format, const SLAPrinterConfig &cfg);
+
+// The format's file extension, with the dot (".pwmx").
+std::string sla_archive_extension(SLAArchiveFormat format);
+
+// path with its extension replaced by the format's, unless it already has one the format is read under.
+std::string sla_archive_fix_extension(const std::string &path, SLAArchiveFormat format);
+
+// The grayscale raster of the printer's display, as every format rasterizes its layers.
+std::unique_ptr<sla::RasterBase> create_sla_display_raster(const SLAPrinterConfig &cfg);
+
+// The layer, exposure and motion settings the MSLA formats store, with speeds in mm/min and
+// times in seconds.
+struct MSLAPrintSettings
+{
+    uint32_t res_x                = 0;
+    uint32_t res_y                = 0;
+    float    display_width_mm     = 0.f;
+    float    display_height_mm    = 0.f;
+    float    pixel_size_um        = 0.f;
+    float    machine_z_mm         = 0.f;
+    float    layer_height_mm      = 0.f;
+    float    bottom_height_mm     = 0.f;
+    float    exposure_s           = 0.f;
+    float    bottom_exposure_s    = 0.f;
+    uint32_t bottom_layers        = 0;
+    float    lift_mm              = 0.f;
+    float    lift_speed           = 0.f;
+    float    bottom_lift_mm       = 0.f;
+    float    bottom_lift_speed    = 0.f;
+    float    retract_speed        = 0.f;
+    float    wait_before_exposure = 0.f;
+    float    volume_ml            = 0.f;
+    float    weight_g             = 0.f;
+    float    cost                 = 0.f;
+    uint32_t print_time_s         = 0;
+
+    bool  is_bottom(size_t layer) const { return layer < bottom_layers; }
+    // The height of the top of the layer above the build plate.
+    float layer_z(size_t layer) const { return bottom_height_mm + float(layer) * layer_height_mm; }
+};
+
+MSLAPrintSettings msla_print_settings(const SLAPrint &print, size_t layer_count);
+
+// A byte buffer for the binary MSLA formats, which differ in byte order.
+class MSLABuffer
+{
+public:
+    explicit MSLABuffer(bool big_endian) : m_big_endian(big_endian) {}
+
+    void u8(uint8_t v) { m_data.push_back(v); }
+    void u16(uint16_t v) { put(v, 2); }
+    void u32(uint32_t v) { put(v, 4); }
+    void f32(float v)
+    {
+        uint32_t bits;
+        std::memcpy(&bits, &v, 4);
+        put(bits, 4);
+    }
+    void bytes(const void *data, size_t size)
+    {
+        const auto *p = static_cast<const uint8_t *>(data);
+        m_data.insert(m_data.end(), p, p + size);
+    }
+    // text in a field of size bytes, cut to leave a terminating zero, the rest zeroed.
+    void text(const std::string &text, size_t size)
+    {
+        const size_t n = std::min(text.size(), size - 1);
+        bytes(text.data(), n);
+        m_data.insert(m_data.end(), size - n, 0);
+    }
+    void set_u32(size_t offset, uint32_t v)
+    {
+        for (size_t i = 0; i < 4; ++i)
+            m_data[offset + i] = uint8_t(v >> (m_big_endian ? 8 * (3 - i) : 8 * i));
+    }
+
+    size_t                      size() const { return m_data.size(); }
+    const std::vector<uint8_t> &data() const { return m_data; }
+    // Writes the buffer to fname, throwing on failure.
+    void save(const std::string &fname) const;
+
+private:
+    void put(uint32_t v, size_t n)
+    {
+        for (size_t i = 0; i < n; ++i)
+            m_data.push_back(uint8_t(v >> (m_big_endian ? 8 * (n - 1 - i) : 8 * i)));
+    }
+
+    bool                 m_big_endian;
+    std::vector<uint8_t> m_data;
+};
+
+// The thumbnail of size w x h as RGB565 pixels, top row first, in the buffer's byte order.
+// A missing thumbnail gives a black image.
+void write_rgb565_thumbnail(MSLABuffer &out, const ThumbnailsList &thumbnails, unsigned int w, unsigned int h, bool bgr = false);
+
+} // namespace Slic3r

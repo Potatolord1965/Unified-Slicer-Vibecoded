@@ -398,7 +398,9 @@ void IMSlider::SetModeAndOnlyExtruder(const bool is_one_extruder_printed_model, 
     m_is_wipe_tower = m_mode != SingleExtruder;
 
     auto config = wxGetApp().preset_bundle->full_config();
-    m_is_spiral_vase = config.option<ConfigOptionBool>("spiral_mode")->value;
+    // A resin config has no spiral mode.
+    const auto *spiral = config.option<ConfigOptionBool>("spiral_mode");
+    m_is_spiral_vase   = spiral != nullptr && spiral->value;
 
     m_can_change_color = can_change_color && !m_is_spiral_vase;
 

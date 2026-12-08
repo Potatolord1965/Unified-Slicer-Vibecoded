@@ -2177,9 +2177,13 @@ std::vector<MainFrame::PrintSelectType> MainFrame::available_print_actions() con
     const auto preset_bundle      = wxGetApp().preset_bundle;
     const bool use_printer_agents = wxGetApp().app_config->get_bool("use_printer_agents");
 
-    // Unified: resin printers export their sliced file; sending one to a printer is not wired up yet.
-    if (preset_bundle && preset_bundle->printers.get_edited_preset().printer_technology() == ptSLA)
+    // Unified: a resin printer exports its sliced file, and sends it when its connection is set up.
+    if (preset_bundle && preset_bundle->printers.get_edited_preset().printer_technology() == ptSLA) {
+        const auto* host = preset_bundle->printers.get_edited_preset().config.option<ConfigOptionString>("print_host");
+        if (host != nullptr && !host->value.empty())
+            return { eSendGcode, eExportGcode };
         return { eExportGcode };
+    }
 
     if (preset_bundle && !preset_bundle->is_bbl_vendor() && !use_printer_agents) {
         // ThirdParty actions

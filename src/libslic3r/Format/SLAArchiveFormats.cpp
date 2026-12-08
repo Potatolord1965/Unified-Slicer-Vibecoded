@@ -1,0 +1,167 @@
+#include "SLAArchiveFormats.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <ios>
+#include <memory>
+#include <string>
+#include "libslic3r/GCode/ThumbnailData.hpp"
+#include "libslic3r/PrintConfig.hpp"
+#include "libslic3r/SLA/RasterBase.hpp"
+#include "libslic3r/libslic3r.h"
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <cmath>
+#include <utility>
+
+#include <boost/algorithm/string/case_conv.hpp>
+#include <boost/filesystem/path.hpp>
+#include <boost/nowide/fstream.hpp>
+
+#include "AnycubicSLA.hpp"
+#include "ElegooGOO.hpp"
+#include "SL1.hpp"
+#include "libslic3r/Config.hpp"
+#include "libslic3r/Exception.hpp"
+#include "libslic3r/Point.hpp"
+#include "libslic3r/SLAPrint.hpp"
+
+namespace Slic3r {
+
+std::unique_ptr<SLAArchive> create_sla_archive(SLAArchiveFormat format, const SLAPrinterConfig &cfg)
+{
+    switch (format) {
+    case slafPWMO:
+    case slafPWMS:
+    case slafPWMX: return std::make_unique<AnycubicSLAArchive>(cfg);
+    case slafGOO: return std::make_unique<ElegooGOOArchive>(cfg);
+    case slafSL1:
+    default: return std::make_unique<SL1Archive>(cfg);
+    }
+}
+
+std::string sla_archive_extension(SLAArchiveFormat format)
+{
+    switch (format) {
+    case slafPWMO: return ".pwmo";
+    case slafPWMS: return ".pwms";
+    case slafPWMX: return ".pwmx";
+    case slafGOO: return ".goo";
+    case slafSL1:
+    default: return ".sl1";
+    }
+}
+
+std::string sla_archive_fix_extension(const std::string &path, SLAArchiveFormat format)
+{
+    boost::filesystem::path p(path);
+    const std::string       ext = boost::algorithm::to_lower_copy(p.extension().string());
+    // SL1S printers read the same archive under their own extension.
+    if (ext == sla_archive_extension(format) || (format == slafSL1 && ext == ".sl1s"))
+        return path;
+    p.replace_extension(sla_archive_extension(format));
+    return p.string();
+}
+
+std::unique_ptr<sla::RasterBase> create_sla_display_raster(const SLAPrinterConfig &cfg)
+{
+    double w  = cfg.display_width.getFloat();
+    double h  = cfg.display_height.getFloat();
+    auto   pw = size_t(cfg.display_pixels_x.getInt());
+    auto   ph = size_t(cfg.display_pixels_y.getInt());
+
+    std::array<bool, 2> mirror;
+    mirror[X] = cfg.display_mirror_x.getBool();
+    mirror[Y] = cfg.display_mirror_y.getBool();
+
+    const sla::RasterBase::Orientation orientation = cfg.display_orientation.getInt() == sla::RasterBase::roPortrait ?
+                                                         sla::RasterBase::roPortrait :
+                                                         sla::RasterBase::roLandscape;
+    if (orientation == sla::RasterBase::roPortrait) {
+        std::swap(w, h);
+        std::swap(pw, ph);
+    }
+
+    return sla::create_raster_grayscale_aa(sla::Resolution{pw, ph}, sla::PixelDim{w / pw, h / ph}, cfg.gamma_correction.getFloat(),
+                                           sla::RasterBase::Trafo{orientation, mirror});
+}
+
+MSLAPrintSettings msla_print_settings(const SLAPrint &print, size_t layer_count)
+{
+    const DynamicPrintConfig &cfg = print.full_print_config();
+    auto f = [&cfg](const char *key) { return cfg.has(key) ? float(cfg.option(key)->getFloat()) : 0.f; };
+    auto i = [&cfg](const char *key) { return cfg.has(key) ? cfg.option(key)->getInt() : 0; };
+
+    MSLAPrintSettings s;
+    s.res_x             = uint32_t(std::max(i("display_pixels_x"), 0));
+    s.res_y             = uint32_t(std::max(i("display_pixels_y"), 0));
+    s.display_width_mm  = f("display_width");
+    s.display_height_mm = f("display_height");
+    // The layer images are landscape after rasterizing; the header describes them as they are stored.
+    if (cfg.has("display_orientation") && cfg.option("display_orientation")->getInt() == sladoPortrait) {
+        std::swap(s.res_x, s.res_y);
+        std::swap(s.display_width_mm, s.display_height_mm);
+    }
+    s.pixel_size_um        = s.res_x > 0 ? s.display_width_mm / float(s.res_x) * 1000.f : 0.f;
+    s.machine_z_mm         = f("printable_height");
+    s.layer_height_mm      = f("layer_height");
+    s.bottom_height_mm     = f("initial_layer_height");
+    s.exposure_s           = f("exposure_time");
+    s.bottom_exposure_s    = f("initial_exposure_time");
+    s.bottom_layers        = uint32_t(std::clamp<int>(i("bottom_layer_count"), 0, int(layer_count)));
+    s.lift_mm              = f("lift_distance");
+    s.lift_speed           = std::max(f("lift_speed"), 1.f);
+    s.bottom_lift_mm       = f("bottom_lift_distance");
+    s.bottom_lift_speed    = std::max(f("bottom_lift_speed"), 1.f);
+    s.retract_speed        = std::max(f("retract_speed"), 1.f);
+    s.wait_before_exposure = f("wait_before_exposure");
+
+    const SLAPrintStatistics &stats = print.print_statistics();
+    s.volume_ml = float((stats.objects_used_material + stats.support_used_material) / 1000.);
+    const float bottle_ml = f("bottle_volume");
+    const float density   = bottle_ml > 0.f ? f("bottle_weight") * 1000.f / bottle_ml : f("material_density");
+    s.weight_g  = s.volume_ml * density;
+    s.cost      = bottle_ml > 0.f ? s.volume_ml * f("bottle_cost") / bottle_ml : 0.f;
+
+    double seconds = 0.;
+    for (size_t layer = 0; layer < layer_count; ++layer) {
+        const bool  bottom = s.is_bottom(layer);
+        const float lift   = bottom ? s.bottom_lift_mm : s.lift_mm;
+        seconds += (bottom ? s.bottom_exposure_s : s.exposure_s) + s.wait_before_exposure +
+                   60. * (lift / (bottom ? s.bottom_lift_speed : s.lift_speed) + lift / s.retract_speed);
+    }
+    s.print_time_s = uint32_t(std::lround(seconds));
+    return s;
+}
+
+void MSLABuffer::save(const std::string &fname) const
+{
+    boost::nowide::ofstream out(fname, std::ios::binary | std::ios::out | std::ios::trunc);
+    out.write(reinterpret_cast<const char *>(m_data.data()), std::streamsize(m_data.size()));
+    out.close();
+    if (out.fail())
+        throw Slic3r::RuntimeError("Failed to write the print file " + fname);
+}
+
+void write_rgb565_thumbnail(MSLABuffer &out, const ThumbnailsList &thumbnails, unsigned int w, unsigned int h, bool bgr)
+{
+    const ThumbnailData *thumb = nullptr;
+    for (const ThumbnailData &t : thumbnails)
+        if (t.is_valid() && t.width == w && t.height == h)
+            thumb = &t;
+    for (unsigned int y = 0; y < h; ++y)
+        for (unsigned int x = 0; x < w; ++x) {
+            uint16_t px = 0;
+            if (thumb != nullptr) {
+                // Rendered thumbnails are stored bottom row first.
+                const unsigned char *rgba = &thumb->pixels[4 * (size_t(h - 1 - y) * w + x)];
+                const unsigned int   r = rgba[bgr ? 2 : 0], g = rgba[1], b = rgba[bgr ? 0 : 2];
+                px = uint16_t(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+            }
+            out.u16(px);
+        }
+}
+
+} // namespace Slic3r

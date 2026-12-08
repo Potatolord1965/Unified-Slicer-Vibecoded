@@ -191,7 +191,7 @@ bool is_model_site_page(const wxString& url)
         return false;
     const std::string host = uri.GetServer().Lower().utf8_string();
     for (const char* site : {"unlayered3d.com", "makerworld.com", "makerworld.com.cn", "nexprint.com", "nexprint.cn", "snapmaker.com",
-                             "thingiverse.com"})
+                             "thingiverse.com", "myminifactory.com", "cults3d.com"})
         if (host == site || boost::ends_with(host, std::string(".") + site))
             return true;
     return false;
@@ -472,7 +472,7 @@ private:
 
 const std::vector<std::string>& ModelSiteView::sites()
 {
-    static const std::vector<std::string> ids{"unlayered", "makerworld", "nexprint", "snapmaker", "thingiverse"};
+    static const std::vector<std::string> ids{"unlayered", "makerworld", "nexprint", "snapmaker", "thingiverse", "myminifactory", "cults3d"};
     return ids;
 }
 
@@ -486,7 +486,7 @@ ModelSiteView::ModelSiteView(wxWindow* parent, const std::string& site)
     : wxPanel(parent, wxID_ANY), m_site(site), m_alive(std::make_shared<bool>(true))
 {
     auto* sizer = new wxBoxSizer(wxVERTICAL);
-    if (m_site == "makerworld" || m_site == "snapmaker" || m_site == "thingiverse") {
+    if (m_site != "unlayered" && m_site != "nexprint") {
         create_toolbar();
         sizer->Add(m_toolbar, 0, wxEXPAND | wxALL, FromDIP(8));
     }
@@ -583,6 +583,11 @@ wxString ModelSiteView::home_url() const
         return "https://space.snapmaker.com";
     if (m_site == "thingiverse")
         return "https://www.thingiverse.com";
+    // Unified: the resin model libraries, where most presupported resin models are shared.
+    if (m_site == "myminifactory")
+        return "https://www.myminifactory.com";
+    if (m_site == "cults3d")
+        return "https://cults3d.com/en";
     return {};
 }
 

@@ -26,6 +26,7 @@
 #include "SLA/SupportPoint.hpp"
 #include "SLA/SupportTree.hpp"
 #include "Execution/ExecutionTBB.hpp"
+#include "GCode/ThumbnailData.hpp"
 #include "Point.hpp"
 #include "MTUtils.hpp"
 #include "Zipper.hpp"
@@ -420,6 +421,15 @@ public:
 
     virtual void apply(const SLAPrinterConfig &cfg) = 0;
 
+    // Write the rasterized layers into the print file fname.
+    virtual void export_print(const std::string    &fname,
+                              const SLAPrint       &print,
+                              const ThumbnailsList &thumbnails,
+                              const std::string    &projectname = "") = 0;
+
+    // The thumbnail sizes the format stores. Empty means the sizes the printer profile lists.
+    virtual Vec2ds thumbnail_sizes() const { return {}; }
+
     // Fn have to be thread safe: void(sla::RasterBase& raster, size_t lyrid);
     template<class Fn, class CancelFn, class EP = ExecutionTBB>
     void draw_layers(
@@ -554,7 +564,10 @@ public:
     // TODO: use this structure for the preview in the future.
     const std::vector<PrintLayer>& print_layers() const { return m_printer_input; }
 
-    void set_printer(SLAArchive *archiver);
+    // Write the print file in the format the printer profile names (sla_archive_format).
+    void export_print(const std::string &fname, const ThumbnailsList &thumbnails, const std::string &projectname = "") const;
+    // The thumbnail sizes the print file stores. Empty means the sizes the printer profile lists.
+    Vec2ds archive_thumbnail_sizes() const;
 
 private:
 
@@ -575,8 +588,9 @@ private:
     // Ready-made data for rasterization.
     std::vector<PrintLayer>         m_printer_input;
 
-    // The archive object which collects the raster images after slicing
-    SLAArchive                     *m_printer = nullptr;
+    // The archive object which collects the raster images after slicing. Created by apply()
+    // for the format the printer profile names.
+    std::unique_ptr<SLAArchive>     m_printer;
 
     // Estimated print time, material consumed.
     SLAPrintStatistics              m_print_statistics;

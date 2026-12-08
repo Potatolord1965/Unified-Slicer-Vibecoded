@@ -19,7 +19,6 @@
 #include "libslic3r/GCode/ThumbnailData.hpp"
 #include "libslic3r/GCode/Thumbnails.hpp"
 #include "libslic3r/PrintConfig.hpp"
-#include "libslic3r/Zipper.hpp"
 #include <mutex>
 #include "libslic3r/PrintBase.hpp"
 #include <ostream>
@@ -36,14 +35,12 @@
 #include <wx/wfstream.h>
 #include <wx/zipstrm.h>
 
-#include <miniz.h>
 
 // Print now includes tbb, and tbb includes Windows. This breaks compilation of wxWidgets if included before wx.
 #include "libslic3r/Print.hpp"
 #include "libslic3r/SLAPrint.hpp"
 #include "libslic3r/Utils.hpp"
 #include "PostProcessor.hpp"
-#include "libslic3r/Format/SL1.hpp"
 #include "libslic3r/Thread.hpp"
 #include "libslic3r/libslic3r.h"
 
@@ -342,25 +339,14 @@ void BackgroundSlicingProcess::process_fff()
     }
 }
 
-static void write_thumbnail(Zipper& zipper, const ThumbnailData& data)
+// The thumbnail sizes a resin print file carries: those its format stores, else the ones the printer
+// profile lists in "thumbnails" ("400x400/PNG, ...").
+static Vec2ds sla_thumbnail_sizes(const SLAPrint &print)
 {
-    size_t png_size = 0;
-    void* png_data  = tdefl_write_image_to_png_file_in_memory_ex((const void*) data.pixels.data(), data.width, data.height, 4, &png_size,
-                                                                 MZ_DEFAULT_LEVEL, 1);
-    if (png_data != nullptr) {
-        zipper.add_entry("thumbnail/thumbnail" + std::to_string(data.width) + "x" + std::to_string(data.height) + ".png",
-                         (const std::uint8_t*) png_data, png_size);
-        mz_free(png_data);
-    }
-}
-
-// The thumbnail sizes a resin archive carries: "thumbnails" is a string ("400x400/PNG, ..."),
-// of which an archive takes the sizes.
-static Vec2ds sla_thumbnail_sizes(const DynamicPrintConfig &config)
-{
-    Vec2ds sizes;
-    for (const auto &[format, size] : GCodeThumbnails::make_and_check_thumbnail_list(config).first)
-        sizes.push_back(size);
+    Vec2ds sizes = print.archive_thumbnail_sizes();
+    if (sizes.empty())
+        for (const auto &[format, size] : GCodeThumbnails::make_and_check_thumbnail_list(print.full_print_config()).first)
+            sizes.push_back(size);
     return sizes;
 }
 
@@ -376,17 +362,15 @@ void BackgroundSlicingProcess::process_sla()
 
             // BBS: add plate id for thumbnail generation
             ThumbnailsList thumbnails = this->render_thumbnails(
-                ThumbnailsParams{sla_thumbnail_sizes(current_print()->full_print_config()), true, true, true, true, 0});
-
-            Zipper zipper(export_path);
-            m_sla_archive.export_print(zipper, *m_sla_print); // true, false, true, true); // renders also supports and pad
-            for (const ThumbnailData& data : thumbnails)
-                if (data.is_valid())
-                    write_thumbnail(zipper, data);
-            zipper.finalize();
+                ThumbnailsParams{sla_thumbnail_sizes(*m_sla_print), true, true, true, true, 0});
+            m_sla_print->export_print(export_path, thumbnails);
 
             // m_print->set_status(100, (boost::format(_utf8(L("Masked SLA file exported to %1%"))) % export_path).str());
             m_print->set_status(100, (boost::format(_utf8("Masked SLA file exported to %1%")) % export_path).str());
+        } else if (!m_upload_job.empty()) {
+            // Unified: Send writes the resin file and queues its upload.
+            wxQueueEvent(GUI::wxGetApp().mainframe->m_plater, new wxCommandEvent(m_event_export_began_id));
+            prepare_upload();
         } else {
             // m_print->set_status(100, _utf8(L("Slicing complete")));
             m_print->set_status(100, _utf8("Slicing complete"));
@@ -1084,14 +1068,8 @@ void BackgroundSlicingProcess::prepare_upload()
             m_upload_job.upload_data.upload_path.string());
 
         ThumbnailsList thumbnails = this->render_thumbnails(
-            ThumbnailsParams{sla_thumbnail_sizes(current_print()->full_print_config()), true, true, true, true, 0});
-        // true, false, true, true); // renders also supports and pad
-        Zipper zipper{source_path.string()};
-        m_sla_archive.export_print(zipper, *m_sla_print, m_upload_job.upload_data.upload_path.string());
-        for (const ThumbnailData& data : thumbnails)
-            if (data.is_valid())
-                write_thumbnail(zipper, data);
-        zipper.finalize();
+            ThumbnailsParams{sla_thumbnail_sizes(*m_sla_print), true, true, true, true, 0});
+        m_sla_print->export_print(source_path.string(), thumbnails, m_upload_job.upload_data.upload_path.string());
     }
 
     m_print->set_status(100, (boost::format(_utf8(L("Scheduling upload to `%1%`. See Window -> Print Host Upload Queue"))) %

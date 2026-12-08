@@ -36,6 +36,7 @@
 #include <thread>
 #include <vector>
 #include <wx/progdlg.h>
+#include <wx/string.h>
 
 #include "OctoPrint.hpp"
 #include "PrintHost.hpp"
@@ -131,10 +132,15 @@ namespace Slic3r {
             Other,
             CC,
             CC2,
+            // Unified: networked Saturn and Mars resin printers. They speak SDCP like the first
+            // Centauri Carbon, but only on port 3030 and without its web page.
+            Resin,
         };
 
         ElegooPrinterType classify_printer_model(const std::string& printer_model)
         {
+            if (boost::algorithm::starts_with(printer_model, "Elegoo Saturn") || boost::algorithm::starts_with(printer_model, "Elegoo Mars"))
+                return ElegooPrinterType::Resin;
             if (!boost::algorithm::starts_with(printer_model, "Elegoo Centauri"))
                 return ElegooPrinterType::Other;
 
@@ -143,6 +149,27 @@ namespace Slic3r {
                 return ElegooPrinterType::CC2;
 
             return ElegooPrinterType::CC;
+        }
+
+        // SDCP serves its uploads and its websocket on this port.
+        constexpr const char* SDCP_PORT = "3030";
+
+        std::string sdcp_upload_url(const std::string& host)
+        {
+            return "http://" + host + ":" + SDCP_PORT + "/uploadFile/upload";
+        }
+
+        // A resin printer answers on the SDCP websocket.
+        bool sdcp_test(const std::string& host, wxString& msg)
+        {
+            try {
+                WebSocketClient client;
+                client.connect(host, SDCP_PORT, "/websocket");
+                return true;
+            } catch (const std::exception& e) {
+                msg = GUI::format_wxstr("%1%: %2%", _L("Printer not detected"), wxString::FromUTF8(e.what()));
+                return false;
+            }
         }
 
         std::string get_cc2_token(const std::string& apikey)
@@ -470,6 +497,8 @@ namespace Slic3r {
             return elegoo_cc2_test(curl_msg);
         case ElegooPrinterType::CC:
             return elegoo_test(curl_msg);
+        case ElegooPrinterType::Resin:
+            return sdcp_test(Http::get_host_from_url(m_host), curl_msg);
         }
         return false;
     }
@@ -565,6 +594,8 @@ namespace Slic3r {
             return elegoo_cc2_test_with_resolved_ip(msg);
         case ElegooPrinterType::CC:
             return elegoo_test_with_resolved_ip(msg);
+        case ElegooPrinterType::Resin:
+            return sdcp_test(GUI::into_u8(msg), msg);
         }
         return false;
     }
@@ -628,6 +659,9 @@ namespace Slic3r {
 
         info_fn(L"resolve", boost::nowide::widen(resolved_addr.to_string()));
 
+        if (printer_type == ElegooPrinterType::Resin)
+            return loopUpload(sdcp_upload_url(resolved_addr.to_string()), upload_data, prorgess_fn, error_fn, info_fn);
+
         if (printer_type == ElegooPrinterType::CC2) {
             wxString cc2_msg = GUI::from_u8(resolved_addr.to_string());
             if (!elegoo_cc2_test_with_resolved_ip(cc2_msg)) {
@@ -660,6 +694,15 @@ namespace Slic3r {
 
         if (printer_type == ElegooPrinterType::Other)
             return OctoPrint::upload_inner_with_host(std::move(upload_data), prorgess_fn, error_fn, info_fn);
+
+        if (printer_type == ElegooPrinterType::Resin) {
+            wxString msg;
+            if (!sdcp_test(Http::get_host_from_url(m_host), msg)) {
+                error_fn(std::move(msg));
+                return false;
+            }
+            return loopUpload(sdcp_upload_url(Http::get_host_from_url(m_host)), upload_data, prorgess_fn, error_fn, info_fn);
+        }
 
         if (printer_type == ElegooPrinterType::CC2) {
             wxString cc2_msg;
@@ -869,12 +912,10 @@ namespace Slic3r {
                     }
                     return false;
                 }
-                std::string timeLapse = "0";
-                std::string heatedBedLeveling = "0";
-                std::string bedType           = "0";
-                timeLapse         = upload_data.extended_info["timeLapse"];
-                heatedBedLeveling = upload_data.extended_info["heatedBedLeveling"];
-                bedType           = upload_data.extended_info["bedType"];
+                // Empty for a resin print, which the send dialog gives none of these FDM options.
+                const std::string timeLapse         = upload_data.extended_info["timeLapse"];
+                const std::string heatedBedLeveling = upload_data.extended_info["heatedBedLeveling"];
+                const std::string bedType           = upload_data.extended_info["bedType"];
                 
                 std::this_thread::sleep_for(std::chrono::seconds(1));
                 if (checkResult(client, error_fn)) {
@@ -1100,6 +1141,9 @@ namespace Slic3r {
                            ErrorFn           error_fn) const
     {
 
+        // Unified: resin printers (Saturn, Mars) take only the file and the first layer; the FDM
+        // options are sent when the FDM send dialog gave them.
+        const bool fdm_options = !timeLapse.empty();
         // convert bedType to 0 or 1, 0 is PTE, 1 is PC
         if (bedType == std::to_string((int)BedType::btPC)){
             bedType = "1";
@@ -1124,10 +1168,10 @@ namespace Slic3r {
                                             "Cmd":)"+std::to_string(ElegooLinkCommand::ELEGOO_START_PRINT)+R"(,
                                             "Data":{
                                                 "Filename":"/local/)" + filename + R"(",
-                                                "StartLayer":0,
+                                                "StartLayer":0)" + (fdm_options ? R"(,
                                                 "Calibration_switch":)" + heatedBedLeveling + R"(,
                                                 "PrintPlatformType":)" + bedType + R"(,
-                                                "Tlp_Switch":)" + timeLapse + R"(
+                                                "Tlp_Switch":)" + timeLapse : std::string()) + R"(
                                             },
                                             "RequestID":")"+ uuid_string + R"(",
                                             "MainboardID":"",

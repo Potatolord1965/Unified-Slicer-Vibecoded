@@ -74,32 +74,32 @@ PrintHost* PrintHost::get_print_host(DynamicPrintConfig *config)
         }
     }
 
-    if (tech == ptFFF) {
-        const auto opt = config->option<ConfigOptionEnum<PrintHostType>>("host_type");
-        const auto host_type = opt != nullptr ? opt->value : htOctoPrint;
-
-        switch (host_type) {
-            case htOctoPrint: return new OctoPrint(config);
-            case htDuet:      return new Duet(config);
-            case htUltiMaker: return new UltiMaker(config);
-            case htFlashAir:  return new FlashAir(config);
-            case htAstroBox:  return new AstroBox(config);
-            case htRepetier:  return new Repetier(config);
-            case htPrusaLink: return new PrusaLink(config);
-            case htPrusaConnect: return new PrusaConnect(config);
-            case htMKS:       return new MKS(config);
-            case htESP3D:       return new ESP3D(config);
-            case htCrealityPrint:    return new CrealityPrint(config);
-            case htObico:     return new Obico(config);
-            case htFlashforge: return new Flashforge(config);
-            case htSimplyPrint: return new SimplyPrint(config);
-            case htElegooLink: return new ElegooLink(config);
-            case ht3DPrinterOS: return new C3DPrinterOS(config);
-            case htMoonraker: return new Moonraker(config);
-            default:          return nullptr;
-        }
-    } else {
+    const auto opt = config->option<ConfigOptionEnum<PrintHostType>>("host_type");
+    const auto host_type = opt != nullptr ? opt->value : htOctoPrint;
+    // Unified: a resin printer left on the default host type is a Prusa SL1; others name their host
+    // type (ElegooLink for Saturn and Mars).
+    if (tech == ptSLA && host_type == htOctoPrint)
         return new SL1Host(config);
+
+    switch (host_type) {
+        case htOctoPrint: return new OctoPrint(config);
+        case htDuet:      return new Duet(config);
+        case htUltiMaker: return new UltiMaker(config);
+        case htFlashAir:  return new FlashAir(config);
+        case htAstroBox:  return new AstroBox(config);
+        case htRepetier:  return new Repetier(config);
+        case htPrusaLink: return new PrusaLink(config);
+        case htPrusaConnect: return new PrusaConnect(config);
+        case htMKS:       return new MKS(config);
+        case htESP3D:       return new ESP3D(config);
+        case htCrealityPrint:    return new CrealityPrint(config);
+        case htObico:     return new Obico(config);
+        case htFlashforge: return new Flashforge(config);
+        case htSimplyPrint: return new SimplyPrint(config);
+        case htElegooLink: return new ElegooLink(config);
+        case ht3DPrinterOS: return new C3DPrinterOS(config);
+        case htMoonraker: return new Moonraker(config);
+        default:          return nullptr;
     }
 }
 

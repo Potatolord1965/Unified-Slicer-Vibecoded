@@ -37,6 +37,7 @@
 #include "MsgDialog.hpp"
 #include "I18N.hpp"
 #include "libslic3r/AppConfig.hpp"
+#include "libslic3r/Config.hpp"
 #include "libslic3r/Preset.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "slic3r/Utils/SnapmakerTask.hpp"
@@ -73,6 +74,9 @@ SendVendor current_send_vendor()
     if (bundle == nullptr)
         return SendVendor::None;
     const Preset& preset = bundle->printers.get_edited_preset();
+    // The vendor dialogs send G-code; a resin printer goes through its print host connection.
+    if (preset.printer_technology() == ptSLA)
+        return SendVendor::None;
     if (const auto* model = preset.config.opt<ConfigOptionString>("printer_model"); model != nullptr && !model->value.empty())
         for (const auto& [vendor_id, profile] : bundle->vendors)
             for (const auto& m : profile.models)

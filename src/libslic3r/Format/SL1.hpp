@@ -14,6 +14,7 @@
 #include "libslic3r/Exception.hpp"
 #include "libslic3r/Zipper.hpp"
 #include "libslic3r/SLAPrint.hpp"
+#include "libslic3r/GCode/ThumbnailData.hpp"
 
 namespace Slic3r {
 
@@ -37,6 +38,12 @@ public:
         export_print(zipper, print, projectname);
     }
     
+    // Writes the archive and its PNG thumbnails.
+    void export_print(const std::string    &fname,
+                      const SLAPrint       &print,
+                      const ThumbnailsList &thumbnails,
+                      const std::string    &projectname = "") override;
+
     void apply(const SLAPrinterConfig &cfg) override
     {
         auto diff = m_cfg.diff(cfg);

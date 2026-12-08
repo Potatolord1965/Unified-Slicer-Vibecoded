@@ -1817,6 +1817,8 @@ static std::vector<std::string> s_Preset_sla_material_options {
     "material_correction_z",
     "material_vendor",
     "material_print_speed",
+    "bottom_layer_count", "lift_distance", "lift_speed", "bottom_lift_distance", "bottom_lift_speed",
+    "retract_speed", "wait_before_exposure",
     "default_sla_material_profile",
     "compatible_prints", "compatible_prints_condition",
     "compatible_printers", "compatible_printers_condition", "inherits"
@@ -1838,7 +1840,7 @@ static std::vector<std::string> s_Preset_sla_printer_options {
     "elefant_foot_min_width",
     "gamma_correction",
     "min_exposure_time", "max_exposure_time",
-    "min_initial_exposure_time", "max_initial_exposure_time",
+    "min_initial_exposure_time", "max_initial_exposure_time", "sla_archive_format",
     // Unified: what a resin printer needs to sit in the same printer list as the FFF ones,
     // be sent to over the network and pick its own default print and resin profiles.
     "printer_model", "printer_variant", "printer_notes", "thumbnails",
