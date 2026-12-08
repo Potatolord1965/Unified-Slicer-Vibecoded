@@ -14,6 +14,7 @@ add_executable(${_TEST_NAME}_tests
     test_snapmaker_cloud.cpp
     test_snapmaker_task.cpp
     test_ultimaker.cpp
+    test_update_channel.cpp
     test_update_signature.cpp
     test_dev_mapping.cpp
     test_device_access.cpp

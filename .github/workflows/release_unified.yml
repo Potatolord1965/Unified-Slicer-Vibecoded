@@ -15,6 +15,12 @@ name: Release Unified Slicer
 # must also be a successful "Build all" run of a push to main in this repository. A version that is
 # already released is only replaced when "replace" is ticked: installed copies
 # never see a changed package under the same version, so bump UNIFIED_VERSION.
+#
+# Tick "beta" to publish a GitHub pre-release instead: the stable feed (releases/latest)
+# never returns one, so only installs set to the beta update channel are offered it
+# (update_channel = beta in the app config, see docs/HLSD/updater.md). Once tested,
+# make it public by editing the release on GitHub: untick "Set as a pre-release" and
+# tick "Set as the latest release" (or: gh release edit v<ver> --prerelease=false --latest).
 
 on:
   workflow_dispatch:
@@ -25,6 +31,11 @@ on:
         type: string
       replace:
         description: 'Replace the assets of an existing release of this version'
+        required: false
+        type: boolean
+        default: false
+      beta:
+        description: 'Publish as a pre-release: only installs on the beta update channel get it'
         required: false
         type: boolean
         default: false
@@ -167,6 +178,7 @@ jobs:
       - name: Publish
         env:
           REPLACE: ${{ inputs.replace }}
+          BETA: ${{ inputs.beta }}
         run: |
           tag="v$VER"
           if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
@@ -176,8 +188,19 @@ jobs:
             fi
             gh release upload "$tag" dist/* --repo "$REPO" --clobber
           else
-            gh release create "$tag" dist/* --repo "$REPO" --target "$SHA" --title "Unified Slicer $VER" \
-              --notes "Built from $SHA (Build all run $RUN_ID).
+            title="Unified Slicer $VER"
+            channel=()
+            beta_note=""
+            if [ "$BETA" = "true" ]; then
+              title="$title beta"
+              # Never marked latest, so the stable feed keeps offering the previous release.
+              channel=(--prerelease --latest=false)
+              beta_note="**Beta:** a pre-release for testing. Only copies set to the beta update channel are offered it in the app.
+
+          "
+            fi
+            gh release create "$tag" dist/* --repo "$REPO" --target "$SHA" --title "$title" "${channel[@]}" \
+              --notes "${beta_note}Built from $SHA (Build all run $RUN_ID).
 
           **Windows:** run \`UnifiedSlicer-$VER-win64-setup.exe\`. It installs to Program Files with Start menu and desktop shortcuts, and uninstalls from Settings > Apps. Windows SmartScreen may warn that the app is unrecognised: click More info > Run anyway. The \`win64.zip\` is a portable copy (unzip and run \`unified-slicer.exe\`) and is what the in-app updater downloads.
 

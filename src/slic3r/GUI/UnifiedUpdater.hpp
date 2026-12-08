@@ -16,6 +16,8 @@ inline constexpr const char* UNIFIED_UPDATE_REPO = "Potatolord1965/Unified-Slice
 // Every engine change (OrcaSlicer, the Elegoo, Creality, Bambu and Unlayered code) reaches users
 // as a Unified Slicer release, so the app only has to follow one feed: the latest release of
 // UNIFIED_UPDATE_REPO. A release is offered when its tag (vX.Y.Z) is newer than UNIFIED_VERSION.
+// An install set to the beta channel (UpdateChannel) also follows pre-releases, which the
+// stable feed never offers.
 //
 // Nothing pops up. The top bar shows an update button while a release is available, and the
 // button opens UpdateScreen. With automatic updates on (the default) the package is downloaded in
@@ -36,6 +38,7 @@ public:
         std::string version;     // "1.2.0"
         std::string notes;       // release body, Markdown
         std::string page_url;    // release page on GitHub
+        bool        prerelease{false}; // a pre-release, offered on the beta channel only
         std::string zip_url;     // Windows package, empty when the release has none
         std::string zip_name;
         std::string sha256_url;
@@ -70,6 +73,9 @@ public:
 
     static bool auto_install_enabled();
     static void set_auto_install(bool enable);
+    // True when this install follows the beta channel (update_channel = beta in the app config),
+    // which also offers pre-releases. Read on the GUI thread.
+    static bool beta_channel_enabled();
     static std::string current_version();
 
     // Listeners run on the GUI thread whenever the state or the progress changes.
