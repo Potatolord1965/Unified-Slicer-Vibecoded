@@ -197,6 +197,7 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
     config.set_key_value("printer_technology", new ConfigOptionEnum<PrinterTechnology>(ptSLA));
     config.set_key_value("supports_enable", new ConfigOptionBool(false));
     config.set_key_value("pad_enable", new ConfigOptionBool(false));
+    config.set_key_value("layer_height", new ConfigOptionFloat(0.05));
     config.set_key_value("display_orientation", new ConfigOptionEnum<SLADisplayOrientation>(sladoLandscape));
     config.set_key_value("display_width", new ConfigOptionFloat(60.));
     config.set_key_value("display_height", new ConfigOptionFloat(40.));
@@ -257,7 +258,7 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
             CHECK(u32(40) == layers + 16 + u32(layers + 12));
             CHECK(tag(u32(44), "MACHINE"));
             CHECK(u32(u32(44) + 12) == (version == 518 ? 224u : 156u));
-            CHECK(u32(u32(44) + 16 + 96 + 16 + 24) == (format == slafPWMB ? 517u : version)); // newest version the printer reads
+            CHECK(u32(u32(44) + 16 + 96 + 16 + 20) == (format == slafPWMB ? 517u : version)); // newest version the printer reads
             if (version >= 517) {
                 CHECK(u32(u32(24) + 32) == 164); // software
                 CHECK(tag(u32(52), "MODEL"));
