@@ -1,0 +1,11 @@
+{
+	"type": "machine_model",
+	"name": "QIDI I-Box Mono",
+	"model_id": "IBOXMONO",
+	"nozzle_diameter": "default",
+	"machine_tech": "SLA",
+	"family": "Qidi",
+	"bed_model": "",
+	"bed_texture": "",
+	"default_materials": "Generic Standard Resin @QIDI"
+}

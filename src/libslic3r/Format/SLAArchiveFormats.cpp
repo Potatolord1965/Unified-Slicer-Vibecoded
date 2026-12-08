@@ -21,6 +21,7 @@
 #include <boost/nowide/fstream.hpp>
 
 #include "AnycubicSLA.hpp"
+#include "ChituboxCTB.hpp"
 #include "CrealityCXDLP.hpp"
 #include "ElegooGOO.hpp"
 #include "SL1.hpp"
@@ -40,6 +41,7 @@ std::unique_ptr<SLAArchive> create_sla_archive(SLAArchiveFormat format, const SL
     case slafPMSQ: return std::make_unique<AnycubicSLAArchive>(cfg);
     case slafGOO: return std::make_unique<ElegooGOOArchive>(cfg);
     case slafCXDLP: return std::make_unique<CrealityCXDLPArchive>(cfg);
+    case slafCTB: return std::make_unique<ChituboxCTBArchive>(cfg);
     case slafSL1:
     default: return std::make_unique<SL1Archive>(cfg);
     }
@@ -54,6 +56,7 @@ std::string sla_archive_extension(SLAArchiveFormat format)
     case slafGOO: return ".goo";
     case slafPMSQ: return ".pmsq";
     case slafCXDLP: return ".cxdlp";
+    case slafCTB: return ".ctb";
     case slafSL1:
     default: return ".sl1";
     }

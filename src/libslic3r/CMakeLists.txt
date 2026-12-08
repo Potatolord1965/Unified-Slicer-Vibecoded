@@ -248,6 +248,8 @@ set(lisbslic3r_sources
     Format/objparser.hpp
     Format/AnycubicSLA.cpp
     Format/AnycubicSLA.hpp
+    Format/ChituboxCTB.cpp
+    Format/ChituboxCTB.hpp
     Format/CrealityCXDLP.cpp
     Format/CrealityCXDLP.hpp
     Format/ElegooGOO.cpp

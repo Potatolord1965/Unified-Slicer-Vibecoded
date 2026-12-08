@@ -101,6 +101,10 @@
 			"sub_path": "machine/EOSGIGA/Elegoo OrangeStorm Giga.json"
 		},
 		{
+			"name": "Elegoo Saturn",
+			"sub_path": "machine/Elegoo Saturn.json"
+		},
+		{
 			"name": "Elegoo Saturn 3",
 			"sub_path": "machine/Elegoo Saturn 3.json"
 		},
@@ -2629,6 +2633,10 @@
 		{
 			"name": "Elegoo Saturn 4 resin",
 			"sub_path": "machine/Elegoo Saturn 4 resin.json"
+		},
+		{
+			"name": "Elegoo Saturn resin",
+			"sub_path": "machine/Elegoo Saturn resin.json"
 		}
 	],
 	"sla_print_list": [

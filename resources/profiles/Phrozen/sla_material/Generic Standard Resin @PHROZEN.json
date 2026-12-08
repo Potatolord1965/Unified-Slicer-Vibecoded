@@ -3,5 +3,6 @@
 	"name": "Generic Standard Resin @PHROZEN",
 	"inherits": "common PHROZEN SLA",
 	"from": "system",
-	"instantiation": "true"
+	"instantiation": "true",
+	"compatible_printers_condition": "printer_notes=~/.*VENDOR_PHROZEN.*/ and printer_notes=~/.*FILEFORMAT_GOO.*/"
 }

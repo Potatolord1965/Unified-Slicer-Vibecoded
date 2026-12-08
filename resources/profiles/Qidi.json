@@ -1,9 +1,13 @@
 {
 	"name": "Qidi",
-	"version": "02.04.00.21",
+	"version": "02.04.00.22",
 	"force_update": "0",
 	"description": "Qidi configurations",
 	"machine_model_list": [
+		{
+			"name": "QIDI I-Box Mono",
+			"sub_path": "machine/QIDI I-Box Mono.json"
+		},
 		{
 			"name": "Qidi Q1 Pro",
 			"sub_path": "machine/Qidi Q1 Pro.json"
@@ -8349,6 +8353,30 @@
 		{
 			"name": "Qidi Q2C 0.8 nozzle",
 			"sub_path": "machine/Qidi Q2C 0.8 nozzle.json"
+		},
+		{
+			"name": "QIDI I-Box Mono resin",
+			"sub_path": "machine/QIDI I-Box Mono resin.json"
+		}
+	],
+	"sla_print_list": [
+		{
+			"name": "common print QIDI SLA",
+			"sub_path": "sla_print/common print QIDI SLA.json"
+		},
+		{
+			"name": "0.05 Normal @QIDI",
+			"sub_path": "sla_print/0.05 Normal @QIDI.json"
+		}
+	],
+	"sla_material_list": [
+		{
+			"name": "common QIDI SLA",
+			"sub_path": "sla_material/common QIDI SLA.json"
+		},
+		{
+			"name": "Generic Standard Resin @QIDI",
+			"sub_path": "sla_material/Generic Standard Resin @QIDI.json"
 		}
 	]
 }

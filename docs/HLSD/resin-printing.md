@@ -62,6 +62,7 @@ rasterized layers and writes the file:
 | `pwmo`, `pwms`, `pwmx`, `pmsq` | Anycubic Photon Mono, Mono SE, Mono X, Mono SQ | `AnycubicSLAArchive` (format version 1), ported from PrusaSlicer |
 | `goo` | Elegoo Mars 4/5, Saturn 3/4 and their Ultra models, Phrozen Sonic Mini 8K S | `ElegooGOOArchive`, from Elegoo's GOO spec (version 3) |
 | `cxdlp` | Creality Halot One, Sky, Lite, Sky Plus, Ray, Max | `CrealityCXDLPArchive` (version 3), after UVtools' implementation: big endian, each layer as vertical lines of one gray value, CRC-32 at the end |
+| `ctb` | Phrozen Sonic Mini 4K, Sonic 4K, Sonic Mighty 4K, Creality LD-002H, LD-006, Elegoo Saturn, QIDI I-Box Mono, Peopoly Phenom Noir | `ChituboxCTBArchive` (version 3), after UVtools: 7-bit run-length layers with a per-file XOR scramble key, not the encrypted v4+ format |
 
 The output name always ends in the format's extension (`sla_archive_fix_extension`), because printers
 pick files by extension. The format also fixes the thumbnail sizes it stores.
@@ -75,8 +76,8 @@ Tilting-vat printers (Elegoo Saturn 4 Ultra, Mars 5 Ultra) peel by tilting the v
 stores only a token lift of 0.05 mm.
 
 Encrypted formats (Chitubox `.ctb` v4+, newer Elegoo and Anycubic Ultra printers) are not written, nor are
-Anycubic's later Photon Workshop versions (515 and up: `.pwmb`, `.pwma`, `.pm3` and newer), unencrypted
-Chitubox `.ctb` or Creality's version-4 `.cxdlp` (Halot Mage, X1).
+Anycubic's later Photon Workshop versions (515 and up: `.pwmb`, `.pwma`, `.pm3` and newer) or Creality's
+version-4 `.cxdlp` (Halot Mage, X1).
 
 ## Sending and the Device tab
 

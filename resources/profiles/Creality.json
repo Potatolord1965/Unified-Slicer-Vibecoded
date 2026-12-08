@@ -241,6 +241,14 @@
 			"sub_path": "machine/Creality K2 SE.json"
 		},
 		{
+			"name": "Creality LD-002H",
+			"sub_path": "machine/Creality LD-002H.json"
+		},
+		{
+			"name": "Creality LD-006",
+			"sub_path": "machine/Creality LD-006.json"
+		},
+		{
 			"name": "Creality SPARKX i7",
 			"sub_path": "machine/Creality SPARKX i7.json"
 		},
@@ -5541,6 +5549,14 @@
 		{
 			"name": "Creality Halot Sky Plus CL-92 resin",
 			"sub_path": "machine/Creality Halot Sky Plus CL-92 resin.json"
+		},
+		{
+			"name": "Creality LD-002H resin",
+			"sub_path": "machine/Creality LD-002H resin.json"
+		},
+		{
+			"name": "Creality LD-006 resin",
+			"sub_path": "machine/Creality LD-006 resin.json"
 		}
 	],
 	"sla_print_list": [
@@ -5551,6 +5567,10 @@
 		{
 			"name": "0.05 Normal @CREALITY HALOT",
 			"sub_path": "sla_print/0.05 Normal @CREALITY HALOT.json"
+		},
+		{
+			"name": "0.05 Normal @CREALITY LD",
+			"sub_path": "sla_print/0.05 Normal @CREALITY LD.json"
 		}
 	],
 	"sla_material_list": [
@@ -5561,6 +5581,10 @@
 		{
 			"name": "Generic Standard Resin @CREALITY HALOT",
 			"sub_path": "sla_material/Generic Standard Resin @CREALITY HALOT.json"
+		},
+		{
+			"name": "Generic Standard Resin @CREALITY LD",
+			"sub_path": "sla_material/Generic Standard Resin @CREALITY LD.json"
 		}
 	]
 }

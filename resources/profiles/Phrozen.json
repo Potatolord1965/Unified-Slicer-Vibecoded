@@ -9,6 +9,18 @@
 			"sub_path": "machine/Phrozen Arco.json"
 		},
 		{
+			"name": "Phrozen Sonic 4K",
+			"sub_path": "machine/Phrozen Sonic 4K.json"
+		},
+		{
+			"name": "Phrozen Sonic Mighty 4K",
+			"sub_path": "machine/Phrozen Sonic Mighty 4K.json"
+		},
+		{
+			"name": "Phrozen Sonic Mini 4K",
+			"sub_path": "machine/Phrozen Sonic Mini 4K.json"
+		},
+		{
 			"name": "Phrozen Sonic Mini 8K S",
 			"sub_path": "machine/Phrozen Sonic Mini 8K S.json"
 		}
@@ -75,6 +87,18 @@
 			"sub_path": "machine/Phrozen Arco 0.4 nozzle.json"
 		},
 		{
+			"name": "Phrozen Sonic 4K resin",
+			"sub_path": "machine/Phrozen Sonic 4K resin.json"
+		},
+		{
+			"name": "Phrozen Sonic Mighty 4K resin",
+			"sub_path": "machine/Phrozen Sonic Mighty 4K resin.json"
+		},
+		{
+			"name": "Phrozen Sonic Mini 4K resin",
+			"sub_path": "machine/Phrozen Sonic Mini 4K resin.json"
+		},
+		{
 			"name": "Phrozen Sonic Mini 8K S resin",
 			"sub_path": "machine/Phrozen Sonic Mini 8K S resin.json"
 		}
@@ -83,6 +107,10 @@
 		{
 			"name": "common print PHROZEN SLA",
 			"sub_path": "sla_print/common print PHROZEN SLA.json"
+		},
+		{
+			"name": "0.05 Normal @PHROZEN CTB",
+			"sub_path": "sla_print/0.05 Normal @PHROZEN CTB.json"
 		},
 		{
 			"name": "0.05 Normal @PHROZEN GOO",
@@ -97,6 +125,10 @@
 		{
 			"name": "Generic Standard Resin @PHROZEN",
 			"sub_path": "sla_material/Generic Standard Resin @PHROZEN.json"
+		},
+		{
+			"name": "Generic Standard Resin @PHROZEN CTB",
+			"sub_path": "sla_material/Generic Standard Resin @PHROZEN CTB.json"
 		}
 	]
 }

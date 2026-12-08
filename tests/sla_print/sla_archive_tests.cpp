@@ -14,6 +14,7 @@
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
 
+#include "libslic3r/Format/ChituboxCTB.hpp"
 #include "libslic3r/Format/CrealityCXDLP.hpp"
 #include "libslic3r/Format/ElegooGOO.hpp"
 #include "libslic3r/Format/SLAArchiveFormats.hpp"
@@ -65,6 +66,34 @@ std::vector<uint8_t> cxdlp_decode(const std::vector<uint8_t> &lines, size_t w, s
     return px;
 }
 
+// Decodes CTB runs into 7-bit gray values, as UVtools' CtbRleCodec reads them.
+std::vector<uint8_t> ctb_decode(const std::vector<uint8_t> &rle)
+{
+    std::vector<uint8_t> px;
+    for (size_t n = 0; n < rle.size(); ++n) {
+        uint8_t  code   = rle[n];
+        uint32_t stride = 1;
+        if (code & 0x80) {
+            code &= 0x7F;
+            const uint8_t slen = rle[++n];
+            if ((slen & 0x80) == 0)
+                stride = slen;
+            else if ((slen & 0xC0) == 0x80) {
+                stride = (uint32_t(slen & 0x3F) << 8) + rle[n + 1];
+                n += 1;
+            } else if ((slen & 0xE0) == 0xC0) {
+                stride = (uint32_t(slen & 0x1F) << 16) + (uint32_t(rle[n + 1]) << 8) + rle[n + 2];
+                n += 2;
+            } else {
+                stride = (uint32_t(slen & 0xF) << 24) + (uint32_t(rle[n + 1]) << 16) + (uint32_t(rle[n + 2]) << 8) + rle[n + 3];
+                n += 3;
+            }
+        }
+        px.insert(px.end(), stride, code);
+    }
+    return px;
+}
+
 std::vector<uint8_t> read_file(const std::string &path)
 {
     std::ifstream in(path, std::ios::binary);
@@ -105,6 +134,29 @@ TEST_CASE("CXDLP layer encoding round-trips", "[sla_archive]")
     CHECK(cxdlp_encode_layer(std::vector<uint8_t>(w * h, 0).data(), w, h).empty());
 }
 
+TEST_CASE("CTB layer encoding round-trips", "[sla_archive]")
+{
+    std::vector<uint8_t> px(300000, 0);
+    std::fill(px.begin() + 1000, px.begin() + 200000, uint8_t(0xFF));
+    px[200000] = 0x81;
+    px[200001] = 0x80; // the same 7-bit gray as the pixel before
+    px[250000] = 0x11;
+    std::fill(px.begin(), px.begin() + 3, uint8_t(0xFF)); // starts white
+    const std::vector<uint8_t> rle = ctb_encode_layer(px.data(), px.size());
+    std::vector<uint8_t>       gray7(px.size());
+    std::transform(px.begin(), px.end(), gray7.begin(), [](uint8_t v) { return uint8_t(v >> 1); });
+    CHECK(ctb_decode(rle) == gray7);
+
+    // Scrambling with the file key is its own inverse, and key 0 leaves the data alone.
+    std::vector<uint8_t> data = rle;
+    ctb_crypt_layer(0x12345678, 7, data);
+    CHECK(data != rle);
+    ctb_crypt_layer(0x12345678, 7, data);
+    CHECK(data == rle);
+    ctb_crypt_layer(0, 7, data);
+    CHECK(data == rle);
+}
+
 TEST_CASE("CXDLP printer code comes from the model name", "[sla_archive]")
 {
     CHECK(cxdlp_printer_code("Creality Halot Sky CL-89") == "CL-89");
@@ -121,6 +173,7 @@ TEST_CASE("Resin print files get their format's extension", "[sla_archive]")
     CHECK(sla_archive_fix_extension("cube.goo", slafPWMO) == "cube.pwmo");
     CHECK(sla_archive_fix_extension("cube.sl1", slafPMSQ) == "cube.pmsq");
     CHECK(sla_archive_fix_extension("cube.goo", slafCXDLP) == "cube.cxdlp");
+    CHECK(sla_archive_fix_extension("cube.sl1", slafCTB) == "cube.ctb");
 }
 
 TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
@@ -144,7 +197,7 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
     const auto dir = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path();
     boost::filesystem::create_directories(dir);
 
-    for (SLAArchiveFormat format : {slafSL1, slafPWMX, slafPMSQ, slafGOO, slafCXDLP}) {
+    for (SLAArchiveFormat format : {slafSL1, slafPWMX, slafPMSQ, slafGOO, slafCXDLP, slafCTB}) {
         config.set_key_value("sla_archive_format", new ConfigOptionEnum<SLAArchiveFormat>(format));
         SLAPrint print;
         print.apply(model, config);
@@ -171,6 +224,43 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
             CHECK(u32(layers + 20) == u32(44));
             const size_t last = layers + 20 + 32 * (count - 1);
             CHECK(u32(last) + u32(last + 4) == data.size());
+        }
+        else if (format == slafCTB) {
+            auto u32 = [&data](size_t at) { return uint32_t(data[at]) | uint32_t(data[at + 1]) << 8 | uint32_t(data[at + 2]) << 16 | uint32_t(data[at + 3]) << 24; };
+            CHECK(u32(0) == 0x12FD0086);
+            CHECK(u32(4) == 3);
+            CHECK(u32(52) == 240);
+            CHECK(u32(56) == 160);
+            const uint32_t layers = u32(68);
+            REQUIRE(layers == print.print_layers().size());
+            const uint32_t key = u32(100);
+            CHECK(key != 0);
+            // Previews 400x300 and 200x125, each a 32-byte record pointing at the data right after it.
+            CHECK(u32(60) == 112);
+            CHECK(u32(112) == 400);
+            CHECK(u32(112 + 8) == 112 + 32);
+            const uint32_t small = u32(72);
+            CHECK(small == 112 + 32 + u32(112 + 12));
+            CHECK(u32(small) == 200);
+            CHECK(u32(84) == small + 32 + u32(small + 12)); // print parameters
+            CHECK(u32(88) == 60);
+            CHECK(u32(104) == u32(84) + 60); // slicer information
+            // Each layer's table entry points at its data, after an 84-byte extended record, and the data
+            // unscrambles into a full image.
+            const uint32_t table = u32(64);
+            for (uint32_t i = 0; i < layers; ++i) {
+                const size_t   def     = table + 36 * i;
+                const uint32_t address = u32(def + 12);
+                const uint32_t size    = u32(def + 16);
+                CHECK(u32(def + 24) == 84);
+                CHECK(u32(address - 84 + 12) == address);
+                CHECK(u32(address - 84 + 36) == 84 + size);
+                std::vector<uint8_t> rle(data.begin() + address, data.begin() + address + size);
+                ctb_crypt_layer(key, i, rle);
+                CHECK(ctb_decode(rle).size() == 240 * 160);
+                if (i + 1 == layers)
+                    CHECK(address + size == data.size());
+            }
         }
         else if (format == slafCXDLP) {
             auto be32 = [&data](size_t at) { return uint32_t(data[at]) << 24 | uint32_t(data[at + 1]) << 16 | uint32_t(data[at + 2]) << 8 | uint32_t(data[at + 3]); };
