@@ -27,6 +27,7 @@
 #include "libslic3r/format.hpp"
 #include "libslic3r_version.h"
 #include "slic3r/Utils/Http.hpp"
+#include "slic3r/Utils/UpdateChannel.hpp"
 #include "slic3r/Utils/UpdateSignature.hpp"
 #include "GUI.hpp"
 #include "GUI_App.hpp"
@@ -49,13 +50,6 @@ constexpr const char* AUTO_INSTALL_KEY    = "auto_install_updates";
 constexpr const char* INSTALL_LOG_NAME    = "apply_update.log";
 constexpr size_t      MAX_PACKAGE_SIZE    = size_t(2) * 1024 * 1024 * 1024 - 1;
 constexpr size_t      MAX_SMALL_ASSET     = 64 * 1024;
-
-boost::optional<Semver> parse_tag(std::string tag)
-{
-    if (!tag.empty() && (tag.front() == 'v' || tag.front() == 'V'))
-        tag.erase(0, 1);
-    return Semver::parse(tag);
-}
 
 std::string network_error(const std::string& error, unsigned status) { return error.empty() ? "HTTP " + std::to_string(status) : error; }
 
@@ -159,6 +153,12 @@ void UnifiedUpdater::set_auto_install(bool enable)
 {
     if (AppConfig* cfg = wxGetApp().app_config)
         cfg->set_bool(AUTO_INSTALL_KEY, enable);
+}
+
+bool UnifiedUpdater::beta_channel_enabled()
+{
+    AppConfig* cfg = wxGetApp().app_config;
+    return cfg != nullptr && UpdateChannel::is_beta(cfg->get(UpdateChannel::CONFIG_KEY));
 }
 
 std::string UnifiedUpdater::updates_dir() const { return (fs::path(data_dir()) / "updates").string(); }
@@ -270,7 +270,11 @@ void UnifiedUpdater::check()
     }
     set_state(State::Checking);
 
-    const std::string url = std::string("https://api.github.com/repos/") + UNIFIED_UPDATE_REPO + "/releases/latest";
+    // The stable channel asks for GitHub's "latest" release, which is never a pre-release or a draft.
+    // The beta channel lists the releases and takes the newest, pre-releases included.
+    const bool        beta = beta_channel_enabled();
+    const std::string url  = std::string("https://api.github.com/repos/") + UNIFIED_UPDATE_REPO +
+                            (beta ? "/releases?per_page=30" : "/releases/latest");
     Http::get(url)
         .header("Accept", "application/vnd.github+json")
         .tls_verify(true)
@@ -283,12 +287,18 @@ void UnifiedUpdater::check()
             else
                 set_state(State::Failed, format(_u8L("Could not reach GitHub: %1%"), network_error(error, status)));
         })
-        .on_complete([this](std::string body, unsigned) {
+        .on_complete([this, beta](std::string body, unsigned) {
             try {
-                const auto json = nlohmann::json::parse(body);
-                const auto tag  = parse_tag(json.value("tag_name", ""));
-                const auto mine = Semver::parse(current_version());
-                if (!tag || !mine || !(*mine < *tag) || json.value("draft", false) || json.value("prerelease", false)) {
+                const auto            answer = nlohmann::json::parse(body);
+                const nlohmann::json* picked = beta ? UpdateChannel::newest_beta_release(answer, current_version()) : &answer;
+                if (picked == nullptr) {
+                    set_state(State::UpToDate);
+                    return;
+                }
+                const auto& json = *picked;
+                const auto  tag  = UpdateChannel::parse_tag(json.value("tag_name", ""));
+                const auto  mine = Semver::parse(current_version());
+                if (!tag || !mine || !(*mine < *tag) || json.value("draft", false) || (!beta && json.value("prerelease", false))) {
                     set_state(State::UpToDate);
                     return;
                 }
@@ -296,6 +306,7 @@ void UnifiedUpdater::check()
                 rel.version  = tag->to_string_sf();
                 rel.notes    = json.value("body", "");
                 rel.page_url = json.value("html_url", "");
+                rel.prerelease = json.value("prerelease", false);
                 // Only the package named after the release's own version: its name is in the signed
                 // checksum file, so an older signed package can't be passed off as this release.
                 const std::string zip_name = "UnifiedSlicer-" + rel.version + "-win64.zip";

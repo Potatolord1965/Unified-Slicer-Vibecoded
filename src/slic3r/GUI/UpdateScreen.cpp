@@ -114,7 +114,10 @@ void UpdateScreen::refresh()
     const bool     have_release = state == State::Available || state == State::Downloading || state == State::Ready ||
                               (state == State::Failed && !rel.version.empty());
 
-    if (have_release)
+    if (have_release && rel.prerelease)
+        // TRN %s is a version number. A beta is a pre-release, offered only on the beta update channel.
+        m_headline->SetLabel(wxString::Format(_L("Unified Slicer %s beta is available"), next));
+    else if (have_release)
         m_headline->SetLabel(wxString::Format(_L("Unified Slicer %s is available"), next));
     else if (state == State::Checking)
         m_headline->SetLabel(_L("Checking for updates..."));
@@ -122,6 +125,8 @@ void UpdateScreen::refresh()
         m_headline->SetLabel(_L("Unified Slicer is up to date"));
 
     wxString status = wxString::Format(_L("Installed version: %s (OrcaSlicer %s)"), mine, wxString::FromUTF8(SoftFever_VERSION));
+    if (UnifiedUpdater::beta_channel_enabled())
+        status += "\n" + _L("This copy follows the beta update channel, so it is also offered pre-releases.");
     switch (state) {
     case State::Downloading:
         status += "\n" + wxString::Format(_L("Downloading the update: %d%%"), int(u.progress() * 100.));

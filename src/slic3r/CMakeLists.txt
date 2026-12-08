@@ -804,6 +804,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/PhoneSignIn.hpp
     Utils/SecretBox.cpp
     Utils/SecretBox.hpp
+    Utils/UpdateChannel.cpp
+    Utils/UpdateChannel.hpp
     Utils/UpdateSignature.cpp
     Utils/UpdateSignature.hpp
     Utils/CrealityCloud.hpp
