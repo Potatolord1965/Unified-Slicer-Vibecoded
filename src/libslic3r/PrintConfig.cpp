@@ -866,7 +866,8 @@ static const t_config_enum_values s_keys_map_SLAArchiveFormat = {
     { "pwms", slafPWMS },
     { "pwmx", slafPWMX },
     { "goo",  slafGOO },
-    { "pmsq", slafPMSQ }
+    { "pmsq", slafPMSQ },
+    { "cxdlp", slafCXDLP }
 };
 CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(SLAArchiveFormat)
 
@@ -10733,9 +10734,10 @@ void PrintConfigDef::init_sla_params()
     def->label = L("File format");
     def->tooltip = L("The print file format this printer reads.");
     def->enum_keys_map = &ConfigOptionEnum<SLAArchiveFormat>::get_enum_values();
-    def->enum_values = { "SL1", "pwmo", "pwms", "pwmx", "goo", "pmsq" };
+    def->enum_values = { "SL1", "pwmo", "pwms", "pwmx", "goo", "pmsq", "cxdlp" };
     def->enum_labels = { "Prusa SL1/SL1S (.sl1)", "Anycubic Photon Mono (.pwmo)", "Anycubic Photon Mono SE (.pwms)",
-                         "Anycubic Photon Mono X (.pwmx)", "Elegoo (.goo)", "Anycubic Photon Mono SQ (.pmsq)" };
+                         "Anycubic Photon Mono X (.pwmx)", "Elegoo (.goo)", "Anycubic Photon Mono SQ (.pmsq)",
+                         "Creality Halot (.cxdlp)" };
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionEnum<SLAArchiveFormat>(slafSL1));
 

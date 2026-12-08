@@ -14,6 +14,7 @@
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
 
+#include "libslic3r/Format/CrealityCXDLP.hpp"
 #include "libslic3r/Format/ElegooGOO.hpp"
 #include "libslic3r/Format/SLAArchiveFormats.hpp"
 #include "libslic3r/Model.hpp"
@@ -43,6 +44,27 @@ std::vector<uint8_t> goo_decode(const std::vector<uint8_t> &rle)
     return px;
 }
 
+// Draws the lines cxdlp_encode_layer writes into a w x h image, and checks they come column by column.
+std::vector<uint8_t> cxdlp_decode(const std::vector<uint8_t> &lines, size_t w, size_t h)
+{
+    std::vector<uint8_t> px(w * h, 0);
+    size_t               last_x = 0;
+    for (size_t i = 0; i + 6 <= lines.size(); i += 6) {
+        const uint8_t *l       = &lines[i];
+        const size_t   start_y = ((size_t(l[0]) << 8 | l[1]) >> 3) & 0x1FFF;
+        const size_t   end_y   = ((size_t(l[1]) << 16 | size_t(l[2]) << 8 | l[3]) >> 6) & 0x1FFF;
+        const size_t   x       = (size_t(l[3]) << 8 | l[4]) & 0x3FFF;
+        REQUIRE(x >= last_x);
+        REQUIRE(start_y <= end_y);
+        REQUIRE(end_y < h);
+        REQUIRE(x < w);
+        last_x = x;
+        for (size_t y = start_y; y <= end_y; ++y)
+            px[y * w + x] = l[5];
+    }
+    return px;
+}
+
 std::vector<uint8_t> read_file(const std::string &path)
 {
     std::ifstream in(path, std::ios::binary);
@@ -67,6 +89,30 @@ TEST_CASE("GOO layer encoding round-trips", "[sla_archive]")
     CHECK(goo_decode(rle) == px);
 }
 
+TEST_CASE("CXDLP layer encoding round-trips", "[sla_archive]")
+{
+    const size_t         w = 150, h = 90;
+    std::vector<uint8_t> px(w * h, 0);
+    for (size_t y = 10; y < 80; ++y)
+        for (size_t x = 5; x < 140; ++x)
+            px[y * w + x] = 0xFF;
+    px[10 * w + 5]  = 0x80; // a gray pixel starting a column
+    px[79 * w + 139] = 0x20; // and one ending another
+    px[(h - 1) * w + (w - 1)] = 0xFF; // the last pixel of the image
+    const std::vector<uint8_t> lines = cxdlp_encode_layer(px.data(), w, h);
+    REQUIRE(lines.size() % 6 == 0);
+    CHECK(cxdlp_decode(lines, w, h) == px);
+    CHECK(cxdlp_encode_layer(std::vector<uint8_t>(w * h, 0).data(), w, h).empty());
+}
+
+TEST_CASE("CXDLP printer code comes from the model name", "[sla_archive]")
+{
+    CHECK(cxdlp_printer_code("Creality Halot Sky CL-89") == "CL-89");
+    CHECK(cxdlp_printer_code("Creality Halot Lite CL-89L") == "CL-89L");
+    CHECK(cxdlp_printer_code("Creality Halot Ray CL925") == "CL925");
+    CHECK(cxdlp_printer_code("Some printer") == "Some printer");
+}
+
 TEST_CASE("Resin print files get their format's extension", "[sla_archive]")
 {
     CHECK(sla_archive_fix_extension("cube.sl1", slafGOO) == "cube.goo");
@@ -74,6 +120,7 @@ TEST_CASE("Resin print files get their format's extension", "[sla_archive]")
     CHECK(sla_archive_fix_extension("cube.sl1s", slafSL1) == "cube.sl1s");
     CHECK(sla_archive_fix_extension("cube.goo", slafPWMO) == "cube.pwmo");
     CHECK(sla_archive_fix_extension("cube.sl1", slafPMSQ) == "cube.pmsq");
+    CHECK(sla_archive_fix_extension("cube.goo", slafCXDLP) == "cube.cxdlp");
 }
 
 TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
@@ -97,7 +144,7 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
     const auto dir = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path();
     boost::filesystem::create_directories(dir);
 
-    for (SLAArchiveFormat format : {slafSL1, slafPWMX, slafPMSQ, slafGOO}) {
+    for (SLAArchiveFormat format : {slafSL1, slafPWMX, slafPMSQ, slafGOO, slafCXDLP}) {
         config.set_key_value("sla_archive_format", new ConfigOptionEnum<SLAArchiveFormat>(format));
         SLAPrint print;
         print.apply(model, config);
@@ -124,6 +171,71 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
             CHECK(u32(layers + 20) == u32(44));
             const size_t last = layers + 20 + 32 * (count - 1);
             CHECK(u32(last) + u32(last + 4) == data.size());
+        }
+        else if (format == slafCXDLP) {
+            auto be32 = [&data](size_t at) { return uint32_t(data[at]) << 24 | uint32_t(data[at + 1]) << 16 | uint32_t(data[at + 2]) << 8 | uint32_t(data[at + 3]); };
+            auto be16 = [&data](size_t at) { return uint16_t(data[at] << 8 | data[at + 1]); };
+            CHECK(be32(0) == 9);
+            CHECK(std::string(data.begin() + 4, data.begin() + 13) == std::string("CXSW3DV2\0", 9));
+            CHECK(be16(13) == 3);
+            // No Creality code in the default printer model, so the model name is stored as is.
+            const uint32_t model_len = be32(15);
+            size_t         at        = 19 + model_len;
+            const uint16_t layers    = be16(at);
+            CHECK(layers == print.print_layers().size());
+            CHECK(be16(at + 2) == 240);
+            CHECK(be16(at + 4) == 160);
+            at += 6 + 64;
+            // Three RGB565 previews, each followed by a line break.
+            for (size_t size : {116, 290, 290}) {
+                at += size * size * 2;
+                CHECK(data[at] == 0x0D);
+                CHECK(data[at + 1] == 0x0A);
+                at += 2;
+            }
+            // Display width, height and layer height as UTF-16BE text.
+            auto text = [&]() {
+                const uint32_t n = be32(at);
+                std::string    t;
+                for (uint32_t i = 0; i < n; i += 2)
+                    t += char(data[at + 4 + i + 1]);
+                at += 4 + n;
+                return t;
+            };
+            CHECK(text() == "60");
+            CHECK(text() == "40");
+            CHECK(text() == "0.05");
+            at += 11 * 2;
+            at += 4 * layers;
+            CHECK(data[at] == 0x0D);
+            at += 2;
+            // Version 3 slicer information: software and material names, 20 bytes of settings, a line break.
+            at += 4 + be32(at);
+            at += 4 + be32(at);
+            at += 20;
+            CHECK(data[at] == 0x0D);
+            at += 2;
+            size_t lines_total = 0;
+            for (uint16_t i = 0; i < layers; ++i) {
+                const uint32_t count = be32(at + 4);
+                lines_total += count;
+                at += 8 + 6 * count;
+                REQUIRE(data[at] == 0x0D);
+                at += 2;
+            }
+            CHECK(lines_total > 0);
+            CHECK(be32(at) == 9);
+            CHECK(std::string(data.begin() + at + 4, data.begin() + at + 13) == std::string("CXSW3DV2\0", 9));
+            at += 13;
+            // CRC-32 of everything before it, started at 0 and not inverted.
+            REQUIRE(at + 4 == data.size());
+            uint32_t crc = 0;
+            for (size_t i = 0; i < at; ++i) {
+                crc ^= data[i];
+                for (int k = 0; k < 8; ++k)
+                    crc = (crc & 1) ? (crc >> 1) ^ 0xEDB88320u : crc >> 1;
+            }
+            CHECK(be32(at) == crc);
         }
         else {
             CHECK(std::string(data.begin(), data.begin() + 4) == "V3.0");

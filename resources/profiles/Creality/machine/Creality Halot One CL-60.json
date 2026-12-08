@@ -1,0 +1,11 @@
+{
+	"type": "machine_model",
+	"name": "Creality Halot One CL-60",
+	"model_id": "HALOTONE",
+	"nozzle_diameter": "default",
+	"machine_tech": "SLA",
+	"family": "Creality",
+	"bed_model": "",
+	"bed_texture": "",
+	"default_materials": "Generic Standard Resin @CREALITY HALOT"
+}

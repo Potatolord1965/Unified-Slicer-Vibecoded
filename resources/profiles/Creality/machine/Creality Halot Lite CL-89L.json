@@ -1,0 +1,11 @@
+{
+	"type": "machine_model",
+	"name": "Creality Halot Lite CL-89L",
+	"model_id": "HALOTLITE",
+	"nozzle_diameter": "default",
+	"machine_tech": "SLA",
+	"family": "Creality",
+	"bed_model": "",
+	"bed_texture": "",
+	"default_materials": "Generic Standard Resin @CREALITY HALOT"
+}

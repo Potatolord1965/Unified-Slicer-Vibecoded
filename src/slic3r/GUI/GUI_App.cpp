@@ -885,7 +885,7 @@ static const FileWildcards file_wildcards_by_type[FT_SIZE] = {
     /* FT_INI */     { L("INI files"),       { ".ini"sv } },
     /* FT_SVG */     { L("SVG files"),       { ".svg"sv } },
     /* FT_TEX */     { L("Texture"),         { ".png"sv, ".svg"sv } },
-    /* FT_SL1 */     { L("Resin print files"), { ".sl1"sv, ".sl1s"sv, ".pwmo"sv, ".pwms"sv, ".pwmx"sv, ".goo"sv, ".pmsq"sv } },
+    /* FT_SL1 */     { L("Resin print files"), { ".sl1"sv, ".sl1s"sv, ".pwmo"sv, ".pwms"sv, ".pwmx"sv, ".goo"sv, ".pmsq"sv, ".cxdlp"sv } },
     /* FT_DRC */     { L("Draco files"),     { ".drc"sv } },
 };
 
