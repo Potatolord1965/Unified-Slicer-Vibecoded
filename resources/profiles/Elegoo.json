@@ -1,6 +1,6 @@
 {
 	"name": "Elegoo",
-	"version": "02.04.00.16",
+	"version": "02.04.00.17",
 	"force_update": "0",
 	"description": "Elegoo configurations",
 	"machine_model_list": [
@@ -25,6 +25,10 @@
 			"sub_path": "machine/Elegoo Mars 4.json"
 		},
 		{
+			"name": "Elegoo Mars 4 DLP",
+			"sub_path": "machine/Elegoo Mars 4 DLP.json"
+		},
+		{
 			"name": "Elegoo Mars 4 Max",
 			"sub_path": "machine/Elegoo Mars 4 Max.json"
 		},
@@ -35,6 +39,10 @@
 		{
 			"name": "Elegoo Mars 5",
 			"sub_path": "machine/Elegoo Mars 5.json"
+		},
+		{
+			"name": "Elegoo Mars 5 Ultra",
+			"sub_path": "machine/Elegoo Mars 5 Ultra.json"
 		},
 		{
 			"name": "Elegoo Neptune",
@@ -93,6 +101,10 @@
 			"sub_path": "machine/EOSGIGA/Elegoo OrangeStorm Giga.json"
 		},
 		{
+			"name": "Elegoo Saturn",
+			"sub_path": "machine/Elegoo Saturn.json"
+		},
+		{
 			"name": "Elegoo Saturn 3",
 			"sub_path": "machine/Elegoo Saturn 3.json"
 		},
@@ -103,6 +115,14 @@
 		{
 			"name": "Elegoo Saturn 4",
 			"sub_path": "machine/Elegoo Saturn 4.json"
+		},
+		{
+			"name": "Elegoo Saturn 4 Ultra",
+			"sub_path": "machine/Elegoo Saturn 4 Ultra.json"
+		},
+		{
+			"name": "Elegoo Saturn 4 Ultra 16K",
+			"sub_path": "machine/Elegoo Saturn 4 Ultra 16K.json"
 		}
 	],
 	"process_list": [
@@ -2571,6 +2591,10 @@
 			"sub_path": "machine/EN3SERIES/Elegoo Neptune 3 Plus 1.0 nozzle.json"
 		},
 		{
+			"name": "Elegoo Mars 4 DLP resin",
+			"sub_path": "machine/Elegoo Mars 4 DLP resin.json"
+		},
+		{
 			"name": "Elegoo Mars 4 Max resin",
 			"sub_path": "machine/Elegoo Mars 4 Max resin.json"
 		},
@@ -2581,6 +2605,10 @@
 		{
 			"name": "Elegoo Mars 4 resin",
 			"sub_path": "machine/Elegoo Mars 4 resin.json"
+		},
+		{
+			"name": "Elegoo Mars 5 Ultra resin",
+			"sub_path": "machine/Elegoo Mars 5 Ultra resin.json"
 		},
 		{
 			"name": "Elegoo Mars 5 resin",
@@ -2595,8 +2623,20 @@
 			"sub_path": "machine/Elegoo Saturn 3 resin.json"
 		},
 		{
+			"name": "Elegoo Saturn 4 Ultra 16K resin",
+			"sub_path": "machine/Elegoo Saturn 4 Ultra 16K resin.json"
+		},
+		{
+			"name": "Elegoo Saturn 4 Ultra resin",
+			"sub_path": "machine/Elegoo Saturn 4 Ultra resin.json"
+		},
+		{
 			"name": "Elegoo Saturn 4 resin",
 			"sub_path": "machine/Elegoo Saturn 4 resin.json"
+		},
+		{
+			"name": "Elegoo Saturn resin",
+			"sub_path": "machine/Elegoo Saturn resin.json"
 		}
 	],
 	"sla_print_list": [
@@ -2621,6 +2661,10 @@
 		{
 			"name": "Generic Standard Resin @ELEGOO SATURN",
 			"sub_path": "sla_material/Generic Standard Resin @ELEGOO SATURN.json"
+		},
+		{
+			"name": "Generic Standard Resin @ELEGOO TILT",
+			"sub_path": "sla_material/Generic Standard Resin @ELEGOO TILT.json"
 		}
 	]
 }

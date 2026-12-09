@@ -21,6 +21,8 @@
 #include <boost/nowide/fstream.hpp>
 
 #include "AnycubicSLA.hpp"
+#include "ChituboxCTB.hpp"
+#include "CrealityCXDLP.hpp"
 #include "ElegooGOO.hpp"
 #include "SL1.hpp"
 #include "libslic3r/Config.hpp"
@@ -35,8 +37,22 @@ std::unique_ptr<SLAArchive> create_sla_archive(SLAArchiveFormat format, const SL
     switch (format) {
     case slafPWMO:
     case slafPWMS:
-    case slafPWMX: return std::make_unique<AnycubicSLAArchive>(cfg);
+    case slafPWMX:
+    case slafPMSQ: return std::make_unique<AnycubicSLAArchive>(cfg);
+    case slafPWMA: return std::make_unique<AnycubicSLAArchive>(cfg, 516, 516);
+    case slafPM3: return std::make_unique<AnycubicSLAArchive>(cfg, 516, 516);
+    case slafPM3M: return std::make_unique<AnycubicSLAArchive>(cfg, 516, 516);
+    case slafPWMB: return std::make_unique<AnycubicSLAArchive>(cfg, 516, 517);
+    case slafPMX2: return std::make_unique<AnycubicSLAArchive>(cfg, 517, 517);
+    case slafPM3R: return std::make_unique<AnycubicSLAArchive>(cfg, 517, 517);
+    case slafPM3N: return std::make_unique<AnycubicSLAArchive>(cfg, 517, 517);
+    case slafPX6S: return std::make_unique<AnycubicSLAArchive>(cfg, 517, 517);
+    case slafPM5: return std::make_unique<AnycubicSLAArchive>(cfg, 517, 517);
+    case slafPM5S: return std::make_unique<AnycubicSLAArchive>(cfg, 518, 518);
+    case slafM5SP: return std::make_unique<AnycubicSLAArchive>(cfg, 518, 518);
     case slafGOO: return std::make_unique<ElegooGOOArchive>(cfg);
+    case slafCXDLP: return std::make_unique<CrealityCXDLPArchive>(cfg);
+    case slafCTB: return std::make_unique<ChituboxCTBArchive>(cfg);
     case slafSL1:
     default: return std::make_unique<SL1Archive>(cfg);
     }
@@ -49,6 +65,20 @@ std::string sla_archive_extension(SLAArchiveFormat format)
     case slafPWMS: return ".pwms";
     case slafPWMX: return ".pwmx";
     case slafGOO: return ".goo";
+    case slafPMSQ: return ".pmsq";
+    case slafCXDLP: return ".cxdlp";
+    case slafCTB: return ".ctb";
+    case slafPWMA: return ".pwma";
+    case slafPM3: return ".pm3";
+    case slafPM3M: return ".pm3m";
+    case slafPWMB: return ".pwmb";
+    case slafPMX2: return ".pmx2";
+    case slafPM3R: return ".pm3r";
+    case slafPM3N: return ".pm3n";
+    case slafPX6S: return ".px6s";
+    case slafPM5: return ".pm5";
+    case slafPM5S: return ".pm5s";
+    case slafM5SP: return ".m5sp";
     case slafSL1:
     default: return ".sl1";
     }

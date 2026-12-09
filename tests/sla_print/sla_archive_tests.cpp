@@ -14,6 +14,9 @@
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
 
+#include "libslic3r/Format/AnycubicSLA.hpp"
+#include "libslic3r/Format/ChituboxCTB.hpp"
+#include "libslic3r/Format/CrealityCXDLP.hpp"
 #include "libslic3r/Format/ElegooGOO.hpp"
 #include "libslic3r/Format/SLAArchiveFormats.hpp"
 #include "libslic3r/Model.hpp"
@@ -43,6 +46,55 @@ std::vector<uint8_t> goo_decode(const std::vector<uint8_t> &rle)
     return px;
 }
 
+// Draws the lines cxdlp_encode_layer writes into a w x h image, and checks they come column by column.
+std::vector<uint8_t> cxdlp_decode(const std::vector<uint8_t> &lines, size_t w, size_t h)
+{
+    std::vector<uint8_t> px(w * h, 0);
+    size_t               last_x = 0;
+    for (size_t i = 0; i + 6 <= lines.size(); i += 6) {
+        const uint8_t *l       = &lines[i];
+        const size_t   start_y = ((size_t(l[0]) << 8 | l[1]) >> 3) & 0x1FFF;
+        const size_t   end_y   = ((size_t(l[1]) << 16 | size_t(l[2]) << 8 | l[3]) >> 6) & 0x1FFF;
+        const size_t   x       = (size_t(l[3]) << 8 | l[4]) & 0x3FFF;
+        REQUIRE(x >= last_x);
+        REQUIRE(start_y <= end_y);
+        REQUIRE(end_y < h);
+        REQUIRE(x < w);
+        last_x = x;
+        for (size_t y = start_y; y <= end_y; ++y)
+            px[y * w + x] = l[5];
+    }
+    return px;
+}
+
+// Decodes CTB runs into 7-bit gray values, as UVtools' CtbRleCodec reads them.
+std::vector<uint8_t> ctb_decode(const std::vector<uint8_t> &rle)
+{
+    std::vector<uint8_t> px;
+    for (size_t n = 0; n < rle.size(); ++n) {
+        uint8_t  code   = rle[n];
+        uint32_t stride = 1;
+        if (code & 0x80) {
+            code &= 0x7F;
+            const uint8_t slen = rle[++n];
+            if ((slen & 0x80) == 0)
+                stride = slen;
+            else if ((slen & 0xC0) == 0x80) {
+                stride = (uint32_t(slen & 0x3F) << 8) + rle[n + 1];
+                n += 1;
+            } else if ((slen & 0xE0) == 0xC0) {
+                stride = (uint32_t(slen & 0x1F) << 16) + (uint32_t(rle[n + 1]) << 8) + rle[n + 2];
+                n += 2;
+            } else {
+                stride = (uint32_t(slen & 0xF) << 24) + (uint32_t(rle[n + 1]) << 16) + (uint32_t(rle[n + 2]) << 8) + rle[n + 3];
+                n += 3;
+            }
+        }
+        px.insert(px.end(), stride, code);
+    }
+    return px;
+}
+
 std::vector<uint8_t> read_file(const std::string &path)
 {
     std::ifstream in(path, std::ios::binary);
@@ -67,12 +119,71 @@ TEST_CASE("GOO layer encoding round-trips", "[sla_archive]")
     CHECK(goo_decode(rle) == px);
 }
 
+TEST_CASE("CXDLP layer encoding round-trips", "[sla_archive]")
+{
+    const size_t         w = 150, h = 90;
+    std::vector<uint8_t> px(w * h, 0);
+    for (size_t y = 10; y < 80; ++y)
+        for (size_t x = 5; x < 140; ++x)
+            px[y * w + x] = 0xFF;
+    px[10 * w + 5]  = 0x80; // a gray pixel starting a column
+    px[79 * w + 139] = 0x20; // and one ending another
+    px[(h - 1) * w + (w - 1)] = 0xFF; // the last pixel of the image
+    const std::vector<uint8_t> lines = cxdlp_encode_layer(px.data(), w, h);
+    REQUIRE(lines.size() % 6 == 0);
+    CHECK(cxdlp_decode(lines, w, h) == px);
+    CHECK(cxdlp_encode_layer(std::vector<uint8_t>(w * h, 0).data(), w, h).empty());
+}
+
+TEST_CASE("CTB layer encoding round-trips", "[sla_archive]")
+{
+    std::vector<uint8_t> px(300000, 0);
+    std::fill(px.begin() + 1000, px.begin() + 200000, uint8_t(0xFF));
+    px[200000] = 0x81;
+    px[200001] = 0x80; // the same 7-bit gray as the pixel before
+    px[250000] = 0x11;
+    std::fill(px.begin(), px.begin() + 3, uint8_t(0xFF)); // starts white
+    const std::vector<uint8_t> rle = ctb_encode_layer(px.data(), px.size());
+    std::vector<uint8_t>       gray7(px.size());
+    std::transform(px.begin(), px.end(), gray7.begin(), [](uint8_t v) { return uint8_t(v >> 1); });
+    CHECK(ctb_decode(rle) == gray7);
+
+    // Scrambling with the file key is its own inverse, and key 0 leaves the data alone.
+    std::vector<uint8_t> data = rle;
+    ctb_crypt_layer(0x12345678, 7, data);
+    CHECK(data != rle);
+    ctb_crypt_layer(0x12345678, 7, data);
+    CHECK(data == rle);
+    ctb_crypt_layer(0, 7, data);
+    CHECK(data == rle);
+}
+
+TEST_CASE("CXDLP printer code comes from the model name", "[sla_archive]")
+{
+    CHECK(cxdlp_printer_code("Creality Halot Sky CL-89") == "CL-89");
+    CHECK(cxdlp_printer_code("Creality Halot Lite CL-89L") == "CL-89L");
+    CHECK(cxdlp_printer_code("Creality Halot Ray CL925") == "CL925");
+    CHECK(cxdlp_printer_code("Some printer") == "Some printer");
+}
+
+TEST_CASE("Anycubic layers count their lit pixels", "[sla_archive]")
+{
+    // A white run of 256, a black run of 16 and a gray run of 5.
+    const std::vector<uint8_t> rle = {0xF1, 0x00, 0x00, 0x10, 0x85};
+    CHECK(anycubic_lit_pixels(rle.data(), rle.size()) == 261);
+}
+
 TEST_CASE("Resin print files get their format's extension", "[sla_archive]")
 {
     CHECK(sla_archive_fix_extension("cube.sl1", slafGOO) == "cube.goo");
     CHECK(sla_archive_fix_extension("cube.pwmx", slafPWMX) == "cube.pwmx");
     CHECK(sla_archive_fix_extension("cube.sl1s", slafSL1) == "cube.sl1s");
     CHECK(sla_archive_fix_extension("cube.goo", slafPWMO) == "cube.pwmo");
+    CHECK(sla_archive_fix_extension("cube.sl1", slafPMSQ) == "cube.pmsq");
+    CHECK(sla_archive_fix_extension("cube.goo", slafCXDLP) == "cube.cxdlp");
+    CHECK(sla_archive_fix_extension("cube.sl1", slafCTB) == "cube.ctb");
+    CHECK(sla_archive_fix_extension("cube.pwmx", slafPWMB) == "cube.pwmb");
+    CHECK(sla_archive_fix_extension("cube.sl1", slafM5SP) == "cube.m5sp");
 }
 
 TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
@@ -86,6 +197,7 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
     config.set_key_value("printer_technology", new ConfigOptionEnum<PrinterTechnology>(ptSLA));
     config.set_key_value("supports_enable", new ConfigOptionBool(false));
     config.set_key_value("pad_enable", new ConfigOptionBool(false));
+    config.set_key_value("layer_height", new ConfigOptionFloat(0.05));
     config.set_key_value("display_orientation", new ConfigOptionEnum<SLADisplayOrientation>(sladoLandscape));
     config.set_key_value("display_width", new ConfigOptionFloat(60.));
     config.set_key_value("display_height", new ConfigOptionFloat(40.));
@@ -96,7 +208,7 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
     const auto dir = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path();
     boost::filesystem::create_directories(dir);
 
-    for (SLAArchiveFormat format : {slafSL1, slafPWMX, slafGOO}) {
+    for (SLAArchiveFormat format : {slafSL1, slafPWMX, slafPMSQ, slafPWMB, slafPM3N, slafPM5S, slafGOO, slafCXDLP, slafCTB}) {
         config.set_key_value("sla_archive_format", new ConfigOptionEnum<SLAArchiveFormat>(format));
         SLAPrint print;
         print.apply(model, config);
@@ -109,7 +221,7 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
         REQUIRE(data.size() > 64);
         if (format == slafSL1)
             CHECK(std::string(data.begin(), data.begin() + 2) == "PK");
-        else if (format == slafPWMX) {
+        else if (format == slafPWMX || format == slafPMSQ) {
             CHECK(std::string(data.begin(), data.begin() + 8) == "ANYCUBIC");
             // The table offsets in the intro point at their tags.
             auto u32 = [&data](size_t at) { return uint32_t(data[at]) | uint32_t(data[at + 1]) << 8 | uint32_t(data[at + 2]) << 16 | uint32_t(data[at + 3]) << 24; };
@@ -123,6 +235,159 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
             CHECK(u32(layers + 20) == u32(44));
             const size_t last = layers + 20 + 32 * (count - 1);
             CHECK(u32(last) + u32(last + 4) == data.size());
+        }
+        else if (format == slafPWMB || format == slafPM3N || format == slafPM5S) {
+            auto u32 = [&data](size_t at) { return uint32_t(data[at]) | uint32_t(data[at + 1]) << 8 | uint32_t(data[at + 2]) << 16 | uint32_t(data[at + 3]) << 24; };
+            auto tag = [&data](uint32_t at, const std::string &name) { return std::string(data.begin() + at, data.begin() + at + name.size()) == name; };
+            const uint32_t version = format == slafPWMB ? 516 : format == slafPM3N ? 517 : 518;
+            CHECK(tag(0, "ANYCUBIC"));
+            CHECK(u32(12) == version);
+            CHECK(u32(16) == (version == 516 ? 8u : version == 517 ? 9u : 11u));
+            CHECK(u32(20) == (version == 516 ? 52u : version == 517 ? 56u : 64u));
+            CHECK(tag(u32(20), "HEADER"));
+            CHECK(u32(u32(20) + 12) == (version == 516 ? 84u : version == 517 ? 92u : 96u));
+            CHECK(tag(u32(28), "PREVIEW"));
+            CHECK(u32(u32(28) + 12) == 16 + 12 + 224 * 168 * 2);
+            // The gray level table sits between the preview and the layer definitions.
+            CHECK(u32(32) == u32(28) + 16 + 12 + 224 * 168 * 2);
+            CHECK(u32(u32(32) + 4) == 16);
+            const uint32_t layers = u32(36);
+            REQUIRE(layers == u32(32) + 28);
+            REQUIRE(tag(layers, "LAYERDEF"));
+            CHECK(tag(u32(40), "EXTRA"));
+            CHECK(u32(40) == layers + 16 + u32(layers + 12));
+            CHECK(tag(u32(44), "MACHINE"));
+            CHECK(u32(u32(44) + 12) == (version == 518 ? 224u : 156u));
+            CHECK(u32(u32(44) + 16 + 96 + 16 + 20) == (format == slafPWMB ? 517u : version)); // newest version the printer reads
+            if (version >= 517) {
+                CHECK(u32(u32(24) + 32) == 164); // software
+                CHECK(tag(u32(52), "MODEL"));
+            }
+            if (version >= 518) {
+                CHECK(tag(u32(56), "SUBIMGS"));
+                CHECK(tag(u32(60), "PREVIEW2"));
+                CHECK(u32(60) + 16 + 12 + 330 * 190 * 2 == u32(48));
+            }
+            const uint32_t count = u32(layers + 16);
+            REQUIRE(count == print.print_layers().size());
+            // The layer images follow each other from the image address to the end of the file, and the
+            // cube's layers have lit pixels.
+            uint32_t address = u32(48);
+            for (uint32_t i = 0; i < count; ++i) {
+                const size_t def = layers + 20 + 32 * i;
+                CHECK(u32(def) == address);
+                CHECK(u32(def + 24) == anycubic_lit_pixels(data.data() + address, u32(def + 4)));
+                CHECK(u32(def + 24) > 0);
+                if (version >= 518) {
+                    const size_t sub = u32(56) + 24 + 44 * i;
+                    CHECK(u32(sub) == address);
+                    CHECK(u32(sub + 8) == u32(def + 24));
+                }
+                address += u32(def + 4);
+            }
+            CHECK(address == data.size());
+        }
+        else if (format == slafCTB) {
+            auto u32 = [&data](size_t at) { return uint32_t(data[at]) | uint32_t(data[at + 1]) << 8 | uint32_t(data[at + 2]) << 16 | uint32_t(data[at + 3]) << 24; };
+            CHECK(u32(0) == 0x12FD0086);
+            CHECK(u32(4) == 3);
+            CHECK(u32(52) == 240);
+            CHECK(u32(56) == 160);
+            const uint32_t layers = u32(68);
+            REQUIRE(layers == print.print_layers().size());
+            const uint32_t key = u32(100);
+            CHECK(key != 0);
+            // Previews 400x300 and 200x125, each a 32-byte record pointing at the data right after it.
+            CHECK(u32(60) == 112);
+            CHECK(u32(112) == 400);
+            CHECK(u32(112 + 8) == 112 + 32);
+            const uint32_t small = u32(72);
+            CHECK(small == 112 + 32 + u32(112 + 12));
+            CHECK(u32(small) == 200);
+            CHECK(u32(84) == small + 32 + u32(small + 12)); // print parameters
+            CHECK(u32(88) == 60);
+            CHECK(u32(104) == u32(84) + 60); // slicer information
+            // Each layer's table entry points at its data, after an 84-byte extended record, and the data
+            // unscrambles into a full image.
+            const uint32_t table = u32(64);
+            for (uint32_t i = 0; i < layers; ++i) {
+                const size_t   def     = table + 36 * i;
+                const uint32_t address = u32(def + 12);
+                const uint32_t size    = u32(def + 16);
+                CHECK(u32(def + 24) == 84);
+                CHECK(u32(address - 84 + 12) == address);
+                CHECK(u32(address - 84 + 36) == 84 + size);
+                std::vector<uint8_t> rle(data.begin() + address, data.begin() + address + size);
+                ctb_crypt_layer(key, i, rle);
+                CHECK(ctb_decode(rle).size() == 240 * 160);
+                if (i + 1 == layers)
+                    CHECK(address + size == data.size());
+            }
+        }
+        else if (format == slafCXDLP) {
+            auto be32 = [&data](size_t at) { return uint32_t(data[at]) << 24 | uint32_t(data[at + 1]) << 16 | uint32_t(data[at + 2]) << 8 | uint32_t(data[at + 3]); };
+            auto be16 = [&data](size_t at) { return uint16_t(data[at] << 8 | data[at + 1]); };
+            CHECK(be32(0) == 9);
+            CHECK(std::string(data.begin() + 4, data.begin() + 13) == std::string("CXSW3DV2\0", 9));
+            CHECK(be16(13) == 3);
+            // No Creality code in the default printer model, so the model name is stored as is.
+            const uint32_t model_len = be32(15);
+            size_t         at        = 19 + model_len;
+            const uint16_t layers    = be16(at);
+            CHECK(layers == print.print_layers().size());
+            CHECK(be16(at + 2) == 240);
+            CHECK(be16(at + 4) == 160);
+            at += 6 + 64;
+            // Three RGB565 previews, each followed by a line break.
+            for (size_t size : {116, 290, 290}) {
+                at += size * size * 2;
+                CHECK(data[at] == 0x0D);
+                CHECK(data[at + 1] == 0x0A);
+                at += 2;
+            }
+            // Display width, height and layer height as UTF-16BE text.
+            auto text = [&]() {
+                const uint32_t n = be32(at);
+                std::string    t;
+                for (uint32_t i = 0; i < n; i += 2)
+                    t += char(data[at + 4 + i + 1]);
+                at += 4 + n;
+                return t;
+            };
+            CHECK(text() == "60");
+            CHECK(text() == "40");
+            CHECK(text() == "0.05");
+            at += 11 * 2;
+            at += 4 * layers;
+            CHECK(data[at] == 0x0D);
+            at += 2;
+            // Version 3 slicer information: software and material names, 20 bytes of settings, a line break.
+            at += 4 + be32(at);
+            at += 4 + be32(at);
+            at += 20;
+            CHECK(data[at] == 0x0D);
+            at += 2;
+            size_t lines_total = 0;
+            for (uint16_t i = 0; i < layers; ++i) {
+                const uint32_t count = be32(at + 4);
+                lines_total += count;
+                at += 8 + 6 * count;
+                REQUIRE(data[at] == 0x0D);
+                at += 2;
+            }
+            CHECK(lines_total > 0);
+            CHECK(be32(at) == 9);
+            CHECK(std::string(data.begin() + at + 4, data.begin() + at + 13) == std::string("CXSW3DV2\0", 9));
+            at += 13;
+            // CRC-32 of everything before it, started at 0 and not inverted.
+            REQUIRE(at + 4 == data.size());
+            uint32_t crc = 0;
+            for (size_t i = 0; i < at; ++i) {
+                crc ^= data[i];
+                for (int k = 0; k < 8; ++k)
+                    crc = (crc & 1) ? (crc >> 1) ^ 0xEDB88320u : crc >> 1;
+            }
+            CHECK(be32(at) == crc);
         }
         else {
             CHECK(std::string(data.begin(), data.begin() + 4) == "V3.0");

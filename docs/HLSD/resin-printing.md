@@ -59,8 +59,11 @@ rasterized layers and writes the file:
 | Format | Printers | Writer |
 | --- | --- | --- |
 | `SL1` (`.sl1`, `.sl1s`) | Prusa SL1/SL1S | `SL1Archive`, a zip of PNG layers |
-| `pwmo`, `pwms`, `pwmx` | Anycubic Photon Mono family | `AnycubicSLAArchive`, ported from PrusaSlicer |
-| `goo` | Elegoo Mars 4/5, Saturn 3/4 | `ElegooGOOArchive`, from Elegoo's GOO spec |
+| `pwmo`, `pwms`, `pwmx`, `pmsq` | Anycubic Photon Mono, Mono SE, Mono X, Mono SQ | `AnycubicSLAArchive` (format version 1), ported from PrusaSlicer |
+| `pwma`, `pm3`, `pm3m`, `pwmb`, `pmx2`, `pm3r`, `pm3n`, `px6s`, `pm5`, `pm5s`, `m5sp` | Anycubic Photon Mono 4K, M3, M3 Max, Mono X 6K and M3 Plus, Mono X2, M3 Premium, Mono 2, Mono X 6Ks, Mono M5, M5s, M5s Pro | `AnycubicSLAArchive` in file version 516, 517 or 518 (the version UVtools writes for each), after UVtools: adds a gray level table, two-stage lift settings and a machine table, from 517 software and model bounds, and in 518 a sub-layer table and a second preview |
+| `goo` | Elegoo Mars 4/5, Saturn 3/4 and their Ultra models, Phrozen Sonic Mini 8K S | `ElegooGOOArchive`, from Elegoo's GOO spec (version 3) |
+| `cxdlp` | Creality Halot One, Sky, Lite, Sky Plus, Ray, Max | `CrealityCXDLPArchive` (version 3), after UVtools' implementation: big endian, each layer as vertical lines of one gray value, CRC-32 at the end |
+| `ctb` | Phrozen Sonic Mini 4K, Sonic 4K, Sonic Mighty 4K, Creality LD-002H, LD-006, Elegoo Saturn, QIDI I-Box Mono, Peopoly Phenom Noir | `ChituboxCTBArchive` (version 3), after UVtools: 7-bit run-length layers with a per-file XOR scramble key, not the encrypted v4+ format |
 
 The output name always ends in the format's extension (`sla_archive_fix_extension`), because printers
 pick files by extension. The format also fixes the thumbnail sizes it stores.
@@ -70,7 +73,12 @@ store lift, retract and wait settings, which live on the resin profile (`bottom_
 `lift_distance`, `lift_speed`, `bottom_lift_distance`, `bottom_lift_speed`, `retract_speed`,
 `wait_before_exposure`; speeds in mm/min) and only affect export, not slicing.
 
-Encrypted formats (Chitubox `.ctb` v4+, newer Elegoo and Anycubic Ultra printers) are not written.
+Tilting-vat printers (Elegoo Saturn 4 Ultra, Mars 5 Ultra) peel by tilting the vat, so their resin profile
+stores only a token lift of 0.05 mm.
+
+Encrypted formats (Chitubox `.ctb` v4+, newer Elegoo and Anycubic Ultra printers) are not written, nor are
+Anycubic formats newer than file version 518 (Photon Mono 4, M7, P1) or Creality's version-4 `.cxdlp`
+(Halot Mage, X1).
 
 ## Sending and the Device tab
 

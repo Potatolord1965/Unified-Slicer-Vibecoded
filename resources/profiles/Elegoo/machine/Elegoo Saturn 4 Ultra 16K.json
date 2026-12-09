@@ -1,0 +1,11 @@
+{
+	"type": "machine_model",
+	"name": "Elegoo Saturn 4 Ultra 16K",
+	"model_id": "SATURN4ULTRA16K",
+	"nozzle_diameter": "default",
+	"machine_tech": "SLA",
+	"family": "Elegoo",
+	"bed_model": "",
+	"bed_texture": "",
+	"default_materials": "Generic Standard Resin @ELEGOO TILT"
+}

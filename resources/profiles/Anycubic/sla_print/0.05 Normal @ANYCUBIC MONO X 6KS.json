@@ -1,0 +1,9 @@
+{
+	"type": "sla_print",
+	"name": "0.05 Normal @ANYCUBIC MONO X 6KS",
+	"inherits": "0.05 Normal @ANYCUBIC ABSTRACT",
+	"from": "system",
+	"instantiation": "true",
+	"compatible_printers_condition": "printer_notes=~/.*PHOTONMONOX6KS\\n.*/",
+	"filename_format": "[input_filename_base].px6s"
+}

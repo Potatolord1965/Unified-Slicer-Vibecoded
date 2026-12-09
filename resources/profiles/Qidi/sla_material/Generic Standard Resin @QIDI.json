@@ -1,0 +1,7 @@
+{
+	"type": "sla_material",
+	"name": "Generic Standard Resin @QIDI",
+	"inherits": "common QIDI SLA",
+	"from": "system",
+	"instantiation": "true"
+}

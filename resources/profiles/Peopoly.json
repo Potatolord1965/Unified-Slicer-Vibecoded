@@ -1,12 +1,16 @@
 {
 	"name": "Peopoly",
-	"version": "02.04.00.04",
+	"version": "02.04.00.05",
 	"force_update": "0",
 	"description": "Peopoly configurations",
 	"machine_model_list": [
 		{
 			"name": "Peopoly Magneto X",
 			"sub_path": "machine/Peopoly Magneto X.json"
+		},
+		{
+			"name": "Peopoly Phenom Noir",
+			"sub_path": "machine/Peopoly Phenom Noir.json"
 		}
 	],
 	"process_list": [
@@ -153,6 +157,30 @@
 		{
 			"name": "Peopoly Magneto X 0.8 nozzle",
 			"sub_path": "machine/Peopoly Magneto X 0.8 nozzle.json"
+		},
+		{
+			"name": "Peopoly Phenom Noir resin",
+			"sub_path": "machine/Peopoly Phenom Noir resin.json"
+		}
+	],
+	"sla_print_list": [
+		{
+			"name": "common print PEOPOLY SLA",
+			"sub_path": "sla_print/common print PEOPOLY SLA.json"
+		},
+		{
+			"name": "0.05 Normal @PEOPOLY",
+			"sub_path": "sla_print/0.05 Normal @PEOPOLY.json"
+		}
+	],
+	"sla_material_list": [
+		{
+			"name": "common PEOPOLY SLA",
+			"sub_path": "sla_material/common PEOPOLY SLA.json"
+		},
+		{
+			"name": "Generic Standard Resin @PEOPOLY",
+			"sub_path": "sla_material/Generic Standard Resin @PEOPOLY.json"
 		}
 	]
 }

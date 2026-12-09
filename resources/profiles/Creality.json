@@ -1,6 +1,6 @@
 {
 	"name": "Creality",
-	"version": "02.03.02.89",
+	"version": "02.03.02.90",
 	"force_update": "0",
 	"description": "Creality configurations",
 	"machine_model_list": [
@@ -157,6 +157,38 @@
 			"sub_path": "machine/Creality Ender-6.json"
 		},
 		{
+			"name": "Creality Halot Lite CL-89L",
+			"sub_path": "machine/Creality Halot Lite CL-89L.json"
+		},
+		{
+			"name": "Creality Halot Max CL-133",
+			"sub_path": "machine/Creality Halot Max CL-133.json"
+		},
+		{
+			"name": "Creality Halot One CL-60",
+			"sub_path": "machine/Creality Halot One CL-60.json"
+		},
+		{
+			"name": "Creality Halot One Plus CL-79",
+			"sub_path": "machine/Creality Halot One Plus CL-79.json"
+		},
+		{
+			"name": "Creality Halot One Pro CL-70",
+			"sub_path": "machine/Creality Halot One Pro CL-70.json"
+		},
+		{
+			"name": "Creality Halot Ray CL925",
+			"sub_path": "machine/Creality Halot Ray CL925.json"
+		},
+		{
+			"name": "Creality Halot Sky CL-89",
+			"sub_path": "machine/Creality Halot Sky CL-89.json"
+		},
+		{
+			"name": "Creality Halot Sky Plus CL-92",
+			"sub_path": "machine/Creality Halot Sky Plus CL-92.json"
+		},
+		{
 			"name": "Creality Hi",
 			"sub_path": "machine/Creality Hi.json"
 		},
@@ -207,6 +239,14 @@
 		{
 			"name": "Creality K2 SE",
 			"sub_path": "machine/Creality K2 SE.json"
+		},
+		{
+			"name": "Creality LD-002H",
+			"sub_path": "machine/Creality LD-002H.json"
+		},
+		{
+			"name": "Creality LD-006",
+			"sub_path": "machine/Creality LD-006.json"
 		},
 		{
 			"name": "Creality SPARKX i7",
@@ -5477,6 +5517,74 @@
 		{
 			"name": "Creality Sermoon V1 Pro 0.4 nozzle",
 			"sub_path": "machine/Creality Sermoon V1 Pro 0.4 nozzle.json"
+		},
+		{
+			"name": "Creality Halot Lite CL-89L resin",
+			"sub_path": "machine/Creality Halot Lite CL-89L resin.json"
+		},
+		{
+			"name": "Creality Halot Max CL-133 resin",
+			"sub_path": "machine/Creality Halot Max CL-133 resin.json"
+		},
+		{
+			"name": "Creality Halot One CL-60 resin",
+			"sub_path": "machine/Creality Halot One CL-60 resin.json"
+		},
+		{
+			"name": "Creality Halot One Plus CL-79 resin",
+			"sub_path": "machine/Creality Halot One Plus CL-79 resin.json"
+		},
+		{
+			"name": "Creality Halot One Pro CL-70 resin",
+			"sub_path": "machine/Creality Halot One Pro CL-70 resin.json"
+		},
+		{
+			"name": "Creality Halot Ray CL925 resin",
+			"sub_path": "machine/Creality Halot Ray CL925 resin.json"
+		},
+		{
+			"name": "Creality Halot Sky CL-89 resin",
+			"sub_path": "machine/Creality Halot Sky CL-89 resin.json"
+		},
+		{
+			"name": "Creality Halot Sky Plus CL-92 resin",
+			"sub_path": "machine/Creality Halot Sky Plus CL-92 resin.json"
+		},
+		{
+			"name": "Creality LD-002H resin",
+			"sub_path": "machine/Creality LD-002H resin.json"
+		},
+		{
+			"name": "Creality LD-006 resin",
+			"sub_path": "machine/Creality LD-006 resin.json"
+		}
+	],
+	"sla_print_list": [
+		{
+			"name": "common print CREALITY SLA",
+			"sub_path": "sla_print/common print CREALITY SLA.json"
+		},
+		{
+			"name": "0.05 Normal @CREALITY HALOT",
+			"sub_path": "sla_print/0.05 Normal @CREALITY HALOT.json"
+		},
+		{
+			"name": "0.05 Normal @CREALITY LD",
+			"sub_path": "sla_print/0.05 Normal @CREALITY LD.json"
+		}
+	],
+	"sla_material_list": [
+		{
+			"name": "common CREALITY SLA",
+			"sub_path": "sla_material/common CREALITY SLA.json"
+		},
+		{
+			"name": "Generic Standard Resin @CREALITY HALOT",
+			"sub_path": "sla_material/Generic Standard Resin @CREALITY HALOT.json"
+		},
+		{
+			"name": "Generic Standard Resin @CREALITY LD",
+			"sub_path": "sla_material/Generic Standard Resin @CREALITY LD.json"
 		}
 	]
 }

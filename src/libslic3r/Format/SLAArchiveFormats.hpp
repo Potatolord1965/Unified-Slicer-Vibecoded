@@ -93,6 +93,8 @@ public:
         bytes(text.data(), n);
         m_data.insert(m_data.end(), size - n, 0);
     }
+    // Overwrites the bytes at offset, which must already be in the buffer.
+    void set_bytes(size_t offset, const std::vector<uint8_t> &data) { std::copy(data.begin(), data.end(), m_data.begin() + offset); }
     void set_u32(size_t offset, uint32_t v)
     {
         for (size_t i = 0; i < 4; ++i)

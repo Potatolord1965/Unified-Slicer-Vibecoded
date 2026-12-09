@@ -1,0 +1,7 @@
+{
+	"type": "sla_material",
+	"name": "Generic Standard Resin @PEOPOLY",
+	"inherits": "common PEOPOLY SLA",
+	"from": "system",
+	"instantiation": "true"
+}

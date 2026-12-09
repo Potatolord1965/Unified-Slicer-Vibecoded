@@ -865,7 +865,21 @@ static const t_config_enum_values s_keys_map_SLAArchiveFormat = {
     { "pwmo", slafPWMO },
     { "pwms", slafPWMS },
     { "pwmx", slafPWMX },
-    { "goo",  slafGOO }
+    { "goo",  slafGOO },
+    { "pmsq", slafPMSQ },
+    { "cxdlp", slafCXDLP },
+    { "ctb",  slafCTB },
+    { "pwma", slafPWMA },
+    { "pm3", slafPM3 },
+    { "pm3m", slafPM3M },
+    { "pwmb", slafPWMB },
+    { "pmx2", slafPMX2 },
+    { "pm3r", slafPM3R },
+    { "pm3n", slafPM3N },
+    { "px6s", slafPX6S },
+    { "pm5", slafPM5 },
+    { "pm5s", slafPM5S },
+    { "m5sp", slafM5SP }
 };
 CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(SLAArchiveFormat)
 
@@ -10732,9 +10746,22 @@ void PrintConfigDef::init_sla_params()
     def->label = L("File format");
     def->tooltip = L("The print file format this printer reads.");
     def->enum_keys_map = &ConfigOptionEnum<SLAArchiveFormat>::get_enum_values();
-    def->enum_values = { "SL1", "pwmo", "pwms", "pwmx", "goo" };
+    def->enum_values = { "SL1", "pwmo", "pwms", "pwmx", "goo", "pmsq", "cxdlp", "ctb",
+                         "pwma", "pm3", "pm3m", "pwmb", "pmx2", "pm3r", "pm3n", "px6s", "pm5", "pm5s", "m5sp" };
     def->enum_labels = { "Prusa SL1/SL1S (.sl1)", "Anycubic Photon Mono (.pwmo)", "Anycubic Photon Mono SE (.pwms)",
-                         "Anycubic Photon Mono X (.pwmx)", "Elegoo (.goo)" };
+                         "Anycubic Photon Mono X (.pwmx)", "Elegoo (.goo)", "Anycubic Photon Mono SQ (.pmsq)",
+                         "Creality Halot (.cxdlp)", "Chitubox (.ctb)",
+                         "Anycubic Photon Mono 4K (.pwma)",
+                         "Anycubic Photon M3 (.pm3)",
+                         "Anycubic Photon M3 Max (.pm3m)",
+                         "Anycubic Photon Mono X 6K, M3 Plus (.pwmb)",
+                         "Anycubic Photon Mono X2 (.pmx2)",
+                         "Anycubic Photon M3 Premium (.pm3r)",
+                         "Anycubic Photon Mono 2 (.pm3n)",
+                         "Anycubic Photon Mono X 6Ks (.px6s)",
+                         "Anycubic Photon Mono M5 (.pm5)",
+                         "Anycubic Photon Mono M5s (.pm5s)",
+                         "Anycubic Photon Mono M5s Pro (.m5sp)" };
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionEnum<SLAArchiveFormat>(slafSL1));
 

@@ -1,0 +1,11 @@
+{
+	"type": "machine_model",
+	"name": "Anycubic Photon Mono 2",
+	"model_id": "PHOTON MONO 2",
+	"nozzle_diameter": "default",
+	"machine_tech": "SLA",
+	"family": "Anycubic",
+	"bed_model": "",
+	"bed_texture": "",
+	"default_materials": "Generic Blue Resin @MONO 0.05"
+}
