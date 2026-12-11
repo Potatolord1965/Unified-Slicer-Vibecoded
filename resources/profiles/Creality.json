@@ -1,6 +1,6 @@
 {
 	"name": "Creality",
-	"version": "02.03.02.90",
+	"version": "02.03.02.91",
 	"force_update": "0",
 	"description": "Creality configurations",
 	"machine_model_list": [
@@ -5571,6 +5571,22 @@
 		{
 			"name": "0.05 Normal @CREALITY LD",
 			"sub_path": "sla_print/0.05 Normal @CREALITY LD.json"
+		},
+		{
+			"name": "0.025 Ultra Detail @CREALITY HALOT",
+			"sub_path": "sla_print/0.025 Ultra Detail @CREALITY HALOT.json"
+		},
+		{
+			"name": "0.035 Detail @CREALITY HALOT",
+			"sub_path": "sla_print/0.035 Detail @CREALITY HALOT.json"
+		},
+		{
+			"name": "0.025 Ultra Detail @CREALITY LD",
+			"sub_path": "sla_print/0.025 Ultra Detail @CREALITY LD.json"
+		},
+		{
+			"name": "0.035 Detail @CREALITY LD",
+			"sub_path": "sla_print/0.035 Detail @CREALITY LD.json"
 		}
 	],
 	"sla_material_list": [
@@ -5585,6 +5601,122 @@
 		{
 			"name": "Generic Standard Resin @CREALITY LD",
 			"sub_path": "sla_material/Generic Standard Resin @CREALITY LD.json"
+		},
+		{
+			"name": "common CREALITY RESIN",
+			"sub_path": "sla_material/common CREALITY RESIN.json"
+		},
+		{
+			"name": "Creality ABS-Like Resin @HALOT LITE",
+			"sub_path": "sla_material/Creality ABS-Like Resin @HALOT LITE.json"
+		},
+		{
+			"name": "Creality ABS-Like Resin @HALOT MAX",
+			"sub_path": "sla_material/Creality ABS-Like Resin @HALOT MAX.json"
+		},
+		{
+			"name": "Creality ABS-Like Resin @HALOT ONE",
+			"sub_path": "sla_material/Creality ABS-Like Resin @HALOT ONE.json"
+		},
+		{
+			"name": "Creality ABS-Like Resin @HALOT ONE PLUS",
+			"sub_path": "sla_material/Creality ABS-Like Resin @HALOT ONE PLUS.json"
+		},
+		{
+			"name": "Creality ABS-Like Resin @HALOT ONE PRO",
+			"sub_path": "sla_material/Creality ABS-Like Resin @HALOT ONE PRO.json"
+		},
+		{
+			"name": "Creality ABS-Like Resin @HALOT SKY",
+			"sub_path": "sla_material/Creality ABS-Like Resin @HALOT SKY.json"
+		},
+		{
+			"name": "Creality ABS-Like Resin @LD 006",
+			"sub_path": "sla_material/Creality ABS-Like Resin @LD 006.json"
+		},
+		{
+			"name": "Creality PLA-Based UV Curable Resin @HALOT LITE",
+			"sub_path": "sla_material/Creality PLA-Based UV Curable Resin @HALOT LITE.json"
+		},
+		{
+			"name": "Creality PLA-Based UV Curable Resin @HALOT MAX",
+			"sub_path": "sla_material/Creality PLA-Based UV Curable Resin @HALOT MAX.json"
+		},
+		{
+			"name": "Creality PLA-Based UV Curable Resin @HALOT ONE",
+			"sub_path": "sla_material/Creality PLA-Based UV Curable Resin @HALOT ONE.json"
+		},
+		{
+			"name": "Creality PLA-Based UV Curable Resin @HALOT ONE PLUS",
+			"sub_path": "sla_material/Creality PLA-Based UV Curable Resin @HALOT ONE PLUS.json"
+		},
+		{
+			"name": "Creality PLA-Based UV Curable Resin @HALOT ONE PRO",
+			"sub_path": "sla_material/Creality PLA-Based UV Curable Resin @HALOT ONE PRO.json"
+		},
+		{
+			"name": "Creality PLA-Based UV Curable Resin @HALOT SKY",
+			"sub_path": "sla_material/Creality PLA-Based UV Curable Resin @HALOT SKY.json"
+		},
+		{
+			"name": "Creality PLA-Based UV Curable Resin @LD 006",
+			"sub_path": "sla_material/Creality PLA-Based UV Curable Resin @LD 006.json"
+		},
+		{
+			"name": "Creality Standard Rigid Resin @HALOT LITE",
+			"sub_path": "sla_material/Creality Standard Rigid Resin @HALOT LITE.json"
+		},
+		{
+			"name": "Creality Standard Rigid Resin @HALOT MAX",
+			"sub_path": "sla_material/Creality Standard Rigid Resin @HALOT MAX.json"
+		},
+		{
+			"name": "Creality Standard Rigid Resin @HALOT ONE",
+			"sub_path": "sla_material/Creality Standard Rigid Resin @HALOT ONE.json"
+		},
+		{
+			"name": "Creality Standard Rigid Resin @HALOT ONE PLUS",
+			"sub_path": "sla_material/Creality Standard Rigid Resin @HALOT ONE PLUS.json"
+		},
+		{
+			"name": "Creality Standard Rigid Resin @HALOT ONE PRO",
+			"sub_path": "sla_material/Creality Standard Rigid Resin @HALOT ONE PRO.json"
+		},
+		{
+			"name": "Creality Standard Rigid Resin @HALOT SKY",
+			"sub_path": "sla_material/Creality Standard Rigid Resin @HALOT SKY.json"
+		},
+		{
+			"name": "Creality Standard Rigid Resin @LD 006",
+			"sub_path": "sla_material/Creality Standard Rigid Resin @LD 006.json"
+		},
+		{
+			"name": "Creality Water Washable Resin @HALOT LITE",
+			"sub_path": "sla_material/Creality Water Washable Resin @HALOT LITE.json"
+		},
+		{
+			"name": "Creality Water Washable Resin @HALOT MAX",
+			"sub_path": "sla_material/Creality Water Washable Resin @HALOT MAX.json"
+		},
+		{
+			"name": "Creality Water Washable Resin @HALOT ONE",
+			"sub_path": "sla_material/Creality Water Washable Resin @HALOT ONE.json"
+		},
+		{
+			"name": "Creality Water Washable Resin @HALOT ONE PLUS",
+			"sub_path": "sla_material/Creality Water Washable Resin @HALOT ONE PLUS.json"
+		},
+		{
+			"name": "Creality Water Washable Resin @HALOT ONE PRO",
+			"sub_path": "sla_material/Creality Water Washable Resin @HALOT ONE PRO.json"
+		},
+		{
+			"name": "Creality Water Washable Resin @HALOT SKY",
+			"sub_path": "sla_material/Creality Water Washable Resin @HALOT SKY.json"
+		},
+		{
+			"name": "Creality Water Washable Resin @LD 006",
+			"sub_path": "sla_material/Creality Water Washable Resin @LD 006.json"
 		}
 	]
 }

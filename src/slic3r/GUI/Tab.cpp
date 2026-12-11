@@ -6811,6 +6811,11 @@ if (is_marlin_flavor)
 // this gets executed after preset is loaded and before GUI fields are updated
 void TabPrinter::on_preset_loaded()
 {
+    // Unified: everything below is FFF (extruder pages, nozzles, purge). For a resin printer the tab
+    // shows the SLA pages, and rebuilding the extruder pages over them corrupts the page list, which
+    // crashed the app when switching from a multi-extruder printer to a resin one.
+    if (m_presets->get_edited_preset().printer_technology() != ptFFF)
+        return;
     // R8: reset the belt-tilt transition tracking to reflect the freshly loaded preset WITHOUT
     // running update_fff()'s reset logic. on_preset_loaded() is called from Tab::load_current_preset()
     // on every printer preset load, right before update()->update_fff(). Seeding m_was_belt_printer

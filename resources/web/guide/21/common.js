@@ -208,6 +208,9 @@ function FilterModelList(keyword) {
 
 		let strVendor = OneModel['vendor'];
 		let search = (OneModel['name'] + '\0' + strVendor).toLowerCase();
+		// Unified: "resin" finds every resin printer.
+		if (String(OneModel['technology'] || '').startsWith('SL'))
+			search += '\0resin';
 
 		if (!kwSplit.every(s => search.includes(s)))
 			continue;

@@ -1,0 +1,8 @@
+{
+	"type": "sla_print",
+	"name": "0.035 Detail @ANYCUBIC MONO X 6KS",
+	"inherits": "0.05 Normal @ANYCUBIC MONO X 6KS",
+	"from": "system",
+	"instantiation": "true",
+	"layer_height": "0.035"
+}

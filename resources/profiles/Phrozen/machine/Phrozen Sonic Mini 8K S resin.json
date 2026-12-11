@@ -7,7 +7,7 @@
 	"printer_technology": "SLA",
 	"printer_model": "Phrozen Sonic Mini 8K S",
 	"printer_variant": "default",
-	"default_sla_material_profile": "Generic Standard Resin @PHROZEN",
+	"default_sla_material_profile": "Phrozen Aqua 8K Resin @PHROZEN SONIC MINI 8K S",
 	"default_sla_print_profile": "0.05 Normal @PHROZEN GOO",
 	"thumbnails": "290x290/PNG, 116x116/PNG",
 	"printable_area": [

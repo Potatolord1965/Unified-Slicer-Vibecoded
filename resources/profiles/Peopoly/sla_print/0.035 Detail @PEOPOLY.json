@@ -1,0 +1,8 @@
+{
+	"type": "sla_print",
+	"name": "0.035 Detail @PEOPOLY",
+	"inherits": "0.05 Normal @PEOPOLY",
+	"from": "system",
+	"instantiation": "true",
+	"layer_height": "0.035"
+}

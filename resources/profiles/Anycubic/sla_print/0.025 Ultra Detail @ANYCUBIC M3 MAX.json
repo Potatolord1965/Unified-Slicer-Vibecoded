@@ -1,0 +1,8 @@
+{
+	"type": "sla_print",
+	"name": "0.025 Ultra Detail @ANYCUBIC M3 MAX",
+	"inherits": "0.05 Normal @ANYCUBIC M3 MAX",
+	"from": "system",
+	"instantiation": "true",
+	"layer_height": "0.025"
+}

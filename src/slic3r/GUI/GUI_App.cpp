@@ -9921,6 +9921,9 @@ void GUI_App::load_current_presets(bool active_preset_combox/*= false*/, bool ch
                 preset_bundle->set_num_filaments(target);
         }
     }
+    // Unified: a resin printer picked outside the printer combo (setup wizard, preset import) must still
+    // swap the process and filament tabs for the resin ones, as Tab::select_preset does.
+    const bool technology_changed = this->plater()->printer_technology() != printer_technology;
 	this->plater()->set_printer_technology(printer_technology);
     for (Tab *tab : tabs_list)
 		if (tab->supports_printer_technology(printer_technology)) {
@@ -9944,6 +9947,9 @@ void GUI_App::load_current_presets(bool active_preset_combox/*= false*/, bool ch
 		if (tab->supports_printer_technology(printer_technology)) {
             tab->rebuild_page_tree();
         }
+
+    if (technology_changed && mainframe != nullptr)
+        mainframe->technology_changed();
 }
 
 // Sends the due cloud deletes of the signed-in account. Runs on the preset sync thread.
