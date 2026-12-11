@@ -7,7 +7,7 @@
 	"printer_technology": "SLA",
 	"printer_model": "Elegoo Saturn",
 	"printer_variant": "default",
-	"default_sla_material_profile": "Generic Standard Resin @ELEGOO SATURN",
+	"default_sla_material_profile": "Elegoo Standard Resin 2.0 @ELEGOO SATURN",
 	"default_sla_print_profile": "0.05 Normal @ELEGOO",
 	"thumbnails": "400x300/PNG, 200x125/PNG",
 	"printable_area": [
