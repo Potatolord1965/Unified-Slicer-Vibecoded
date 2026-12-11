@@ -1,0 +1,8 @@
+{
+	"type": "sla_print",
+	"name": "0.025 Ultra Detail @ANYCUBIC MONO 2",
+	"inherits": "0.05 Normal @ANYCUBIC MONO 2",
+	"from": "system",
+	"instantiation": "true",
+	"layer_height": "0.025"
+}

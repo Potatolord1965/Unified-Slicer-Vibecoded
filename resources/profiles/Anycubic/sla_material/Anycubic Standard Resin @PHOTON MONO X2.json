@@ -1,0 +1,18 @@
+{
+	"type": "sla_material",
+	"name": "Anycubic Standard Resin @PHOTON MONO X2",
+	"inherits": "common ANYCUBIC RESIN",
+	"from": "system",
+	"instantiation": "true",
+	"compatible_printers_condition": "printer_model==\"Anycubic Photon Mono X2\"",
+	"material_type": "Standard",
+	"exposure_time": "2.5",
+	"initial_exposure_time": "25",
+	"bottom_layer_count": "5",
+	"lift_distance": "8",
+	"bottom_lift_distance": "8",
+	"lift_speed": "120",
+	"bottom_lift_speed": "120",
+	"retract_speed": "180",
+	"wait_before_exposure": "0.5"
+}

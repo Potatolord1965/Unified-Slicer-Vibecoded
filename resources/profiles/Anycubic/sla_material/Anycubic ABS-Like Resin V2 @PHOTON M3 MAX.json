@@ -1,0 +1,18 @@
+{
+	"type": "sla_material",
+	"name": "Anycubic ABS-Like Resin V2 @PHOTON M3 MAX",
+	"inherits": "common ANYCUBIC RESIN",
+	"from": "system",
+	"instantiation": "true",
+	"compatible_printers_condition": "printer_model==\"Anycubic Photon M3 Max\"",
+	"material_type": "ABS-Like",
+	"exposure_time": "3",
+	"initial_exposure_time": "30",
+	"bottom_layer_count": "6",
+	"lift_distance": "10",
+	"bottom_lift_distance": "10",
+	"lift_speed": "240",
+	"bottom_lift_speed": "240",
+	"retract_speed": "240",
+	"wait_before_exposure": "2"
+}
