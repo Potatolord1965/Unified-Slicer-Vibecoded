@@ -35,6 +35,13 @@ defaults on the printer never override resin print keys such as `filename_format
 The selected resin print and material are stored per printer in AppConfig, like the FFF process and
 filaments (`PRESET_SLA_PRINT_NAME`, `PRESET_SLA_MATERIALS_NAME`).
 
+The setup wizard has no resin material page. `PresetBundle::load_installed_sla_materials` marks every
+system resin compatible with an installed resin printer as installed on each load, so a resin printer
+added later lists its resins too, and the resin combo has no "Add/Remove materials" entry.
+
+`TabPrinter::on_preset_loaded` does nothing for a resin printer: it rebuilds the FFF extruder pages,
+which are not shown, and running it over the resin pages corrupts the tab's page list.
+
 Resin printer presets are named `<model> resin` so they do not collide with the machine-model
 name, which the profile tool requires to be unique.
 
