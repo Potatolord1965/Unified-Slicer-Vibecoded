@@ -46,6 +46,7 @@ add_executable(${_TEST_NAME}_tests
 	test_support_material.cpp
 	test_support_direction.cpp
 	test_support_neighbour_clip.cpp
+	test_support_segments.cpp
 	test_texture_displacement.cpp
 	test_tree_support.cpp
 	test_trianglemesh.cpp

@@ -24,6 +24,7 @@
 #include "Support/SupportMaterial.hpp"
 #include "Support/SupportSpotsGenerator.hpp"
 #include "Support/TreeSupport.hpp"
+#include "Support/SupportSegments.hpp"
 #include "Surface.hpp"
 #include "Slicing.hpp"
 #include "Tesselate.hpp"
@@ -1162,6 +1163,8 @@ void PrintObject::generate_support_material()
                                        this->model_object()->name, shear.lean_deg(), SupportLean::safe_lean_deg()));
                 this->_generate_support_material();
             }
+            // Support editor: cut out the segments the person removed, leaving the rest as generated.
+            apply_support_removals(*this);
             m_print->throw_if_canceled();
         }
         // Orca: the tree support collision/avoidance caches and support nodes are only used while this step runs
@@ -1994,6 +1997,7 @@ bool PrintObject::invalidate_state_by_config_options(
             || opt_key == "support_critical_regions_only"
             || opt_key == "support_remove_small_overhang"
             || opt_key == "enforce_support_layers"
+            || opt_key == "support_removed_segments"
             || opt_key == "support_filament"
             || opt_key == "support_line_width"
             || opt_key == "support_interface_top_layers"

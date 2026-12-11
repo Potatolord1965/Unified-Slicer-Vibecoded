@@ -4165,6 +4165,9 @@ void GLCanvas3D::on_char(wxKeyEvent& evt)
         render();
     if (imgui_claimed)
         return;
+    // Keys that would change the model are off in the Supports step.
+    if (m_support_step)
+        return;
 
     // Design tab: Delete, Esc, Ctrl+Z/Y and F are NOT handled here. DesignPanel's CHAR_HOOK owns
     // them (one route per key, whatever holds focus) and only lets a key through to this canvas
@@ -9434,6 +9437,22 @@ void GLCanvas3D::_render_support_direction_arrows(const Transform3d& view_matrix
     shader->stop_using();
 }
 
+void GLCanvas3D::set_support_step(bool on)
+{
+    if (on == m_support_step)
+        return;
+    m_support_step = on;
+    if (on)
+        deselect_all();
+    enable_moving(!on);
+    enable_gizmos(!on);
+    enable_selection(!on);
+    enable_main_toolbar(!on);
+    enable_separator_toolbar(!on);
+    m_hover_volume_idxs.clear();
+    m_dirty = true;
+}
+
 bool GLCanvas3D::_support_editing_active() const
 {
     return m_canvas_type == ECanvasType::CanvasView3D && !m_design_canvas &&
@@ -9442,6 +9461,14 @@ bool GLCanvas3D::_support_editing_active() const
 
 bool GLCanvas3D::_on_support_edit_mouse(const wxMouseEvent& evt, const Point& pos)
 {
+    // In the Supports step the model can't be changed: no context menu or double click, while dragging still
+    // turns and pans the view.
+    if (m_support_step) {
+        if (evt.LeftDClick())
+            return true;
+        if (evt.RightUp())
+            m_mouse.ignore_right_up = true;
+    }
     if (!_support_editing_active())
         return false;
     const SupportPreview::EditMode mode = m_support_preview.edit_mode();
@@ -9461,20 +9488,20 @@ bool GLCanvas3D::_on_support_edit_mouse(const wxMouseEvent& evt, const Point& po
     if (!evt.LeftDown() || evt.ShiftDown() || evt.CmdDown() || evt.AltDown())
         return false;
     if (mode == SupportPreview::EditMode::Remove) {
-        const int cluster = m_support_preview.hovered();
-        if (cluster < 0)
+        const int segment = m_support_preview.hovered();
+        if (segment < 0)
             return false;
-        const SupportPreview::Cluster& c = m_support_preview.cluster(cluster);
-        wxGetApp().plater()->remove_support_cluster(c.model_object_id, c.model_instance_id, c.box);
+        const SupportPreview::Removal removal = m_support_preview.removal_of(segment);
+        wxGetApp().plater()->remove_support_segment(removal.model_object_id, removal.trafo, removal.seed);
     } else {
-        // Add: only on the model, at the surface point under the cursor.
+        // Add: only on the model, where the cursor meets its surface.
         if (m_hover_volume_idxs.empty())
             return false;
         const GLVolume* volume = m_volumes.volumes[m_hover_volume_idxs.front()];
-        if (volume->is_modifier || volume->is_wipe_tower || volume->object_idx() < 0)
+        if (volume->is_modifier || volume->is_wipe_tower || volume->object_idx() < 0 || volume->volume_idx() < 0)
             return false;
-        const Vec3d point = _mouse_to_3d(pos);
-        wxGetApp().plater()->add_support_at(volume->object_idx(), volume->instance_idx(), point, m_support_preview.add_size());
+        wxGetApp().plater()->add_support_at(volume->object_idx(), volume->volume_idx(), volume->instance_idx(), pos.cast<double>(),
+                                            m_support_preview.add_size());
     }
     m_mouse.ignore_left_up = true;
     m_dirty                = true;
@@ -9486,7 +9513,7 @@ void GLCanvas3D::_render_support_edit_panel()
     if (m_canvas_type != ECanvasType::CanvasView3D || m_design_canvas || m_gizmos.get_current() != nullptr)
         return;
     Plater* plater = wxGetApp().plater();
-    if (m_support_preview.empty() && m_support_preview.edit_mode() == SupportPreview::EditMode::None && !plater->is_previewing_supports())
+    if (!m_support_step)
         return;
 
     ImGuiWrapper& imgui = *wxGetApp().imgui();
@@ -9507,8 +9534,6 @@ void GLCanvas3D::_render_support_edit_panel()
     ImGui::SameLine();
     if (imgui.radio_button(_L("Add"), mode == Mode::Add))
         next = Mode::Add;
-    ImGui::SameLine();
-    const bool close = imgui.button(_L("Close"));
 
     bool refresh = false;
     if (plater->is_previewing_supports())
@@ -9521,12 +9546,15 @@ void GLCanvas3D::_render_support_edit_panel()
     } else if (mode == Mode::Remove)
         imgui.text(_u8L("Click a support to remove it."));
     else if (mode == Mode::Add) {
-        imgui.text(_u8L("Click the model where it needs support."));
+        imgui.text(_u8L("Click the model where it needs support. It joins nearby supports where it can."));
         float size = m_support_preview.add_size();
         if (imgui.slider_float(_u8L("Size") + "##support_add_size", &size, 1.f, 30.f, "%.0f mm"))
             m_support_preview.set_add_size(size);
     } else
-        imgui.text(_u8L("Slice the plate to finish the G-code; it continues from these supports."));
+        imgui.text(_u8L("Slice the plate to finish the G-code; it continues from these supports. Changing the model in Prepare drops the edits."));
+    bool restore = false;
+    if (!plater->is_previewing_supports() && plater->has_support_removals())
+        restore = imgui.button(_L("Restore removed supports"));
     imgui.end();
 
     if (next != mode) {
@@ -9534,10 +9562,10 @@ void GLCanvas3D::_render_support_edit_panel()
         m_dirty = true;
     }
     // Deferred: both drop the geometry this frame is drawing.
-    if (close)
-        wxGetApp().CallAfter([] { wxGetApp().plater()->hide_support_preview(); });
-    else if (refresh)
+    if (refresh)
         wxGetApp().CallAfter([] { wxGetApp().plater()->preview_supports(); });
+    else if (restore)
+        wxGetApp().CallAfter([] { wxGetApp().plater()->reset_support_removals(); });
 }
 
 void GLCanvas3D::_render_support_preview(const Transform3d& view_matrix, const Transform3d& projection_matrix)

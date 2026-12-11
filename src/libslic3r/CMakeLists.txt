@@ -541,6 +541,8 @@ set(lisbslic3r_sources
     Support/SupportMaterial.hpp
     Support/SupportNeighbourClip.cpp
     Support/SupportNeighbourClip.hpp
+    Support/SupportSegments.cpp
+    Support/SupportSegments.hpp
     Support/SupportParameters.hpp
     Support/SupportSpotsGenerator.cpp
     Support/SupportSpotsGenerator.hpp

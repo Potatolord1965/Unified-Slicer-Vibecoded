@@ -7,24 +7,23 @@
 #include "GLShader.hpp"
 #include "GUI_App.hpp"
 
-#include "libslic3r/BoundingBox.hpp"
-#include "libslic3r/ClipperUtils.hpp"
+#include "libslic3r/Color.hpp"
 #include "libslic3r/ExPolygon.hpp"
-#include "libslic3r/ExtrusionEntity.hpp"
-#include "libslic3r/ExtrusionEntityCollection.hpp"
 #include "libslic3r/Layer.hpp"
 #include "libslic3r/Point.hpp"
 #include "libslic3r/Polygon.hpp"
 #include "libslic3r/Print.hpp"
 #include "libslic3r/Slicing.hpp"
+#include "libslic3r/Support/SupportSegments.hpp"
+#include "libslic3r/Tesselate.hpp"
 #include "libslic3r/libslic3r.h"
 
 #include <Eigen/Core>
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <limits>
 #include <memory>
-#include <numeric>
 #include <utility>
 #include <vector>
 
@@ -42,111 +41,44 @@ Points instance_shifts(const PrintObject &object)
     return shifts;
 }
 
-// The area a support layer covers. The generators fill support_islands for most support types; where a layer
-// has none, it is the area its extrusions cover.
-ExPolygons layer_islands(const SupportLayer &layer)
+// A support island as a solid slab from `bottom` to `top`: walls and a top face (the bottom is hidden by the
+// layer below, or faces the model or the bed).
+void add_slab(const ExPolygon &area, const Point &shift, float bottom, float top, GLModel::Geometry &geometry)
 {
-    if (!layer.support_islands.empty())
-        return layer.support_islands;
-    return union_ex(layer.support_fills.polygons_covered_by_width(float(SCALED_EPSILON)));
-}
-
-struct UnionFind
-{
-    std::vector<size_t> parent;
-    explicit UnionFind(size_t n) : parent(n) { std::iota(parent.begin(), parent.end(), size_t(0)); }
-    size_t find(size_t i)
-    {
-        while (parent[i] != i)
-            i = parent[i] = parent[parent[i]];
-        return i;
-    }
-    void unite(size_t a, size_t b) { parent[find(a)] = find(b); }
-};
-
-// One object's support, split into connected clusters, in the object's print coordinates.
-struct ObjectCluster
-{
-    std::vector<std::pair<double, ExPolygons>>  slices;
-    std::vector<std::pair<double, const ExtrusionEntity *>> extrusions;
-};
-
-std::vector<ObjectCluster> object_clusters(const PrintObject &object, std::vector<ExtrusionEntityCollection> &flattened)
-{
-    struct Island
-    {
-        size_t      layer;
-        ExPolygon   area;
-        BoundingBox bbox;
-    };
-    std::vector<Island>              islands;
-    std::vector<size_t>              layer_begin; // first island of each layer, plus the end
-    std::vector<const SupportLayer*> layers;
-    // The raft lies under all of the object's support and would join it into one cluster.
-    const size_t raft_layers = object.slicing_parameters().raft_layers();
-    size_t       idx         = 0;
-    for (const SupportLayer *layer : object.support_layers()) {
-        if (idx++ < raft_layers)
-            continue;
-        layers.push_back(layer);
-        layer_begin.push_back(islands.size());
-        for (ExPolygon &area : layer_islands(*layer)) {
-            BoundingBox bbox = get_extents(area);
-            islands.push_back({ layers.size() - 1, std::move(area), bbox });
-        }
-    }
-    layer_begin.push_back(islands.size());
-
-    // Islands of consecutive layers that overlap belong to the same cluster.
-    UnionFind clusters(islands.size());
-    for (size_t l = 1; l < layers.size(); ++l)
-        for (size_t i = layer_begin[l]; i < layer_begin[l + 1]; ++i)
-            for (size_t j = layer_begin[l - 1]; j < layer_begin[l]; ++j)
-                if (islands[i].bbox.overlap(islands[j].bbox) && !intersection(islands[i].area, islands[j].area).empty())
-                    clusters.unite(i, j);
-
-    std::vector<int>           cluster_of_root(islands.size(), -1);
-    std::vector<ObjectCluster> out;
-    std::vector<int>           cluster_of_island(islands.size());
-    for (size_t i = 0; i < islands.size(); ++i) {
-        const size_t root = clusters.find(i);
-        if (cluster_of_root[root] < 0) {
-            cluster_of_root[root] = int(out.size());
-            out.emplace_back();
-        }
-        cluster_of_island[i] = cluster_of_root[root];
-        ObjectCluster &cluster = out[size_t(cluster_of_island[i])];
-        const double   z       = layers[islands[i].layer]->print_z;
-        if (cluster.slices.empty() || cluster.slices.back().first != z)
-            cluster.slices.emplace_back(z, ExPolygons());
-        cluster.slices.back().second.push_back(islands[i].area);
-    }
-
-    // Each extrusion goes to the cluster of the island it starts in, or of the nearest one.
-    flattened.reserve(layers.size());
-    for (size_t l = 0; l < layers.size(); ++l) {
-        if (layer_begin[l] == layer_begin[l + 1])
-            continue;
-        flattened.emplace_back(layers[l]->support_fills.flatten());
-        for (const ExtrusionEntity *entity : flattened.back().entities) {
-            const Point start   = entity->first_point();
-            size_t      best    = layer_begin[l];
-            double      best_d2 = std::numeric_limits<double>::max();
-            for (size_t i = layer_begin[l]; i < layer_begin[l + 1]; ++i) {
-                if (islands[i].bbox.contains(start) && islands[i].area.contains(start)) {
-                    best = i;
-                    break;
-                }
-                const double d2 = (islands[i].bbox.center() - start).cast<double>().squaredNorm();
-                if (d2 < best_d2) {
-                    best_d2 = d2;
-                    best    = i;
-                }
+    // Coarser than the extrusions; the drawing only has to show the shape.
+    for (const ExPolygon &simple : area.simplify(scaled<double>(0.05))) {
+        std::vector<const Polygon *> polygons { &simple.contour };
+        for (const Polygon &hole : simple.holes)
+            polygons.push_back(&hole);
+        for (const Polygon *polygon : polygons) {
+            const Points &pts = polygon->points;
+            for (size_t i = 0; i < pts.size(); ++i) {
+                const Vec2d a = unscaled(Point(pts[i] + shift));
+                const Vec2d b = unscaled(Point(pts[(i + 1) % pts.size()] + shift));
+                const Vec2d d = b - a;
+                if (d.squaredNorm() < EPSILON)
+                    continue;
+                // Contours run counter-clockwise and holes clockwise, so this points out of the solid.
+                const Vec3f        normal = Vec3d(d.y(), -d.x(), 0.).normalized().cast<float>();
+                const unsigned int base   = unsigned(geometry.vertices_count());
+                geometry.add_vertex(Vec3f(float(a.x()), float(a.y()), bottom), normal);
+                geometry.add_vertex(Vec3f(float(b.x()), float(b.y()), bottom), normal);
+                geometry.add_vertex(Vec3f(float(b.x()), float(b.y()), top), normal);
+                geometry.add_vertex(Vec3f(float(a.x()), float(a.y()), top), normal);
+                geometry.add_triangle(base, base + 1, base + 2);
+                geometry.add_triangle(base, base + 2, base + 3);
             }
-            out[size_t(cluster_of_island[best])].extrusions.emplace_back(layers[l]->print_z, entity);
+        }
+        const std::vector<Vec3d> cap = triangulate_expolygon_3d(simple, coordf_t(top));
+        const Vec2d              offset = unscaled(shift);
+        const Vec3f              up(0.f, 0.f, 1.f);
+        for (size_t i = 0; i + 2 < cap.size(); i += 3) {
+            const unsigned int base = unsigned(geometry.vertices_count());
+            for (size_t j = 0; j < 3; ++j)
+                geometry.add_vertex(Vec3f(float(cap[i + j].x() + offset.x()), float(cap[i + j].y() + offset.y()), top), up);
+            geometry.add_triangle(base, base + 1, base + 2);
         }
     }
-    return out;
 }
 
 } // namespace
@@ -155,45 +87,43 @@ bool SupportPreview::build(const Print &print)
 {
     this->clear();
     for (const PrintObject *object : print.objects()) {
-        m_sources.push_back({ object->id(), instance_shifts(*object) });
-        if (object->support_layers().empty())
-            continue;
-        std::vector<ExtrusionEntityCollection> flattened;
-        const std::vector<ObjectCluster>       clusters = object_clusters(*object, flattened);
-        // Prepare draws the model on the bed, also when a raft lifts it in the print; drop the support with it.
-        const double z_shift = object->slicing_parameters().object_print_z_min;
-        for (const PrintInstance &instance : object->instances()) {
-            for (const ObjectCluster &source : clusters) {
+        ObjectSupport support;
+        support.print_object_id = object->id();
+        support.model_object_id = object->model_object()->id();
+        support.trafo           = object->trafo();
+        support.instance_shifts = instance_shifts(*object);
+        support.z_shift         = object->slicing_parameters().object_print_z_min;
+        if (!object->support_layers().empty())
+            support.graph = SupportIslandGraph::build(*object);
+        m_objects.emplace_back(std::move(support));
+
+        const ObjectSupport &added = m_objects.back();
+        const SupportIslandGraph &graph = added.graph;
+        for (size_t instance = 0; instance < added.instance_shifts.size(); ++instance)
+            for (size_t s = 0; s < graph.segments.size(); ++s) {
                 GLModel::Geometry geometry;
                 geometry.format = { GLModel::Geometry::EPrimitiveType::Triangles, GLModel::Geometry::EVertexLayout::P3N3 };
-                for (const auto &[print_z, entity] : source.extrusions)
-                    _3DScene::extrusionentity_to_verts(entity, float(print_z - z_shift), instance.shift, geometry);
+                for (size_t i : graph.segments[s]) {
+                    const SupportIslandGraph::Island &island = graph.islands[i];
+                    const double top = graph.print_z[island.layer] - added.z_shift;
+                    add_slab(island.area, added.instance_shifts[instance], float(top - graph.height[island.layer]), float(top), geometry);
+                }
                 if (geometry.is_empty())
                     continue;
-                Cluster cluster;
-                cluster.model_object_id   = object->model_object()->id();
-                cluster.model_instance_id = instance.model_instance->id();
-                BoundingBox xy;
-                for (const auto &[print_z, areas] : source.slices) {
-                    ExPolygons shifted = areas;
-                    for (ExPolygon &area : shifted)
-                        area.translate(instance.shift);
-                    xy.merge(get_extents(shifted));
-                    cluster.slices.emplace_back(print_z - z_shift, std::move(shifted));
-                }
-                const double bottom = source.slices.front().first - z_shift - object->support_layers().front()->height;
-                cluster.box   = BoundingBoxf3(Vec3d(unscale<double>(xy.min.x()), unscale<double>(xy.min.y()), bottom),
-                                              Vec3d(unscale<double>(xy.max.x()), unscale<double>(xy.max.y()), source.slices.back().first - z_shift));
-                cluster.model = std::make_unique<GLModel>();
-                cluster.model->init_from(std::move(geometry));
-                m_clusters.emplace_back(std::move(cluster));
+                Segment segment;
+                segment.object   = m_objects.size() - 1;
+                segment.instance = instance;
+                segment.segment  = s;
+                segment.model    = std::make_unique<GLModel>();
+                segment.model->init_from(std::move(geometry));
+                m_segments.emplace_back(std::move(segment));
             }
-        }
     }
-    if (m_clusters.empty()) {
+    if (m_segments.empty()) {
         this->clear();
         return false;
     }
+    m_highlighted.assign(m_segments.size(), false);
     m_print = &print;
     return true;
 }
@@ -202,17 +132,18 @@ void SupportPreview::clear()
 {
     m_print   = nullptr;
     m_hovered = -1;
-    m_sources.clear();
-    m_clusters.clear();
+    m_objects.clear();
+    m_segments.clear();
+    m_highlighted.clear();
 }
 
 bool SupportPreview::is_stale(const Print &print) const
 {
-    if (m_print != &print || print.objects().size() != m_sources.size())
+    if (m_print != &print || print.objects().size() != m_objects.size())
         return true;
-    for (const Source &source : m_sources) {
-        const PrintObject *object = print.get_object(source.object_id);
-        if (object == nullptr || !object->is_step_done(posSupportMaterial) || instance_shifts(*object) != source.instance_shifts)
+    for (const ObjectSupport &support : m_objects) {
+        const PrintObject *object = print.get_object(support.print_object_id);
+        if (object == nullptr || !object->is_step_done(posSupportMaterial) || instance_shifts(*object) != support.instance_shifts)
             return true;
     }
     return false;
@@ -222,7 +153,7 @@ void SupportPreview::set_edit_mode(EditMode mode)
 {
     m_edit_mode = mode;
     if (mode != EditMode::Remove)
-        m_hovered = -1;
+        this->set_hovered(-1);
 }
 
 int SupportPreview::hit(const Vec3d &origin, const Vec3d &direction) const
@@ -231,36 +162,76 @@ int SupportPreview::hit(const Vec3d &origin, const Vec3d &direction) const
         return -1;
     int    best   = -1;
     double best_t = std::numeric_limits<double>::max();
-    for (size_t c = 0; c < m_clusters.size(); ++c) {
-        // The ray meets the top of each support layer of the cluster at most once.
-        for (const auto &[print_z, areas] : m_clusters[c].slices) {
-            const double t = (print_z - origin.z()) / direction.z();
+    for (size_t s = 0; s < m_segments.size(); ++s) {
+        const Segment            &segment = m_segments[s];
+        const ObjectSupport      &support = m_objects[segment.object];
+        const SupportIslandGraph &graph   = support.graph;
+        const Point              &shift   = support.instance_shifts[segment.instance];
+        // The ray passes through a solid island where it crosses the island's top inside its area.
+        for (size_t i : graph.segments[segment.segment]) {
+            const SupportIslandGraph::Island &island = graph.islands[i];
+            const double t = (graph.print_z[island.layer] - support.z_shift - origin.z()) / direction.z();
             if (t < 0. || t >= best_t)
                 continue;
             const Vec3d p  = origin + t * direction;
-            const Point pt = Point::new_scale(p.x(), p.y());
-            for (const ExPolygon &area : areas)
-                if (area.contains(pt)) {
-                    best   = int(c);
-                    best_t = t;
-                    break;
-                }
+            const Point pt(Point::new_scale(p.x(), p.y()) - shift);
+            if (island.bbox.contains(pt) && island.area.contains(pt)) {
+                best   = int(s);
+                best_t = t;
+            }
         }
     }
     return best;
 }
 
-bool SupportPreview::set_hovered(int idx)
+bool SupportPreview::set_hovered(int segment)
 {
-    if (idx == m_hovered)
+    if (segment == m_hovered)
         return false;
-    m_hovered = idx;
+    m_hovered = segment;
+    std::fill(m_highlighted.begin(), m_highlighted.end(), false);
+    if (segment >= 0) {
+        // Removing a segment removes it and all it holds up, under every instance of the object.
+        const Segment            &hovered = m_segments[size_t(segment)];
+        const SupportIslandGraph &graph   = m_objects[hovered.object].graph;
+        const std::vector<bool>   removed = graph.removed_by({ graph.segments[hovered.segment].front() });
+        for (size_t s = 0; s < m_segments.size(); ++s)
+            if (m_segments[s].object == hovered.object && removed[graph.segments[m_segments[s].segment].front()])
+                m_highlighted[s] = true;
+    }
     return true;
+}
+
+SupportPreview::Removal SupportPreview::removal_of(int segment) const
+{
+    const Segment       &picked  = m_segments[size_t(segment)];
+    const ObjectSupport &support = m_objects[picked.object];
+    const auto [print_z, pt]     = support.graph.seed_of(picked.segment);
+    Removal removal;
+    removal.model_object_id = support.model_object_id;
+    removal.trafo           = support.trafo;
+    removal.seed.print_z    = print_z;
+    removal.seed.pos        = unscaled(pt);
+    return removal;
+}
+
+std::vector<Vec3d> SupportPreview::print_points(ObjectID model_object_id, const Vec3d &point, Transform3d &trafo) const
+{
+    std::vector<Vec3d> out;
+    for (const ObjectSupport &support : m_objects)
+        if (support.model_object_id == model_object_id) {
+            trafo = support.trafo;
+            for (const Point &shift : support.instance_shifts) {
+                const Vec2d pos = point.head<2>() - unscaled(shift);
+                out.emplace_back(pos.x(), pos.y(), point.z() + support.z_shift);
+            }
+        }
+    return out;
 }
 
 void SupportPreview::render(const Transform3d &view_matrix, const Transform3d &projection_matrix)
 {
-    if (m_clusters.empty())
+    if (m_segments.empty())
         return;
     GLShaderProgram *shader = wxGetApp().get_shader("gouraud_light");
     if (shader == nullptr)
@@ -276,12 +247,12 @@ void SupportPreview::render(const Transform3d &view_matrix, const Transform3d &p
     const Matrix3d view_normal_matrix = view_matrix.matrix().block(0, 0, 3, 3).inverse().transpose();
     shader->set_uniform("view_normal_matrix", view_normal_matrix);
     shader->set_uniform("emission_factor", 0.1f);
-    for (size_t c = 0; c < m_clusters.size(); ++c) {
-        // Support green, as the paint gizmo's support preview, but see-through; the cluster a click would
-        // remove in orange.
-        const bool hovered = int(c) == m_hovered && m_edit_mode == EditMode::Remove;
-        m_clusters[c].model->set_color(hovered ? ColorRGBA(1.f, 0.55f, 0.1f, 0.85f) : ColorRGBA(0.f, 0.7f, 0.f, 0.6f));
-        m_clusters[c].model->render();
+    for (size_t s = 0; s < m_segments.size(); ++s) {
+        // Support green, as the paint gizmo's support preview, but see-through; what a click would remove in
+        // orange.
+        const bool highlighted = m_highlighted[s] && m_edit_mode == EditMode::Remove;
+        m_segments[s].model->set_color(highlighted ? ColorRGBA(1.f, 0.55f, 0.1f, 0.85f) : ColorRGBA(0.f, 0.7f, 0.f, 0.6f));
+        m_segments[s].model->render();
     }
     shader->stop_using();
     glsafe(::glDisable(GL_BLEND));
