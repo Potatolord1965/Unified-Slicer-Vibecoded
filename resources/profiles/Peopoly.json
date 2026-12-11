@@ -1,6 +1,6 @@
 {
 	"name": "Peopoly",
-	"version": "02.04.00.05",
+	"version": "02.04.00.06",
 	"force_update": "0",
 	"description": "Peopoly configurations",
 	"machine_model_list": [
@@ -171,6 +171,14 @@
 		{
 			"name": "0.05 Normal @PEOPOLY",
 			"sub_path": "sla_print/0.05 Normal @PEOPOLY.json"
+		},
+		{
+			"name": "0.025 Ultra Detail @PEOPOLY",
+			"sub_path": "sla_print/0.025 Ultra Detail @PEOPOLY.json"
+		},
+		{
+			"name": "0.035 Detail @PEOPOLY",
+			"sub_path": "sla_print/0.035 Detail @PEOPOLY.json"
 		}
 	],
 	"sla_material_list": [

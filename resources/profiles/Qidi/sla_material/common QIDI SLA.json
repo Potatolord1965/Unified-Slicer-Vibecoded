@@ -4,7 +4,7 @@
 	"from": "system",
 	"instantiation": "false",
 	"compatible_printers_condition": "printer_notes=~/.*VENDOR_QIDI.*/ and printer_notes=~/.*TECHNOLOGY_SLA.*/",
-	"compatible_prints_condition": "layer_height == 0.05",
+	"compatible_prints_condition": "layer_height >= 0.025 and layer_height <= 0.05",
 	"initial_layer_height": "0.05",
 	"exposure_time": "2.5",
 	"initial_exposure_time": "30",
