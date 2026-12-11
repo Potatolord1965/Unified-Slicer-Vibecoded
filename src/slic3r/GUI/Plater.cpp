@@ -7333,6 +7333,13 @@ struct Plater::priv
     bool m_is_slicing {false};
     // A support preview task was started and has not completed.
     bool m_previewing_supports {false};
+    // The Supports tab is shown: changes to supports come from the support editor.
+    bool m_support_step {false};
+    // Support painting of each volume before the support editor first added support to it, so the edits can
+    // be dropped when Prepare changes the supports.
+    std::map<ObjectID, TriangleSelector::TriangleSplittingData> m_support_paint_before;
+    // Drops the support editor's edits of these objects (all if empty).
+    void clear_support_edits(const std::vector<ObjectID> &model_object_ids);
     // Missing-plugin set signatures (sorted full refs joined by '\n'), one per notification. They
     // gate plugin-load re-validation and avoid needlessly recreating the notification when the set
     // is unchanged. Whether missing plugins block slicing is derived directly from PluginResolver
@@ -11529,6 +11536,13 @@ unsigned int Plater::priv::update_background_process(bool force_validation, bool
 
     background_process.fff_print()->set_check_multi_filaments_compatibility(wxGetApp().app_config->get("enable_high_low_temp_mixed_printing") == "false");
 
+    // Objects whose supports are generated now; edited supports that Prepare changes are edited again.
+    std::vector<ObjectID> supported_before;
+    if (printer_technology == ptFFF && !m_support_step)
+        for (const PrintObject *object : background_process.fff_print()->objects())
+            if (object->is_step_done(posSupportMaterial))
+                supported_before.push_back(object->model_object()->id());
+
     Print::ApplyStatus invalidated;
     const auto& preset_bundle = wxGetApp().preset_bundle;
     if (preset_bundle->get_printer_extruder_count() > 1) {
@@ -11547,6 +11561,21 @@ unsigned int Plater::priv::update_background_process(bool force_validation, bool
     if ((invalidated == Print::APPLY_STATUS_CHANGED) || (invalidated == Print::APPLY_STATUS_INVALIDATED))
         // BBS: add only gcode mode
         q->set_only_gcode(false);
+
+    if (!supported_before.empty()) {
+        std::vector<ObjectID> changed;
+        for (const ObjectID id : supported_before) {
+            const PrintObject *object = nullptr;
+            for (const PrintObject *candidate : background_process.fff_print()->objects())
+                if (candidate->model_object()->id() == id)
+                    object = candidate;
+            if (object == nullptr || !object->is_step_done(posSupportMaterial))
+                changed.push_back(id);
+        }
+        if (!changed.empty())
+            // Not while the model is being applied: dropping the edits changes the model again.
+            q->CallAfter([this, changed] { clear_support_edits(changed); });
+    }
 
     // The support preview shows the supports of one print state; any change to them (or another plate) hides it.
     if (SupportPreview &support_preview = view3D->get_canvas3d()->get_support_preview();
@@ -21488,6 +21517,61 @@ void Plater::preview_supports()
         p->background_process.set_task(PrintBase::TaskParams());
 }
 
+void Plater::enter_support_step()
+{
+    if (p->m_support_step)
+        return;
+    if (printer_technology() != ptFFF) {
+        p->notification_manager->push_notification(_u8L("Resin supports are edited with the support points tool in Prepare."));
+        return;
+    }
+    p->m_support_step = true;
+    exit_gizmo();
+    get_view3D_canvas3D()->set_support_step(true);
+    get_view3D_canvas3D()->get_support_preview().set_edit_mode(SupportPreview::EditMode::Remove);
+    preview_supports();
+    get_view3D_canvas3D()->set_as_dirty();
+}
+
+void Plater::leave_support_step()
+{
+    if (!p->m_support_step)
+        return;
+    p->m_support_step = false;
+    get_view3D_canvas3D()->set_support_step(false);
+    hide_support_preview();
+}
+
+bool Plater::is_support_step() const
+{
+    return p->m_support_step;
+}
+
+void Plater::priv::clear_support_edits(const std::vector<ObjectID> &model_object_ids)
+{
+    const auto selected = [&model_object_ids](const ModelObject &object) {
+        return model_object_ids.empty() || std::find(model_object_ids.begin(), model_object_ids.end(), object.id()) != model_object_ids.end();
+    };
+    bool cleared = false;
+    for (ModelObject *object : model.objects) {
+        if (!selected(*object))
+            continue;
+        cleared |= object->config.erase("support_removed_segments");
+        for (ModelVolume *volume : object->volumes)
+            if (auto it = m_support_paint_before.find(volume->id()); it != m_support_paint_before.end()) {
+                volume->supported_facets.set_data(std::move(it->second));
+                m_support_paint_before.erase(it);
+                cleared = true;
+            }
+    }
+    if (!cleared)
+        return;
+    notification_manager->push_notification(_u8L("The model or settings changed, so the support edits were dropped. Edit the supports again in the Supports tab."));
+    for (size_t i = 0; i < model.objects.size(); ++i)
+        sidebar->obj_list()->update_info_items(i);
+    schedule_background_process();
+}
+
 void Plater::hide_support_preview()
 {
     SupportPreview &preview = get_view3D_canvas3D()->get_support_preview();
@@ -21584,6 +21668,7 @@ void Plater::add_support_at(int obj_idx, int volume_idx, int instance_idx, const
                           EnforcerBlockerType::ENFORCER, instance.get_matrix_no_offset() * volume->get_matrix_no_offset(), true);
 
     TakeSnapshot snapshot(this, _u8L("Add support"));
+    p->m_support_paint_before.try_emplace(volume->id(), volume->supported_facets.get_data());
     volume->supported_facets.set(selector);
     sidebar().obj_list()->update_info_items(size_t(obj_idx));
     // A support removed near here would otherwise cut the new support out again.

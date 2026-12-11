@@ -1,15 +1,19 @@
 # Support preview
 
-The support preview shows the supports an FFF print will get, as 3D bodies in the Prepare view, before the
-plate is sliced to G-code, and lets the person remove single branches or columns of the generated support, or
+The **Supports** tab, a step between Prepare and Preview, shows the supports an FFF print will get as 3D bodies
+before the plate is sliced to G-code, and lets the person remove single branches or columns of the generated support, or
 add support by clicking the model.
 
 ## What it does
 
-The Slice button's dropdown has **Preview supports** (FFF printers only). It runs the current plate's slicing
-pipeline through the support step and stops. The supports are drawn in translucent green over the model in
-Prepare, with a panel saying that slicing the plate continues from them. The same entry then reads
-**Hide support preview**.
+Opening the Supports tab (or **Edit supports** in the Slice button's dropdown) runs the current plate's slicing
+pipeline through the support step and stops. The supports are drawn in translucent green over the model on the
+Prepare canvas. The model can't be changed in this step: selection, moving, gizmos, the toolbars, the sidebar
+and model keys are off, while the view can still be turned and panned. Leaving the tab hides the supports.
+
+The edits belong to the model as it was when they were made. A change made back in Prepare that changes an
+object's supports (geometry, settings, painting) drops that object's edits, with a notification, so the Supports
+step has to be done again. Moving an object does not change its supports, so its edits stay.
 
 A panel over the view switches between **View**, **Remove** and **Add**. In Remove, the segment under the cursor
 (a tree branch between two forks, or a column of normal support) turns orange together with everything that
@@ -52,6 +56,12 @@ wipe tower, skirt/brim and G-code export.
   the generator runs, `apply_support_removals()` rebuilds the graph, finds each seed's island (within 2 mm,
   since regenerated support can move a little), and cuts the removed islands' extrusions and areas out of
   the support layers. The rest of the support is exactly as generated.
+- **The step.** `TAB_ID_SUPPORTS` shows the Plater like Prepare. `Plater::enter_support_step()` locks the
+  canvas (`GLCanvas3D::set_support_step()`) and previews the supports in Remove mode; any other tab calls
+  `leave_support_step()`. Outside the step, `update_background_process()` notes which objects had their
+  support step done before `Print::apply()`; any that lost it had their supports changed by Prepare, and
+  `clear_support_edits()` drops their removals and restores their support painting from before the editor's
+  first add (kept per volume for the session).
 - **Adds are painted.** Add paints enforcement on the clicked surface with the support painting tool's sphere
   brush (`TriangleSelector`), so the generator places the support: tree support joins it to a nearby tree when
   it can, or grows a new one. Seeds of removed segments below and near the click are dropped, so the new
@@ -66,4 +76,6 @@ wipe tower, skirt/brim and G-code export.
 - Add needs support to be on: painted enforcement adds nothing while the object's supports are off.
 - Preview time is most of a slice on support-heavy models, but none of it is wasted.
 - Only the current plate is previewed.
+- Edits made in a project that is saved and reopened are kept, but the painting the editor added counts as
+  ordinary support painting from then on: a later Prepare change drops the removals, not that painting.
 - The drawing is each layer's support area as a slab, not the extrusions; the G-code preview shows those.

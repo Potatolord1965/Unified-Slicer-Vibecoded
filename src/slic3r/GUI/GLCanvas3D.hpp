@@ -964,6 +964,7 @@ public:
     GLModel m_support_direction_arrow;
     // Supports generated ahead of the full slice (Plater::preview_supports()); View3D only.
     SupportPreview m_support_preview;
+    bool           m_support_step { false };
     // Depth-based shadow map used to cast object shadows onto other objects and themselves.
     unsigned int m_shadow_map_fbo{ 0 };
     unsigned int m_shadow_map_texture_id{ 0 };
@@ -1072,6 +1073,10 @@ public:
     const GLGizmosManager& get_gizmos_manager() const { return m_gizmos; }
     GLGizmosManager& get_gizmos_manager() { return m_gizmos; }
     SupportPreview& get_support_preview() { return m_support_preview; }
+    // The Supports tab: the model is shown with its supports to edit, and can't be changed (no selection,
+    // moving, gizmos or toolbars) until the person goes back to Prepare.
+    void set_support_step(bool on);
+    bool is_support_step() const { return m_support_step; }
 
     void bed_shape_changed();
 

@@ -43,6 +43,8 @@
 #define TAB_ID_DESIGN        "design"
 #endif
 #define TAB_ID_PREPARE       "prepare"
+// The support editing step between Prepare and Preview: the Prepare canvas with the generated supports to edit.
+#define TAB_ID_SUPPORTS      "supports"
 #define TAB_ID_PREVIEW       "preview"
 #define TAB_ID_MONITOR       "monitor"
 // Printer-agents mode shows the legacy web page alongside the native Device tab, so it needs an

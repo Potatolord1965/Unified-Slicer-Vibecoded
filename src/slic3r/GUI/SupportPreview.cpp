@@ -71,10 +71,11 @@ void add_slab(const ExPolygon &area, const Point &shift, float bottom, float top
         }
         const std::vector<Vec3d> cap = triangulate_expolygon_3d(simple, coordf_t(top));
         const Vec2d              offset = unscaled(shift);
+        const Vec3f              up(0.f, 0.f, 1.f);
         for (size_t i = 0; i + 2 < cap.size(); i += 3) {
             const unsigned int base = unsigned(geometry.vertices_count());
             for (size_t j = 0; j < 3; ++j)
-                geometry.add_vertex(Vec3f(float(cap[i + j].x() + offset.x()), float(cap[i + j].y() + offset.y()), top), Vec3f::UnitZ());
+                geometry.add_vertex(Vec3f(float(cap[i + j].x() + offset.x()), float(cap[i + j].y() + offset.y()), top), up);
             geometry.add_triangle(base, base + 1, base + 2);
         }
     }

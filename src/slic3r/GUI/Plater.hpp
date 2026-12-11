@@ -648,6 +648,12 @@ public:
     void preview_supports();
     // Hides the drawing and ends support editing.
     void hide_support_preview();
+    // The Supports tab: the step between Prepare and slicing where the generated supports are edited. Entering
+    // it previews the supports in Remove mode; leaving it hides them. A change made in Prepare afterwards that
+    // changes an object's supports drops that object's edits.
+    void enter_support_step();
+    void leave_support_step();
+    bool is_support_step() const;
     bool has_support_preview() const;
     // A support preview is being computed.
     bool is_previewing_supports() const;
