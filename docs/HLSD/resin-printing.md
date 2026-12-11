@@ -38,6 +38,10 @@ filaments (`PRESET_SLA_PRINT_NAME`, `PRESET_SLA_MATERIALS_NAME`).
 Resin printer presets are named `<model> resin` so they do not collide with the machine-model
 name, which the profile tool requires to be unique.
 
+A resin machine model carries `"machine_tech": "SLA"`. The setup wizard passes it to the printer
+page as `technology`, which labels the card "Resin printer" instead of listing nozzles and lets a
+search for "resin" find every resin printer.
+
 ## Preview
 
 A resin print has no G-code. `Preview::load_print_as_sla` loads the object, support and pad shells

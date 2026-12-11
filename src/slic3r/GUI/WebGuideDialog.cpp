@@ -1409,6 +1409,8 @@ bool GuideFrame::BuildProfileJson(const PresetBundle& bundle, bool require_all_r
                 entry["vendor"]          = vp.id;
                 entry["nozzle_diameter"] = nozzle_str;
                 entry["materials"]       = materials_str;
+                // Unified: the guide labels a resin printer's card instead of listing nozzles.
+                entry["technology"]      = model.technology == ptSLA ? "SLA" : "FFF";
                 entry["cover"]           = into_u8(file_url_from_path(cover_path));
                 entry["nozzle_selected"] = "";
                 entry["sub_path"]        = "";
@@ -1564,6 +1566,8 @@ bool GuideFrame::BuildProfileDataFromVendors()
         // the derived JSON is cached whole: a fresh cache makes an open one
         // file read, with no bundle built and no preset installed. Stale or
         // absent, the bundle is rebuilt below and the result written back.
+        // Bumped when the derived JSON gains a field (2: model "technology"), so an older cache is rebuilt.
+        constexpr int wizard_cache_format = 2;
         const boost::filesystem::path cache_file =
             boost::filesystem::path(Slic3r::data_dir()) / "cache" / "wizard_profile_data.json";
         try {
@@ -1573,7 +1577,7 @@ bool GuideFrame::BuildProfileDataFromVendors()
             if (ifs.is_open()) {
                 const std::string text{std::istreambuf_iterator<char>(ifs), std::istreambuf_iterator<char>()};
                 json cached = json::parse(text);
-                if (cached.value("format", 0) == 1 && cached["vendors"] == stamps &&
+                if (cached.value("format", 0) == wizard_cache_format && cached["vendors"] == stamps &&
                     ! cached["profile"]["machine"].empty()) {
                     for (const char* key : { "model", "machine", "filament", "process" })
                         m_ProfileJson[key] = std::move(cached["profile"][key]);
@@ -1606,7 +1610,7 @@ bool GuideFrame::BuildProfileDataFromVendors()
         // are: half a cache must never be readable.
         try {
             json out;
-            out["format"]  = 1;
+            out["format"]  = wizard_cache_format;
             out["vendors"] = std::move(stamps);
             json& profile  = out["profile"];
             for (const char* key : { "model", "machine", "filament", "process" })
