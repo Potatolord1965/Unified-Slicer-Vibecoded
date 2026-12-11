@@ -17,6 +17,10 @@ printers sit in the same printer list as FDM printers. Selecting one goes throug
   (`Sidebar::update_printer_technology`);
 - resets the print button to the actions the technology offers (resin: export only).
 
+`GUI_App::load_current_presets` calls `MainFrame::technology_changed()` too when the technology it loads
+differs from the plater's, because the setup wizard, preset import and project loading select a printer
+without going through `Tab::select_preset`.
+
 `TabPrinter` keeps two page sets (`m_pages_fff`, `m_pages_sla`) and swaps them in `update_pages`.
 
 ## Presets
