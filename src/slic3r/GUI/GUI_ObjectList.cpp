@@ -3105,10 +3105,16 @@ void ObjectList::del_settings_from_config(const wxDataViewItem& parent_item)
     if (is_layer_settings)
         layer_height = m_config->opt_float("layer_height");
 
+    // The support editor's removals are not a setting shown under this item; keep them.
+    const auto       *removed_option   = dynamic_cast<const ConfigOptionString *>(m_config->option("support_removed_segments"));
+    const std::string removed_supports = removed_option != nullptr ? removed_option->value : std::string();
+
     m_config->reset();
 
     if (extruder >= 0)
         m_config->set_key_value("extruder", new ConfigOptionInt(extruder));
+    if (!removed_supports.empty())
+        m_config->set_key_value("support_removed_segments", new ConfigOptionString(removed_supports));
     if (is_layer_settings)
         m_config->set_key_value("layer_height", new ConfigOptionFloat(layer_height));
 

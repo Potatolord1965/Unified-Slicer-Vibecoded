@@ -9461,20 +9461,20 @@ bool GLCanvas3D::_on_support_edit_mouse(const wxMouseEvent& evt, const Point& po
     if (!evt.LeftDown() || evt.ShiftDown() || evt.CmdDown() || evt.AltDown())
         return false;
     if (mode == SupportPreview::EditMode::Remove) {
-        const int cluster = m_support_preview.hovered();
-        if (cluster < 0)
+        const int segment = m_support_preview.hovered();
+        if (segment < 0)
             return false;
-        const SupportPreview::Cluster& c = m_support_preview.cluster(cluster);
-        wxGetApp().plater()->remove_support_cluster(c.model_object_id, c.model_instance_id, c.box);
+        const SupportPreview::Removal removal = m_support_preview.removal_of(segment);
+        wxGetApp().plater()->remove_support_segment(removal.model_object_id, removal.trafo, removal.seed);
     } else {
-        // Add: only on the model, at the surface point under the cursor.
+        // Add: only on the model, where the cursor meets its surface.
         if (m_hover_volume_idxs.empty())
             return false;
         const GLVolume* volume = m_volumes.volumes[m_hover_volume_idxs.front()];
-        if (volume->is_modifier || volume->is_wipe_tower || volume->object_idx() < 0)
+        if (volume->is_modifier || volume->is_wipe_tower || volume->object_idx() < 0 || volume->volume_idx() < 0)
             return false;
-        const Vec3d point = _mouse_to_3d(pos);
-        wxGetApp().plater()->add_support_at(volume->object_idx(), volume->instance_idx(), point, m_support_preview.add_size());
+        wxGetApp().plater()->add_support_at(volume->object_idx(), volume->volume_idx(), volume->instance_idx(), pos.cast<double>(),
+                                            m_support_preview.add_size());
     }
     m_mouse.ignore_left_up = true;
     m_dirty                = true;
@@ -9521,12 +9521,15 @@ void GLCanvas3D::_render_support_edit_panel()
     } else if (mode == Mode::Remove)
         imgui.text(_u8L("Click a support to remove it."));
     else if (mode == Mode::Add) {
-        imgui.text(_u8L("Click the model where it needs support."));
+        imgui.text(_u8L("Click the model where it needs support. It joins nearby supports where it can."));
         float size = m_support_preview.add_size();
         if (imgui.slider_float(_u8L("Size") + "##support_add_size", &size, 1.f, 30.f, "%.0f mm"))
             m_support_preview.set_add_size(size);
     } else
         imgui.text(_u8L("Slice the plate to finish the G-code; it continues from these supports."));
+    bool restore = false;
+    if (!plater->is_previewing_supports() && plater->has_support_removals())
+        restore = imgui.button(_L("Restore removed supports"));
     imgui.end();
 
     if (next != mode) {
@@ -9538,6 +9541,8 @@ void GLCanvas3D::_render_support_edit_panel()
         wxGetApp().CallAfter([] { wxGetApp().plater()->hide_support_preview(); });
     else if (refresh)
         wxGetApp().CallAfter([] { wxGetApp().plater()->preview_supports(); });
+    else if (restore)
+        wxGetApp().CallAfter([] { wxGetApp().plater()->reset_support_removals(); });
 }
 
 void GLCanvas3D::_render_support_preview(const Transform3d& view_matrix, const Transform3d& projection_matrix)

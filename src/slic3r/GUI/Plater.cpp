@@ -217,6 +217,8 @@
 #include "GLCanvas3D.hpp"
 #include "Selection.hpp"
 #include "SupportPreview.hpp"
+#include "MeshUtils.hpp"
+#include "libslic3r/Support/SupportSegments.hpp"
 #include "GLToolbar.hpp"
 #include "GUI_Preview.hpp"
 #include "UVEditorCanvas.hpp"
@@ -21506,57 +21508,102 @@ bool Plater::is_previewing_supports() const
     return p->m_previewing_supports;
 }
 
-// Adds a support modifier box, aligned with the bed, centred on `world_box` of instance `instance_idx`.
-// The support generators already honour blockers and enforcers, and a project saves them, so an edit needs no
-// new engine or file data.
-static ModelVolume *add_support_box(ModelObject &object, int instance_idx, const BoundingBoxf3 &world_box, ModelVolumeType type,
-                                    const std::string &name)
+static std::string support_removed_segments(const ModelObject &object)
 {
-    const Geometry::Transformation &instance = object.instances[size_t(instance_idx)]->get_transformation();
-    const Vec3d                     size     = world_box.size();
-    TriangleMesh                    mesh(its_make_cube(size.x(), size.y(), size.z()));
-    ModelVolume                    *volume   = object.add_volume(std::move(mesh), type);
-    const Transform3d               to_object = instance.get_matrix_no_offset().inverse();
-    volume->set_transformation(to_object);
-    volume->set_offset(to_object * (world_box.center() - instance.get_offset()));
-    volume->name = name;
-    return volume;
+    const auto *opt = dynamic_cast<const ConfigOptionString *>(object.config.option("support_removed_segments"));
+    return opt == nullptr ? std::string() : opt->value;
 }
 
-void Plater::remove_support_cluster(ObjectID model_object_id, ObjectID model_instance_id, const BoundingBoxf3 &box)
+static ModelObject *model_object_by_id(Model &model, ObjectID id)
 {
-    int obj_idx = -1, instance_idx = -1;
-    for (size_t i = 0; i < p->model.objects.size() && obj_idx < 0; ++i)
-        if (p->model.objects[i]->id() == model_object_id) {
-            obj_idx = int(i);
-            for (size_t j = 0; j < p->model.objects[i]->instances.size(); ++j)
-                if (p->model.objects[i]->instances[j]->id() == model_instance_id)
-                    instance_idx = int(j);
-        }
-    if (obj_idx < 0 || instance_idx < 0)
+    for (ModelObject *object : model.objects)
+        if (object->id() == id)
+            return object;
+    return nullptr;
+}
+
+void Plater::remove_support_segment(ObjectID model_object_id, const Transform3d &trafo, const SupportRemovalSeed &seed)
+{
+    ModelObject *object = model_object_by_id(p->model, model_object_id);
+    if (object == nullptr)
         return;
-    // The overhang the cluster holds up starts above the support's top (the top Z distance), so the blocker
-    // reaches past it; a little wider than the cluster for the interface overhanging its base.
-    BoundingBoxf3 blocker = box;
-    blocker.min -= Vec3d(1., 1., 0.);
-    blocker.max += Vec3d(1., 1., 2.);
-    blocker.min.z() = std::max(blocker.min.z(), 0.);
-    TakeSnapshot snapshot(this, _u8L("Remove support"));
-    add_support_box(*p->model.objects[size_t(obj_idx)], instance_idx, blocker, ModelVolumeType::SUPPORT_BLOCKER, _u8L("Removed support"));
-    sidebar().obj_list()->reorder_volumes_and_get_selection(obj_idx);
+    TakeSnapshot      snapshot(this, _u8L("Remove support"));
+    const std::string value = support_removed_segments(*object);
+    object->config.set_key_value("support_removed_segments", new ConfigOptionString(support_removals_append(value, trafo, seed)));
     preview_supports();
 }
 
-void Plater::add_support_at(int obj_idx, int instance_idx, const Vec3d &point, double size)
+void Plater::reset_support_removals()
 {
-    if (obj_idx < 0 || size_t(obj_idx) >= p->model.objects.size() || instance_idx < 0 ||
-        size_t(instance_idx) >= p->model.objects[size_t(obj_idx)]->instances.size())
+    bool any = false;
+    for (const ModelObject *object : p->model.objects)
+        any |= object->config.has("support_removed_segments");
+    if (!any)
         return;
-    const Vec3d half = Vec3d::Constant(0.5 * size);
+    TakeSnapshot snapshot(this, _u8L("Restore removed supports"));
+    for (ModelObject *object : p->model.objects)
+        object->config.erase("support_removed_segments");
+    preview_supports();
+}
+
+bool Plater::has_support_removals() const
+{
+    for (const ModelObject *object : p->model.objects)
+        if (object->config.has("support_removed_segments"))
+            return true;
+    return false;
+}
+
+void Plater::add_support_at(int obj_idx, int volume_idx, int instance_idx, const Vec2d &mouse_pos, double size)
+{
+    if (obj_idx < 0 || size_t(obj_idx) >= p->model.objects.size())
+        return;
+    ModelObject *object = p->model.objects[size_t(obj_idx)];
+    if (volume_idx < 0 || size_t(volume_idx) >= object->volumes.size() || instance_idx < 0 || size_t(instance_idx) >= object->instances.size())
+        return;
+    ModelVolume *volume = object->volumes[size_t(volume_idx)];
+    if (!volume->is_model_part())
+        return;
+
+    // Paint support enforcement on the surface under the cursor, as the support painting tool's sphere brush
+    // would: the generator then decides whether the new support joins a nearby tree or stands on its own.
+    const ModelInstance &instance = *object->instances[size_t(instance_idx)];
+    const Transform3d    trafo    = instance.get_matrix() * volume->get_matrix();
+    const Camera        &camera   = get_camera();
+    MeshRaycaster        raycaster(volume->mesh());
+    Vec3f                hit, normal;
+    size_t               facet = 0;
+    if (!raycaster.unproject_on_mesh(mouse_pos, trafo, camera, hit, normal, nullptr, &facet))
+        return;
+    const Vec3f      camera_pos = (trafo.inverse() * camera.get_position()).cast<float>();
+    TriangleSelector selector(volume->mesh());
+    selector.deserialize(volume->supported_facets.get_data());
+    selector.select_patch(int(facet),
+                          TriangleSelector::SinglePointCursor::cursor_factory(hit, camera_pos, float(0.5 * size), TriangleSelector::CursorType::SPHERE,
+                                                                              trafo, TriangleSelector::ClippingPlane()),
+                          EnforcerBlockerType::ENFORCER, instance.get_matrix_no_offset() * volume->get_matrix_no_offset(), true);
+
     TakeSnapshot snapshot(this, _u8L("Add support"));
-    add_support_box(*p->model.objects[size_t(obj_idx)], instance_idx, BoundingBoxf3(point - half, point + half),
-                    ModelVolumeType::SUPPORT_ENFORCER, _u8L("Added support"));
-    sidebar().obj_list()->reorder_volumes_and_get_selection(obj_idx);
+    volume->supported_facets.set(selector);
+    sidebar().obj_list()->update_info_items(size_t(obj_idx));
+    // A support removed near here would otherwise cut the new support out again.
+    const Vec3d     world = trafo * hit.cast<double>();
+    Transform3d     removal_trafo = Transform3d::Identity();
+    const std::vector<Vec3d> points = get_view3D_canvas3D()->get_support_preview().print_points(object->id(), world, removal_trafo);
+    if (!points.empty() && object->config.has("support_removed_segments")) {
+        const double reach = 0.5 * size + 3.;
+        const std::string value = support_removals_filter(support_removed_segments(*object), removal_trafo,
+                                                          [&points, reach](const SupportRemovalSeed &seed) {
+                                                              for (const Vec3d &pt : points)
+                                                                  if (seed.print_z <= pt.z() + EPSILON && (seed.pos - pt.head<2>()).norm() <= reach)
+                                                                      return true;
+                                                              return false;
+                                                          });
+        if (value.empty())
+            object->config.erase("support_removed_segments");
+        else
+            object->config.set_key_value("support_removed_segments", new ConfigOptionString(value));
+    }
     preview_supports();
 }
 
