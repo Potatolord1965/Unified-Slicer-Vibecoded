@@ -1,6 +1,6 @@
 {
 	"name": "Phrozen",
-	"version": "02.04.00.07",
+	"version": "02.04.00.08",
 	"force_update": "0",
 	"description": "Phrozen configurations",
 	"machine_model_list": [
@@ -115,6 +115,22 @@
 		{
 			"name": "0.05 Normal @PHROZEN GOO",
 			"sub_path": "sla_print/0.05 Normal @PHROZEN GOO.json"
+		},
+		{
+			"name": "0.025 Ultra Detail @PHROZEN CTB",
+			"sub_path": "sla_print/0.025 Ultra Detail @PHROZEN CTB.json"
+		},
+		{
+			"name": "0.035 Detail @PHROZEN CTB",
+			"sub_path": "sla_print/0.035 Detail @PHROZEN CTB.json"
+		},
+		{
+			"name": "0.025 Ultra Detail @PHROZEN GOO",
+			"sub_path": "sla_print/0.025 Ultra Detail @PHROZEN GOO.json"
+		},
+		{
+			"name": "0.035 Detail @PHROZEN GOO",
+			"sub_path": "sla_print/0.035 Detail @PHROZEN GOO.json"
 		}
 	],
 	"sla_material_list": [
@@ -129,6 +145,54 @@
 		{
 			"name": "Generic Standard Resin @PHROZEN CTB",
 			"sub_path": "sla_material/Generic Standard Resin @PHROZEN CTB.json"
+		},
+		{
+			"name": "common PHROZEN RESIN",
+			"sub_path": "sla_material/common PHROZEN RESIN.json"
+		},
+		{
+			"name": "Phrozen ABS-Like Resin @PHROZEN SONIC MIGHTY 4K",
+			"sub_path": "sla_material/Phrozen ABS-Like Resin @PHROZEN SONIC MIGHTY 4K.json"
+		},
+		{
+			"name": "Phrozen ABS-Like Resin @PHROZEN SONIC MINI 4K",
+			"sub_path": "sla_material/Phrozen ABS-Like Resin @PHROZEN SONIC MINI 4K.json"
+		},
+		{
+			"name": "Phrozen Aqua 4K Resin @PHROZEN SONIC MIGHTY 4K",
+			"sub_path": "sla_material/Phrozen Aqua 4K Resin @PHROZEN SONIC MIGHTY 4K.json"
+		},
+		{
+			"name": "Phrozen Aqua 4K Resin @PHROZEN SONIC MINI 4K",
+			"sub_path": "sla_material/Phrozen Aqua 4K Resin @PHROZEN SONIC MINI 4K.json"
+		},
+		{
+			"name": "Phrozen Aqua 4K Resin @PHROZEN SONIC MINI 8K S",
+			"sub_path": "sla_material/Phrozen Aqua 4K Resin @PHROZEN SONIC MINI 8K S.json"
+		},
+		{
+			"name": "Phrozen Aqua 8K Resin @PHROZEN SONIC MIGHTY 4K",
+			"sub_path": "sla_material/Phrozen Aqua 8K Resin @PHROZEN SONIC MIGHTY 4K.json"
+		},
+		{
+			"name": "Phrozen Aqua 8K Resin @PHROZEN SONIC MINI 4K",
+			"sub_path": "sla_material/Phrozen Aqua 8K Resin @PHROZEN SONIC MINI 4K.json"
+		},
+		{
+			"name": "Phrozen Aqua 8K Resin @PHROZEN SONIC MINI 8K S",
+			"sub_path": "sla_material/Phrozen Aqua 8K Resin @PHROZEN SONIC MINI 8K S.json"
+		},
+		{
+			"name": "Phrozen Water-Washable Resin @PHROZEN SONIC MIGHTY 4K",
+			"sub_path": "sla_material/Phrozen Water-Washable Resin @PHROZEN SONIC MIGHTY 4K.json"
+		},
+		{
+			"name": "Phrozen Water-Washable Resin @PHROZEN SONIC MINI 4K",
+			"sub_path": "sla_material/Phrozen Water-Washable Resin @PHROZEN SONIC MINI 4K.json"
+		},
+		{
+			"name": "Phrozen Water-Washable Resin @PHROZEN SONIC MINI 8K S",
+			"sub_path": "sla_material/Phrozen Water-Washable Resin @PHROZEN SONIC MINI 8K S.json"
 		}
 	]
 }
