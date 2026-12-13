@@ -105,8 +105,6 @@ static json home_page_strings()
         {"recent", _u8L("Recent")},
         // TRN Homepage nav heading above the model-site tabs (MakerWorld, Thingiverse, ...).
         {"models", _u8L("Models")},
-        // TRN Homepage nav heading above the resin model sites (MyMiniFactory, Cults3D).
-        {"resin_models", _u8L("Resin models")},
         // TRN Homepage nav button that shrinks the left column to its icons.
         {"collapse_sidebar", _u8L("Collapse sidebar")},
         // TRN Tooltip of the same button while the column shows only icons.
