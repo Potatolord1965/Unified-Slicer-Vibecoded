@@ -1,0 +1,17 @@
+{
+	"type": "sla_material",
+	"name": "Creality PLA-Based UV Curable Resin @HALOT ONE",
+	"inherits": "common CREALITY RESIN",
+	"from": "system",
+	"instantiation": "true",
+	"compatible_printers_condition": "printer_model==\"Creality Halot One CL-60\"",
+	"material_type": "Plant-Based",
+	"initial_exposure_time": "70",
+	"exposure_time": "3.2",
+	"wait_before_exposure": "2",
+	"lift_distance": "7",
+	"bottom_lift_distance": "7",
+	"lift_speed": "300",
+	"bottom_lift_speed": "300",
+	"retract_speed": "300"
+}

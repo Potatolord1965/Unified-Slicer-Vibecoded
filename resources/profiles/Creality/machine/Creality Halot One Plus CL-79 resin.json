@@ -7,7 +7,7 @@
 	"printer_technology": "SLA",
 	"printer_model": "Creality Halot One Plus CL-79",
 	"printer_variant": "default",
-	"default_sla_material_profile": "Generic Standard Resin @CREALITY HALOT",
+	"default_sla_material_profile": "Creality Standard Rigid Resin @HALOT ONE PLUS",
 	"default_sla_print_profile": "0.05 Normal @CREALITY HALOT",
 	"thumbnails": "116x116/PNG, 290x290/PNG",
 	"printable_area": [

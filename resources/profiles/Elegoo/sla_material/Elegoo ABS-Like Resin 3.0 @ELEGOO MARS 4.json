@@ -1,0 +1,17 @@
+{
+	"type": "sla_material",
+	"name": "Elegoo ABS-Like Resin 3.0 @ELEGOO MARS 4",
+	"inherits": "common ELEGOO RESIN",
+	"from": "system",
+	"instantiation": "true",
+	"compatible_printers_condition": "printer_model==\"Elegoo Mars 4\"",
+	"material_type": "ABS-Like",
+	"initial_exposure_time": "27.5",
+	"exposure_time": "3",
+	"wait_before_exposure": "0.5",
+	"lift_distance": "5",
+	"bottom_lift_distance": "5",
+	"lift_speed": "75",
+	"bottom_lift_speed": "75",
+	"retract_speed": "75"
+}

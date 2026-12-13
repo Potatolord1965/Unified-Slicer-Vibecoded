@@ -1,6 +1,6 @@
 {
 	"name": "Anycubic",
-	"version": "02.04.00.13",
+	"version": "02.04.00.14",
 	"force_update": "0",
 	"description": "Anycubic configurations",
 	"machine_model_list": [
@@ -1615,6 +1615,134 @@
 		{
 			"name": "0.05 Normal @ANYCUBIC MONO X2",
 			"sub_path": "sla_print/0.05 Normal @ANYCUBIC MONO X2.json"
+		},
+		{
+			"name": "0.025 Ultra Detail @ANYCUBIC M3",
+			"sub_path": "sla_print/0.025 Ultra Detail @ANYCUBIC M3.json"
+		},
+		{
+			"name": "0.035 Detail @ANYCUBIC M3",
+			"sub_path": "sla_print/0.035 Detail @ANYCUBIC M3.json"
+		},
+		{
+			"name": "0.025 Ultra Detail @ANYCUBIC M3 MAX",
+			"sub_path": "sla_print/0.025 Ultra Detail @ANYCUBIC M3 MAX.json"
+		},
+		{
+			"name": "0.035 Detail @ANYCUBIC M3 MAX",
+			"sub_path": "sla_print/0.035 Detail @ANYCUBIC M3 MAX.json"
+		},
+		{
+			"name": "0.025 Ultra Detail @ANYCUBIC M3 PLUS",
+			"sub_path": "sla_print/0.025 Ultra Detail @ANYCUBIC M3 PLUS.json"
+		},
+		{
+			"name": "0.035 Detail @ANYCUBIC M3 PLUS",
+			"sub_path": "sla_print/0.035 Detail @ANYCUBIC M3 PLUS.json"
+		},
+		{
+			"name": "0.025 Ultra Detail @ANYCUBIC M3 PREMIUM",
+			"sub_path": "sla_print/0.025 Ultra Detail @ANYCUBIC M3 PREMIUM.json"
+		},
+		{
+			"name": "0.035 Detail @ANYCUBIC M3 PREMIUM",
+			"sub_path": "sla_print/0.035 Detail @ANYCUBIC M3 PREMIUM.json"
+		},
+		{
+			"name": "0.025 Ultra Detail @ANYCUBIC MONO",
+			"sub_path": "sla_print/0.025 Ultra Detail @ANYCUBIC MONO.json"
+		},
+		{
+			"name": "0.035 Detail @ANYCUBIC MONO",
+			"sub_path": "sla_print/0.035 Detail @ANYCUBIC MONO.json"
+		},
+		{
+			"name": "0.025 Ultra Detail @ANYCUBIC MONO 2",
+			"sub_path": "sla_print/0.025 Ultra Detail @ANYCUBIC MONO 2.json"
+		},
+		{
+			"name": "0.035 Detail @ANYCUBIC MONO 2",
+			"sub_path": "sla_print/0.035 Detail @ANYCUBIC MONO 2.json"
+		},
+		{
+			"name": "0.025 Ultra Detail @ANYCUBIC MONO 4K",
+			"sub_path": "sla_print/0.025 Ultra Detail @ANYCUBIC MONO 4K.json"
+		},
+		{
+			"name": "0.035 Detail @ANYCUBIC MONO 4K",
+			"sub_path": "sla_print/0.035 Detail @ANYCUBIC MONO 4K.json"
+		},
+		{
+			"name": "0.025 Ultra Detail @ANYCUBIC MONO M5",
+			"sub_path": "sla_print/0.025 Ultra Detail @ANYCUBIC MONO M5.json"
+		},
+		{
+			"name": "0.035 Detail @ANYCUBIC MONO M5",
+			"sub_path": "sla_print/0.035 Detail @ANYCUBIC MONO M5.json"
+		},
+		{
+			"name": "0.025 Ultra Detail @ANYCUBIC MONO M5S",
+			"sub_path": "sla_print/0.025 Ultra Detail @ANYCUBIC MONO M5S.json"
+		},
+		{
+			"name": "0.035 Detail @ANYCUBIC MONO M5S",
+			"sub_path": "sla_print/0.035 Detail @ANYCUBIC MONO M5S.json"
+		},
+		{
+			"name": "0.025 Ultra Detail @ANYCUBIC MONO M5S PRO",
+			"sub_path": "sla_print/0.025 Ultra Detail @ANYCUBIC MONO M5S PRO.json"
+		},
+		{
+			"name": "0.035 Detail @ANYCUBIC MONO M5S PRO",
+			"sub_path": "sla_print/0.035 Detail @ANYCUBIC MONO M5S PRO.json"
+		},
+		{
+			"name": "0.025 Ultra Detail @ANYCUBIC MONO SE",
+			"sub_path": "sla_print/0.025 Ultra Detail @ANYCUBIC MONO SE.json"
+		},
+		{
+			"name": "0.035 Detail @ANYCUBIC MONO SE",
+			"sub_path": "sla_print/0.035 Detail @ANYCUBIC MONO SE.json"
+		},
+		{
+			"name": "0.025 Ultra Detail @ANYCUBIC MONO SQ",
+			"sub_path": "sla_print/0.025 Ultra Detail @ANYCUBIC MONO SQ.json"
+		},
+		{
+			"name": "0.035 Detail @ANYCUBIC MONO SQ",
+			"sub_path": "sla_print/0.035 Detail @ANYCUBIC MONO SQ.json"
+		},
+		{
+			"name": "0.025 Ultra Detail @ANYCUBIC MONO X",
+			"sub_path": "sla_print/0.025 Ultra Detail @ANYCUBIC MONO X.json"
+		},
+		{
+			"name": "0.035 Detail @ANYCUBIC MONO X",
+			"sub_path": "sla_print/0.035 Detail @ANYCUBIC MONO X.json"
+		},
+		{
+			"name": "0.025 Ultra Detail @ANYCUBIC MONO X 6K",
+			"sub_path": "sla_print/0.025 Ultra Detail @ANYCUBIC MONO X 6K.json"
+		},
+		{
+			"name": "0.035 Detail @ANYCUBIC MONO X 6K",
+			"sub_path": "sla_print/0.035 Detail @ANYCUBIC MONO X 6K.json"
+		},
+		{
+			"name": "0.025 Ultra Detail @ANYCUBIC MONO X 6KS",
+			"sub_path": "sla_print/0.025 Ultra Detail @ANYCUBIC MONO X 6KS.json"
+		},
+		{
+			"name": "0.035 Detail @ANYCUBIC MONO X 6KS",
+			"sub_path": "sla_print/0.035 Detail @ANYCUBIC MONO X 6KS.json"
+		},
+		{
+			"name": "0.025 Ultra Detail @ANYCUBIC MONO X2",
+			"sub_path": "sla_print/0.025 Ultra Detail @ANYCUBIC MONO X2.json"
+		},
+		{
+			"name": "0.035 Detail @ANYCUBIC MONO X2",
+			"sub_path": "sla_print/0.035 Detail @ANYCUBIC MONO X2.json"
 		}
 	],
 	"sla_material_list": [
@@ -1625,6 +1753,10 @@
 		{
 			"name": "common 0.05 ANYCUBIC SLA",
 			"sub_path": "sla_material/common 0.05 ANYCUBIC SLA.json"
+		},
+		{
+			"name": "common ANYCUBIC RESIN",
+			"sub_path": "sla_material/common ANYCUBIC RESIN.json"
 		},
 		{
 			"name": "Anycubic Plant-based UV Resin Grey 23 @MONO 0.05",
@@ -1641,6 +1773,254 @@
 		{
 			"name": "Generic Blue Resin @MONO 0.05",
 			"sub_path": "sla_material/Generic Blue Resin @MONO 0.05.json"
+		},
+		{
+			"name": "Anycubic ABS-Like Resin V2 @PHOTON M3",
+			"sub_path": "sla_material/Anycubic ABS-Like Resin V2 @PHOTON M3.json"
+		},
+		{
+			"name": "Anycubic ABS-Like Resin V2 @PHOTON M3 MAX",
+			"sub_path": "sla_material/Anycubic ABS-Like Resin V2 @PHOTON M3 MAX.json"
+		},
+		{
+			"name": "Anycubic ABS-Like Resin V2 @PHOTON M3 PLUS",
+			"sub_path": "sla_material/Anycubic ABS-Like Resin V2 @PHOTON M3 PLUS.json"
+		},
+		{
+			"name": "Anycubic ABS-Like Resin V2 @PHOTON M3 PREMIUM",
+			"sub_path": "sla_material/Anycubic ABS-Like Resin V2 @PHOTON M3 PREMIUM.json"
+		},
+		{
+			"name": "Anycubic ABS-Like Resin V2 @PHOTON MONO",
+			"sub_path": "sla_material/Anycubic ABS-Like Resin V2 @PHOTON MONO.json"
+		},
+		{
+			"name": "Anycubic ABS-Like Resin V2 @PHOTON MONO 2",
+			"sub_path": "sla_material/Anycubic ABS-Like Resin V2 @PHOTON MONO 2.json"
+		},
+		{
+			"name": "Anycubic ABS-Like Resin V2 @PHOTON MONO 4K",
+			"sub_path": "sla_material/Anycubic ABS-Like Resin V2 @PHOTON MONO 4K.json"
+		},
+		{
+			"name": "Anycubic ABS-Like Resin V2 @PHOTON MONO M5",
+			"sub_path": "sla_material/Anycubic ABS-Like Resin V2 @PHOTON MONO M5.json"
+		},
+		{
+			"name": "Anycubic ABS-Like Resin V2 @PHOTON MONO M5S",
+			"sub_path": "sla_material/Anycubic ABS-Like Resin V2 @PHOTON MONO M5S.json"
+		},
+		{
+			"name": "Anycubic ABS-Like Resin V2 @PHOTON MONO M5S PRO",
+			"sub_path": "sla_material/Anycubic ABS-Like Resin V2 @PHOTON MONO M5S PRO.json"
+		},
+		{
+			"name": "Anycubic ABS-Like Resin V2 @PHOTON MONO X",
+			"sub_path": "sla_material/Anycubic ABS-Like Resin V2 @PHOTON MONO X.json"
+		},
+		{
+			"name": "Anycubic ABS-Like Resin V2 @PHOTON MONO X 6K",
+			"sub_path": "sla_material/Anycubic ABS-Like Resin V2 @PHOTON MONO X 6K.json"
+		},
+		{
+			"name": "Anycubic ABS-Like Resin V2 @PHOTON MONO X 6KS",
+			"sub_path": "sla_material/Anycubic ABS-Like Resin V2 @PHOTON MONO X 6KS.json"
+		},
+		{
+			"name": "Anycubic ABS-Like Resin V2 @PHOTON MONO X2",
+			"sub_path": "sla_material/Anycubic ABS-Like Resin V2 @PHOTON MONO X2.json"
+		},
+		{
+			"name": "Anycubic Plant-Based Resin @PHOTON M3",
+			"sub_path": "sla_material/Anycubic Plant-Based Resin @PHOTON M3.json"
+		},
+		{
+			"name": "Anycubic Plant-Based Resin @PHOTON M3 MAX",
+			"sub_path": "sla_material/Anycubic Plant-Based Resin @PHOTON M3 MAX.json"
+		},
+		{
+			"name": "Anycubic Plant-Based Resin @PHOTON M3 PLUS",
+			"sub_path": "sla_material/Anycubic Plant-Based Resin @PHOTON M3 PLUS.json"
+		},
+		{
+			"name": "Anycubic Plant-Based Resin @PHOTON M3 PREMIUM",
+			"sub_path": "sla_material/Anycubic Plant-Based Resin @PHOTON M3 PREMIUM.json"
+		},
+		{
+			"name": "Anycubic Plant-Based Resin @PHOTON MONO",
+			"sub_path": "sla_material/Anycubic Plant-Based Resin @PHOTON MONO.json"
+		},
+		{
+			"name": "Anycubic Plant-Based Resin @PHOTON MONO 2",
+			"sub_path": "sla_material/Anycubic Plant-Based Resin @PHOTON MONO 2.json"
+		},
+		{
+			"name": "Anycubic Plant-Based Resin @PHOTON MONO 4K",
+			"sub_path": "sla_material/Anycubic Plant-Based Resin @PHOTON MONO 4K.json"
+		},
+		{
+			"name": "Anycubic Plant-Based Resin @PHOTON MONO M5",
+			"sub_path": "sla_material/Anycubic Plant-Based Resin @PHOTON MONO M5.json"
+		},
+		{
+			"name": "Anycubic Plant-Based Resin @PHOTON MONO M5S",
+			"sub_path": "sla_material/Anycubic Plant-Based Resin @PHOTON MONO M5S.json"
+		},
+		{
+			"name": "Anycubic Plant-Based Resin @PHOTON MONO M5S PRO",
+			"sub_path": "sla_material/Anycubic Plant-Based Resin @PHOTON MONO M5S PRO.json"
+		},
+		{
+			"name": "Anycubic Plant-Based Resin @PHOTON MONO SE",
+			"sub_path": "sla_material/Anycubic Plant-Based Resin @PHOTON MONO SE.json"
+		},
+		{
+			"name": "Anycubic Plant-Based Resin @PHOTON MONO SQ",
+			"sub_path": "sla_material/Anycubic Plant-Based Resin @PHOTON MONO SQ.json"
+		},
+		{
+			"name": "Anycubic Plant-Based Resin @PHOTON MONO X",
+			"sub_path": "sla_material/Anycubic Plant-Based Resin @PHOTON MONO X.json"
+		},
+		{
+			"name": "Anycubic Plant-Based Resin @PHOTON MONO X 6K",
+			"sub_path": "sla_material/Anycubic Plant-Based Resin @PHOTON MONO X 6K.json"
+		},
+		{
+			"name": "Anycubic Plant-Based Resin @PHOTON MONO X 6KS",
+			"sub_path": "sla_material/Anycubic Plant-Based Resin @PHOTON MONO X 6KS.json"
+		},
+		{
+			"name": "Anycubic Plant-Based Resin @PHOTON MONO X2",
+			"sub_path": "sla_material/Anycubic Plant-Based Resin @PHOTON MONO X2.json"
+		},
+		{
+			"name": "Anycubic Standard Resin @PHOTON M3",
+			"sub_path": "sla_material/Anycubic Standard Resin @PHOTON M3.json"
+		},
+		{
+			"name": "Anycubic Standard Resin @PHOTON M3 MAX",
+			"sub_path": "sla_material/Anycubic Standard Resin @PHOTON M3 MAX.json"
+		},
+		{
+			"name": "Anycubic Standard Resin @PHOTON M3 PLUS",
+			"sub_path": "sla_material/Anycubic Standard Resin @PHOTON M3 PLUS.json"
+		},
+		{
+			"name": "Anycubic Standard Resin @PHOTON M3 PREMIUM",
+			"sub_path": "sla_material/Anycubic Standard Resin @PHOTON M3 PREMIUM.json"
+		},
+		{
+			"name": "Anycubic Standard Resin @PHOTON MONO",
+			"sub_path": "sla_material/Anycubic Standard Resin @PHOTON MONO.json"
+		},
+		{
+			"name": "Anycubic Standard Resin @PHOTON MONO 2",
+			"sub_path": "sla_material/Anycubic Standard Resin @PHOTON MONO 2.json"
+		},
+		{
+			"name": "Anycubic Standard Resin @PHOTON MONO 4K",
+			"sub_path": "sla_material/Anycubic Standard Resin @PHOTON MONO 4K.json"
+		},
+		{
+			"name": "Anycubic Standard Resin @PHOTON MONO M5",
+			"sub_path": "sla_material/Anycubic Standard Resin @PHOTON MONO M5.json"
+		},
+		{
+			"name": "Anycubic Standard Resin @PHOTON MONO M5S",
+			"sub_path": "sla_material/Anycubic Standard Resin @PHOTON MONO M5S.json"
+		},
+		{
+			"name": "Anycubic Standard Resin @PHOTON MONO M5S PRO",
+			"sub_path": "sla_material/Anycubic Standard Resin @PHOTON MONO M5S PRO.json"
+		},
+		{
+			"name": "Anycubic Standard Resin @PHOTON MONO SE",
+			"sub_path": "sla_material/Anycubic Standard Resin @PHOTON MONO SE.json"
+		},
+		{
+			"name": "Anycubic Standard Resin @PHOTON MONO SQ",
+			"sub_path": "sla_material/Anycubic Standard Resin @PHOTON MONO SQ.json"
+		},
+		{
+			"name": "Anycubic Standard Resin @PHOTON MONO X",
+			"sub_path": "sla_material/Anycubic Standard Resin @PHOTON MONO X.json"
+		},
+		{
+			"name": "Anycubic Standard Resin @PHOTON MONO X 6K",
+			"sub_path": "sla_material/Anycubic Standard Resin @PHOTON MONO X 6K.json"
+		},
+		{
+			"name": "Anycubic Standard Resin @PHOTON MONO X 6KS",
+			"sub_path": "sla_material/Anycubic Standard Resin @PHOTON MONO X 6KS.json"
+		},
+		{
+			"name": "Anycubic Standard Resin @PHOTON MONO X2",
+			"sub_path": "sla_material/Anycubic Standard Resin @PHOTON MONO X2.json"
+		},
+		{
+			"name": "Anycubic Water-Wash Resin+ @PHOTON M3",
+			"sub_path": "sla_material/Anycubic Water-Wash Resin+ @PHOTON M3.json"
+		},
+		{
+			"name": "Anycubic Water-Wash Resin+ @PHOTON M3 MAX",
+			"sub_path": "sla_material/Anycubic Water-Wash Resin+ @PHOTON M3 MAX.json"
+		},
+		{
+			"name": "Anycubic Water-Wash Resin+ @PHOTON M3 PLUS",
+			"sub_path": "sla_material/Anycubic Water-Wash Resin+ @PHOTON M3 PLUS.json"
+		},
+		{
+			"name": "Anycubic Water-Wash Resin+ @PHOTON M3 PREMIUM",
+			"sub_path": "sla_material/Anycubic Water-Wash Resin+ @PHOTON M3 PREMIUM.json"
+		},
+		{
+			"name": "Anycubic Water-Wash Resin+ @PHOTON MONO",
+			"sub_path": "sla_material/Anycubic Water-Wash Resin+ @PHOTON MONO.json"
+		},
+		{
+			"name": "Anycubic Water-Wash Resin+ @PHOTON MONO 2",
+			"sub_path": "sla_material/Anycubic Water-Wash Resin+ @PHOTON MONO 2.json"
+		},
+		{
+			"name": "Anycubic Water-Wash Resin+ @PHOTON MONO 4K",
+			"sub_path": "sla_material/Anycubic Water-Wash Resin+ @PHOTON MONO 4K.json"
+		},
+		{
+			"name": "Anycubic Water-Wash Resin+ @PHOTON MONO M5",
+			"sub_path": "sla_material/Anycubic Water-Wash Resin+ @PHOTON MONO M5.json"
+		},
+		{
+			"name": "Anycubic Water-Wash Resin+ @PHOTON MONO M5S",
+			"sub_path": "sla_material/Anycubic Water-Wash Resin+ @PHOTON MONO M5S.json"
+		},
+		{
+			"name": "Anycubic Water-Wash Resin+ @PHOTON MONO M5S PRO",
+			"sub_path": "sla_material/Anycubic Water-Wash Resin+ @PHOTON MONO M5S PRO.json"
+		},
+		{
+			"name": "Anycubic Water-Wash Resin+ @PHOTON MONO SE",
+			"sub_path": "sla_material/Anycubic Water-Wash Resin+ @PHOTON MONO SE.json"
+		},
+		{
+			"name": "Anycubic Water-Wash Resin+ @PHOTON MONO SQ",
+			"sub_path": "sla_material/Anycubic Water-Wash Resin+ @PHOTON MONO SQ.json"
+		},
+		{
+			"name": "Anycubic Water-Wash Resin+ @PHOTON MONO X",
+			"sub_path": "sla_material/Anycubic Water-Wash Resin+ @PHOTON MONO X.json"
+		},
+		{
+			"name": "Anycubic Water-Wash Resin+ @PHOTON MONO X 6K",
+			"sub_path": "sla_material/Anycubic Water-Wash Resin+ @PHOTON MONO X 6K.json"
+		},
+		{
+			"name": "Anycubic Water-Wash Resin+ @PHOTON MONO X 6KS",
+			"sub_path": "sla_material/Anycubic Water-Wash Resin+ @PHOTON MONO X 6KS.json"
+		},
+		{
+			"name": "Anycubic Water-Wash Resin+ @PHOTON MONO X2",
+			"sub_path": "sla_material/Anycubic Water-Wash Resin+ @PHOTON MONO X2.json"
 		}
 	]
 }

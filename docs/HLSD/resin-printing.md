@@ -17,6 +17,10 @@ printers sit in the same printer list as FDM printers. Selecting one goes throug
   (`Sidebar::update_printer_technology`);
 - resets the print button to the actions the technology offers (resin: export only).
 
+`GUI_App::load_current_presets` calls `MainFrame::technology_changed()` too when the technology it loads
+differs from the plater's, because the setup wizard, preset import and project loading select a printer
+without going through `Tab::select_preset`.
+
 `TabPrinter` keeps two page sets (`m_pages_fff`, `m_pages_sla`) and swaps them in `update_pages`.
 
 ## Presets
@@ -35,8 +39,19 @@ defaults on the printer never override resin print keys such as `filename_format
 The selected resin print and material are stored per printer in AppConfig, like the FFF process and
 filaments (`PRESET_SLA_PRINT_NAME`, `PRESET_SLA_MATERIALS_NAME`).
 
+The setup wizard has no resin material page. `PresetBundle::load_installed_sla_materials` marks every
+system resin compatible with an installed resin printer as installed on each load, so a resin printer
+added later lists its resins too, and the resin combo has no "Add/Remove materials" entry.
+
+`TabPrinter::on_preset_loaded` does nothing for a resin printer: it rebuilds the FFF extruder pages,
+which are not shown, and running it over the resin pages corrupts the tab's page list.
+
 Resin printer presets are named `<model> resin` so they do not collide with the machine-model
 name, which the profile tool requires to be unique.
+
+A resin machine model carries `"machine_tech": "SLA"`. The setup wizard passes it to the printer
+page as `technology`, which labels the card "Resin printer" instead of listing nozzles and lets a
+search for "resin" find every resin printer.
 
 ## Preview
 
@@ -97,9 +112,3 @@ Resin printers with a connection are listed under USB & LAN on the Device tab. S
 their state there (`sdcp_query_status`), and opening one shows `SdcpPrinterDialog`, its status with
 pause, resume and stop, since these printers have no web page. Other resin hosts are probed for a
 reachable port like any network printer.
-
-## Model libraries
-
-The Home tab lists the resin model libraries MyMiniFactory and Cults3D under their own heading, beside
-the general model sites. They are plain `ModelSiteView` panes like Thingiverse: model file links and
-downloads in them are imported into the plater.

@@ -7,7 +7,7 @@
 	"printer_technology": "SLA",
 	"printer_model": "Anycubic Photon Mono X 6Ks",
 	"printer_variant": "default",
-	"default_sla_material_profile": "Generic Blue Resin @MONO 0.05",
+	"default_sla_material_profile": "Anycubic Standard Resin @PHOTON MONO X 6KS",
 	"default_sla_print_profile": "0.05 Normal @ANYCUBIC MONO X 6KS",
 	"thumbnails": "224x168/PNG",
 	"printable_area": [

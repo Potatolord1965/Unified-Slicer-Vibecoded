@@ -282,7 +282,9 @@ per-vendor caches costs over a second of preset installation whatever feeds it, 
 only skipping the rebuild entirely wins.
 
 Any change to the set — a vendor added, removed or updated, or its cache-only
-`.opc` replaced by a newer one — changes the stamps and retires the whole file;
+`.opc` replaced by a newer one — changes the stamps and retires the whole file, as
+does a change of the file's `format` number, which is raised whenever the catalog
+gains a field;
 the wizard then rebuilds the bundle with `PresetBundle::load_vendors`, the load
 startup uses (per-vendor caches serving where they cover), and writes the catalog
 back. When a vendor fails to load, the filament library included, that open falls

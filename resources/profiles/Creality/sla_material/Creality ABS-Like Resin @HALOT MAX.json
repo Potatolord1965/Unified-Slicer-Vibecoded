@@ -1,0 +1,17 @@
+{
+	"type": "sla_material",
+	"name": "Creality ABS-Like Resin @HALOT MAX",
+	"inherits": "common CREALITY RESIN",
+	"from": "system",
+	"instantiation": "true",
+	"compatible_printers_condition": "printer_model==\"Creality Halot Max CL-133\"",
+	"material_type": "ABS-Like",
+	"initial_exposure_time": "40",
+	"exposure_time": "3",
+	"wait_before_exposure": "3",
+	"lift_distance": "7",
+	"bottom_lift_distance": "7",
+	"lift_speed": "180",
+	"bottom_lift_speed": "180",
+	"retract_speed": "180"
+}

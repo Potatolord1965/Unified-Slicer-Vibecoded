@@ -1,0 +1,17 @@
+{
+	"type": "sla_material",
+	"name": "Creality Standard Rigid Resin @LD 006",
+	"inherits": "common CREALITY RESIN",
+	"from": "system",
+	"instantiation": "true",
+	"compatible_printers_condition": "printer_model==\"Creality LD-006\"",
+	"material_type": "Standard",
+	"initial_exposure_time": "30",
+	"exposure_time": "3",
+	"wait_before_exposure": "0",
+	"lift_distance": "5",
+	"bottom_lift_distance": "5",
+	"lift_speed": "60",
+	"bottom_lift_speed": "60",
+	"retract_speed": "150"
+}

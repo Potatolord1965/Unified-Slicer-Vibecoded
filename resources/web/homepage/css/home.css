@@ -458,8 +458,6 @@ body
 	opacity: 0.6;
 }
 
-#ModelSiteArea .NavSectionTitle ~ .NavSectionTitle { margin-top: 12px; }
-
 .BtnItem
 {
     padding-left:18px;
@@ -565,8 +563,6 @@ body
 .SiteNexprint    { background: #1F6FEB; }
 .SiteSnapmaker   { background: #2A2A2A; }
 .SiteThingiverse { background: #248BFB; }
-.SiteMyMiniFactory { background: #F26A21; font-size: 10px; }
-.SiteCults3D     { background: #1E1E1E; box-shadow: inset 0 0 0 1px #5A5A5A; }
 
 #NavCollapseBtn
 {
