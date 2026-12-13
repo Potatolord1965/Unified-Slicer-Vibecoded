@@ -57,6 +57,7 @@
 #include <wx/event.h>
 #include <optional>
 
+#include "libslic3r/Config.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "slic3r/GUI/MsgDialog.hpp"
