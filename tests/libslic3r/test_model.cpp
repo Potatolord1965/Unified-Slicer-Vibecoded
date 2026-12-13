@@ -14,6 +14,8 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include "libslic3r/MeshRepair.hpp"
 #include "libslic3r/Model.hpp"
+#include "libslic3r/ModelArrange.hpp"
+#include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/ObjectID.hpp"
 #include "libslic3r/Geometry.hpp"
 #include "libslic3r/libslic3r.h"
@@ -75,6 +77,26 @@ TEST_CASE("An object's raw mesh keeps the triangles of each part on its own vert
     std::sort(min_x.begin(), min_x.end());
     CHECK_THAT(min_x.front(), Catch::Matchers::WithinAbs(0., 1e-4));
     CHECK_THAT(min_x.back(), Catch::Matchers::WithinAbs(30., 1e-4));
+}
+
+TEST_CASE("An instance's arrange polygon builds from a resin printer's config", "[Model][Arrange]")
+{
+    // Arrange and Fill bed pass the full config, which for a resin (SLA) printer has no
+    // FDM support keys.
+    DynamicPrintConfig config;
+    config.apply(SLAFullPrintConfig::defaults());
+    REQUIRE_FALSE(config.has("enable_support"));
+    REQUIRE_FALSE(config.has("support_type"));
+
+    Model model;
+    ModelObject *object = model.add_object();
+    object->add_volume(make_cube(10, 20, 30));
+    ModelInstance *instance = object->add_instance();
+
+    const arrangement::ArrangePolygon ap = get_instance_arrange_poly(instance, config);
+    CHECK(ap.brim_width == 1.0);
+    CHECK_FALSE(ap.has_tree_support);
+    CHECK(ap.extrude_ids == std::vector<int>{1});
 }
 
 TEST_CASE("An instance added from another's scale, rotation and mirror matches it", "[Model]")

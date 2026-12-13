@@ -745,7 +745,9 @@ void ArrangeJob::process(Ctl &ctl)
     bedpts = imex.bed_shape();
     imex.add_keep_outs(m_unselected);
 
-    bool   enable_wrapping = global_config.option<ConfigOptionBool>("enable_wrapping_detection")->value;
+    // Resin (SLA) configs have no enable_wrapping_detection.
+    const auto* wrapping_opt = global_config.option<ConfigOptionBool>("enable_wrapping_detection");
+    bool   enable_wrapping = wrapping_opt != nullptr && wrapping_opt->value;
     partplate_list.preprocess_exclude_areas(params.excluded_regions, global_config, enable_wrapping, 1, scale_(1));
 
     BOOST_LOG_TRIVIAL(debug) << "arrange bedpts:" << bedpts[0].transpose() << ", " << bedpts[1].transpose() << ", " << bedpts[2].transpose() << ", " << bedpts[3].transpose();
