@@ -30,6 +30,8 @@
 #include <boost/nowide/convert.hpp>
 #include <cassert>
 #include <map>
+#include <random>
+#include <vector>
 
 #include <boost/algorithm/string/replace.hpp>
 #include <boost/filesystem.hpp>
@@ -337,10 +339,31 @@ void HintDatabase::init()
 	m_initialized = true;
 	init_random_hint_id();
 }
+// Picks the starting hint (shown on the splash screen and first in Daily Tips) uniformly
+// from the hints not shown on an earlier launch, so every hint in hints.ini comes up once
+// before any repeats. Shown ids persist in hints.cereal; once all were shown, the cycle restarts.
 void HintDatabase::init_random_hint_id()
 {
-	srand(time(NULL));
-	m_hint_id = rand() % m_loaded_hints.size();
+	m_hint_id = 0;
+	if (m_loaded_hints.empty())
+		return;
+	std::vector<size_t> candidates;
+	for (size_t i = 0; i < m_loaded_hints.size(); ++i)
+		if (!m_loaded_hints[i].was_displayed)
+			candidates.push_back(i);
+	if (candidates.empty()) {
+		clear_used();
+		for (size_t i = 0; i < m_loaded_hints.size(); ++i) {
+			m_loaded_hints[i].was_displayed = false;
+			candidates.push_back(i);
+		}
+	}
+	static std::mt19937 rng{ std::random_device{}() };
+	m_hint_id = candidates[std::uniform_int_distribution<size_t>(0, candidates.size() - 1)(rng)];
+	m_loaded_hints[m_hint_id].was_displayed = true;
+	set_used(m_loaded_hints[m_hint_id].id_string);
+	// Save now: the app may not exit cleanly enough to run the destructor.
+	write_used_binary(m_used_ids);
 }
 void HintDatabase::load_hints_from_file(const boost::filesystem::path& path)
 {
