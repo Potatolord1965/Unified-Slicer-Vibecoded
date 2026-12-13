@@ -1,0 +1,9 @@
+{
+	"type": "sla_material",
+	"name": "common ELEGOO RESIN",
+	"inherits": "common ELEGOO SLA",
+	"from": "system",
+	"instantiation": "false",
+	"compatible_prints_condition": "layer_height >= 0.025 and layer_height <= 0.05",
+	"material_vendor": "Elegoo"
+}

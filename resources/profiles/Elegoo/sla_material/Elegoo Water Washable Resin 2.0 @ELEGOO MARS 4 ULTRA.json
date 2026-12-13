@@ -1,0 +1,17 @@
+{
+	"type": "sla_material",
+	"name": "Elegoo Water Washable Resin 2.0 @ELEGOO MARS 4 ULTRA",
+	"inherits": "common ELEGOO RESIN",
+	"from": "system",
+	"instantiation": "true",
+	"compatible_printers_condition": "printer_model==\"Elegoo Mars 4 Ultra\"",
+	"material_type": "Water-Washable",
+	"initial_exposure_time": "27.5",
+	"exposure_time": "2.75",
+	"wait_before_exposure": "0.5",
+	"lift_distance": "5",
+	"bottom_lift_distance": "5",
+	"lift_speed": "75",
+	"bottom_lift_speed": "75",
+	"retract_speed": "75"
+}

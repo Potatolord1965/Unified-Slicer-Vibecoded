@@ -1,6 +1,6 @@
 {
 	"name": "Elegoo",
-	"version": "02.04.00.17",
+	"version": "02.04.00.18",
 	"force_update": "0",
 	"description": "Elegoo configurations",
 	"machine_model_list": [
@@ -2647,6 +2647,14 @@
 		{
 			"name": "0.05 Normal @ELEGOO",
 			"sub_path": "sla_print/0.05 Normal @ELEGOO.json"
+		},
+		{
+			"name": "0.025 Ultra Detail @ELEGOO",
+			"sub_path": "sla_print/0.025 Ultra Detail @ELEGOO.json"
+		},
+		{
+			"name": "0.035 Detail @ELEGOO",
+			"sub_path": "sla_print/0.035 Detail @ELEGOO.json"
 		}
 	],
 	"sla_material_list": [
@@ -2665,6 +2673,202 @@
 		{
 			"name": "Generic Standard Resin @ELEGOO TILT",
 			"sub_path": "sla_material/Generic Standard Resin @ELEGOO TILT.json"
+		},
+		{
+			"name": "common ELEGOO RESIN",
+			"sub_path": "sla_material/common ELEGOO RESIN.json"
+		},
+		{
+			"name": "Elegoo ABS-Like Resin 3.0 @ELEGOO MARS 4",
+			"sub_path": "sla_material/Elegoo ABS-Like Resin 3.0 @ELEGOO MARS 4.json"
+		},
+		{
+			"name": "Elegoo ABS-Like Resin 3.0 @ELEGOO MARS 4 DLP",
+			"sub_path": "sla_material/Elegoo ABS-Like Resin 3.0 @ELEGOO MARS 4 DLP.json"
+		},
+		{
+			"name": "Elegoo ABS-Like Resin 3.0 @ELEGOO MARS 4 MAX",
+			"sub_path": "sla_material/Elegoo ABS-Like Resin 3.0 @ELEGOO MARS 4 MAX.json"
+		},
+		{
+			"name": "Elegoo ABS-Like Resin 3.0 @ELEGOO MARS 4 ULTRA",
+			"sub_path": "sla_material/Elegoo ABS-Like Resin 3.0 @ELEGOO MARS 4 ULTRA.json"
+		},
+		{
+			"name": "Elegoo ABS-Like Resin 3.0 @ELEGOO MARS 5",
+			"sub_path": "sla_material/Elegoo ABS-Like Resin 3.0 @ELEGOO MARS 5.json"
+		},
+		{
+			"name": "Elegoo ABS-Like Resin 3.0 @ELEGOO MARS 5 ULTRA",
+			"sub_path": "sla_material/Elegoo ABS-Like Resin 3.0 @ELEGOO MARS 5 ULTRA.json"
+		},
+		{
+			"name": "Elegoo ABS-Like Resin 3.0 @ELEGOO SATURN",
+			"sub_path": "sla_material/Elegoo ABS-Like Resin 3.0 @ELEGOO SATURN.json"
+		},
+		{
+			"name": "Elegoo ABS-Like Resin 3.0 @ELEGOO SATURN 3",
+			"sub_path": "sla_material/Elegoo ABS-Like Resin 3.0 @ELEGOO SATURN 3.json"
+		},
+		{
+			"name": "Elegoo ABS-Like Resin 3.0 @ELEGOO SATURN 3 ULTRA",
+			"sub_path": "sla_material/Elegoo ABS-Like Resin 3.0 @ELEGOO SATURN 3 ULTRA.json"
+		},
+		{
+			"name": "Elegoo ABS-Like Resin 3.0 @ELEGOO SATURN 4",
+			"sub_path": "sla_material/Elegoo ABS-Like Resin 3.0 @ELEGOO SATURN 4.json"
+		},
+		{
+			"name": "Elegoo ABS-Like Resin 3.0 @ELEGOO SATURN 4 ULTRA",
+			"sub_path": "sla_material/Elegoo ABS-Like Resin 3.0 @ELEGOO SATURN 4 ULTRA.json"
+		},
+		{
+			"name": "Elegoo ABS-Like Resin 3.0 @ELEGOO SATURN 4 ULTRA 16K",
+			"sub_path": "sla_material/Elegoo ABS-Like Resin 3.0 @ELEGOO SATURN 4 ULTRA 16K.json"
+		},
+		{
+			"name": "Elegoo Plant-Based Standard Resin @ELEGOO MARS 4",
+			"sub_path": "sla_material/Elegoo Plant-Based Standard Resin @ELEGOO MARS 4.json"
+		},
+		{
+			"name": "Elegoo Plant-Based Standard Resin @ELEGOO MARS 4 DLP",
+			"sub_path": "sla_material/Elegoo Plant-Based Standard Resin @ELEGOO MARS 4 DLP.json"
+		},
+		{
+			"name": "Elegoo Plant-Based Standard Resin @ELEGOO MARS 4 MAX",
+			"sub_path": "sla_material/Elegoo Plant-Based Standard Resin @ELEGOO MARS 4 MAX.json"
+		},
+		{
+			"name": "Elegoo Plant-Based Standard Resin @ELEGOO MARS 4 ULTRA",
+			"sub_path": "sla_material/Elegoo Plant-Based Standard Resin @ELEGOO MARS 4 ULTRA.json"
+		},
+		{
+			"name": "Elegoo Plant-Based Standard Resin @ELEGOO MARS 5",
+			"sub_path": "sla_material/Elegoo Plant-Based Standard Resin @ELEGOO MARS 5.json"
+		},
+		{
+			"name": "Elegoo Plant-Based Standard Resin @ELEGOO MARS 5 ULTRA",
+			"sub_path": "sla_material/Elegoo Plant-Based Standard Resin @ELEGOO MARS 5 ULTRA.json"
+		},
+		{
+			"name": "Elegoo Plant-Based Standard Resin @ELEGOO SATURN",
+			"sub_path": "sla_material/Elegoo Plant-Based Standard Resin @ELEGOO SATURN.json"
+		},
+		{
+			"name": "Elegoo Plant-Based Standard Resin @ELEGOO SATURN 3",
+			"sub_path": "sla_material/Elegoo Plant-Based Standard Resin @ELEGOO SATURN 3.json"
+		},
+		{
+			"name": "Elegoo Plant-Based Standard Resin @ELEGOO SATURN 3 ULTRA",
+			"sub_path": "sla_material/Elegoo Plant-Based Standard Resin @ELEGOO SATURN 3 ULTRA.json"
+		},
+		{
+			"name": "Elegoo Plant-Based Standard Resin @ELEGOO SATURN 4",
+			"sub_path": "sla_material/Elegoo Plant-Based Standard Resin @ELEGOO SATURN 4.json"
+		},
+		{
+			"name": "Elegoo Plant-Based Standard Resin @ELEGOO SATURN 4 ULTRA",
+			"sub_path": "sla_material/Elegoo Plant-Based Standard Resin @ELEGOO SATURN 4 ULTRA.json"
+		},
+		{
+			"name": "Elegoo Plant-Based Standard Resin @ELEGOO SATURN 4 ULTRA 16K",
+			"sub_path": "sla_material/Elegoo Plant-Based Standard Resin @ELEGOO SATURN 4 ULTRA 16K.json"
+		},
+		{
+			"name": "Elegoo Standard Resin 2.0 @ELEGOO MARS 4",
+			"sub_path": "sla_material/Elegoo Standard Resin 2.0 @ELEGOO MARS 4.json"
+		},
+		{
+			"name": "Elegoo Standard Resin 2.0 @ELEGOO MARS 4 DLP",
+			"sub_path": "sla_material/Elegoo Standard Resin 2.0 @ELEGOO MARS 4 DLP.json"
+		},
+		{
+			"name": "Elegoo Standard Resin 2.0 @ELEGOO MARS 4 MAX",
+			"sub_path": "sla_material/Elegoo Standard Resin 2.0 @ELEGOO MARS 4 MAX.json"
+		},
+		{
+			"name": "Elegoo Standard Resin 2.0 @ELEGOO MARS 4 ULTRA",
+			"sub_path": "sla_material/Elegoo Standard Resin 2.0 @ELEGOO MARS 4 ULTRA.json"
+		},
+		{
+			"name": "Elegoo Standard Resin 2.0 @ELEGOO MARS 5",
+			"sub_path": "sla_material/Elegoo Standard Resin 2.0 @ELEGOO MARS 5.json"
+		},
+		{
+			"name": "Elegoo Standard Resin 2.0 @ELEGOO MARS 5 ULTRA",
+			"sub_path": "sla_material/Elegoo Standard Resin 2.0 @ELEGOO MARS 5 ULTRA.json"
+		},
+		{
+			"name": "Elegoo Standard Resin 2.0 @ELEGOO SATURN",
+			"sub_path": "sla_material/Elegoo Standard Resin 2.0 @ELEGOO SATURN.json"
+		},
+		{
+			"name": "Elegoo Standard Resin 2.0 @ELEGOO SATURN 3",
+			"sub_path": "sla_material/Elegoo Standard Resin 2.0 @ELEGOO SATURN 3.json"
+		},
+		{
+			"name": "Elegoo Standard Resin 2.0 @ELEGOO SATURN 3 ULTRA",
+			"sub_path": "sla_material/Elegoo Standard Resin 2.0 @ELEGOO SATURN 3 ULTRA.json"
+		},
+		{
+			"name": "Elegoo Standard Resin 2.0 @ELEGOO SATURN 4",
+			"sub_path": "sla_material/Elegoo Standard Resin 2.0 @ELEGOO SATURN 4.json"
+		},
+		{
+			"name": "Elegoo Standard Resin 2.0 @ELEGOO SATURN 4 ULTRA",
+			"sub_path": "sla_material/Elegoo Standard Resin 2.0 @ELEGOO SATURN 4 ULTRA.json"
+		},
+		{
+			"name": "Elegoo Standard Resin 2.0 @ELEGOO SATURN 4 ULTRA 16K",
+			"sub_path": "sla_material/Elegoo Standard Resin 2.0 @ELEGOO SATURN 4 ULTRA 16K.json"
+		},
+		{
+			"name": "Elegoo Water Washable Resin 2.0 @ELEGOO MARS 4",
+			"sub_path": "sla_material/Elegoo Water Washable Resin 2.0 @ELEGOO MARS 4.json"
+		},
+		{
+			"name": "Elegoo Water Washable Resin 2.0 @ELEGOO MARS 4 DLP",
+			"sub_path": "sla_material/Elegoo Water Washable Resin 2.0 @ELEGOO MARS 4 DLP.json"
+		},
+		{
+			"name": "Elegoo Water Washable Resin 2.0 @ELEGOO MARS 4 MAX",
+			"sub_path": "sla_material/Elegoo Water Washable Resin 2.0 @ELEGOO MARS 4 MAX.json"
+		},
+		{
+			"name": "Elegoo Water Washable Resin 2.0 @ELEGOO MARS 4 ULTRA",
+			"sub_path": "sla_material/Elegoo Water Washable Resin 2.0 @ELEGOO MARS 4 ULTRA.json"
+		},
+		{
+			"name": "Elegoo Water Washable Resin 2.0 @ELEGOO MARS 5",
+			"sub_path": "sla_material/Elegoo Water Washable Resin 2.0 @ELEGOO MARS 5.json"
+		},
+		{
+			"name": "Elegoo Water Washable Resin 2.0 @ELEGOO MARS 5 ULTRA",
+			"sub_path": "sla_material/Elegoo Water Washable Resin 2.0 @ELEGOO MARS 5 ULTRA.json"
+		},
+		{
+			"name": "Elegoo Water Washable Resin 2.0 @ELEGOO SATURN",
+			"sub_path": "sla_material/Elegoo Water Washable Resin 2.0 @ELEGOO SATURN.json"
+		},
+		{
+			"name": "Elegoo Water Washable Resin 2.0 @ELEGOO SATURN 3",
+			"sub_path": "sla_material/Elegoo Water Washable Resin 2.0 @ELEGOO SATURN 3.json"
+		},
+		{
+			"name": "Elegoo Water Washable Resin 2.0 @ELEGOO SATURN 3 ULTRA",
+			"sub_path": "sla_material/Elegoo Water Washable Resin 2.0 @ELEGOO SATURN 3 ULTRA.json"
+		},
+		{
+			"name": "Elegoo Water Washable Resin 2.0 @ELEGOO SATURN 4",
+			"sub_path": "sla_material/Elegoo Water Washable Resin 2.0 @ELEGOO SATURN 4.json"
+		},
+		{
+			"name": "Elegoo Water Washable Resin 2.0 @ELEGOO SATURN 4 ULTRA",
+			"sub_path": "sla_material/Elegoo Water Washable Resin 2.0 @ELEGOO SATURN 4 ULTRA.json"
+		},
+		{
+			"name": "Elegoo Water Washable Resin 2.0 @ELEGOO SATURN 4 ULTRA 16K",
+			"sub_path": "sla_material/Elegoo Water Washable Resin 2.0 @ELEGOO SATURN 4 ULTRA 16K.json"
 		}
 	]
 }

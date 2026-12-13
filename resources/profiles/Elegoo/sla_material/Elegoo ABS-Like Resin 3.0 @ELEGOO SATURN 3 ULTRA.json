@@ -1,0 +1,17 @@
+{
+	"type": "sla_material",
+	"name": "Elegoo ABS-Like Resin 3.0 @ELEGOO SATURN 3 ULTRA",
+	"inherits": "common ELEGOO RESIN",
+	"from": "system",
+	"instantiation": "true",
+	"compatible_printers_condition": "printer_model==\"Elegoo Saturn 3 Ultra\"",
+	"material_type": "ABS-Like",
+	"initial_exposure_time": "32.5",
+	"exposure_time": "3",
+	"wait_before_exposure": "1",
+	"lift_distance": "7",
+	"bottom_lift_distance": "7",
+	"lift_speed": "90",
+	"bottom_lift_speed": "90",
+	"retract_speed": "90"
+}

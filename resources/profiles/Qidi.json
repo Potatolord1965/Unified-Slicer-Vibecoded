@@ -1,6 +1,6 @@
 {
 	"name": "Qidi",
-	"version": "02.04.00.22",
+	"version": "02.04.00.23",
 	"force_update": "0",
 	"description": "Qidi configurations",
 	"machine_model_list": [
@@ -8367,6 +8367,14 @@
 		{
 			"name": "0.05 Normal @QIDI",
 			"sub_path": "sla_print/0.05 Normal @QIDI.json"
+		},
+		{
+			"name": "0.025 Ultra Detail @QIDI",
+			"sub_path": "sla_print/0.025 Ultra Detail @QIDI.json"
+		},
+		{
+			"name": "0.035 Detail @QIDI",
+			"sub_path": "sla_print/0.035 Detail @QIDI.json"
 		}
 	],
 	"sla_material_list": [
