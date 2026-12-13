@@ -21723,9 +21723,9 @@ void Plater::add_support_at(int obj_idx, int volume_idx, int instance_idx, const
     volume->supported_facets.set(selector);
     sidebar().obj_list()->update_info_items(size_t(obj_idx));
     // A support removed near here would otherwise cut the new support out again.
-    const Vec3d     world = trafo * hit.cast<double>();
+    const Vec3d     hit_world     = trafo * hit.cast<double>();
     Transform3d     removal_trafo = Transform3d::Identity();
-    const std::vector<Vec3d> points = get_view3D_canvas3D()->get_support_preview().print_points(object->id(), world, removal_trafo);
+    const std::vector<Vec3d> points = get_view3D_canvas3D()->get_support_preview().print_points(object->id(), hit_world, removal_trafo);
     if (!points.empty() && object->config.has("support_removed_segments")) {
         const double reach = 0.5 * size + 3.;
         const std::string value = support_removals_filter(support_removed_segments(*object), removal_trafo,
