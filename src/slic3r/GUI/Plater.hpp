@@ -663,8 +663,11 @@ public:
     // Brings back every removed segment on the plate.
     void reset_support_removals();
     bool has_support_removals() const;
-    // Paints support enforcement, `size` mm across, on the model surface under the mouse.
-    void add_support_at(int obj_idx, int volume_idx, int instance_idx, const Vec2d &mouse_pos, double size);
+    // FFF: paints support enforcement, `size` mm across, on the model surface under the mouse.
+    // Resin: a support tip, on the model under the mouse. `world` is where the volume is drawn.
+    void add_support_at(int obj_idx, int volume_idx, int instance_idx, const Transform3d &world, const Vec2d &mouse_pos, double size);
+    // Resin: removes support tip `point` of an object; its support is rebuilt without it.
+    void remove_sla_support_point(ObjectID model_object_id, size_t point);
     // A slice the person asked for that threw on this (main) thread: the usual slicing error
     // (notification + "slice" diagnostics), not a crash (UiException). Fatal kinds are rethrown.
     void show_slice_exception(std::exception_ptr e);

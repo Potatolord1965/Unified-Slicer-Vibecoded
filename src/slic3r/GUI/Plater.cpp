@@ -11538,10 +11538,16 @@ unsigned int Plater::priv::update_background_process(bool force_validation, bool
 
     // Objects whose supports are generated now; edited supports that Prepare changes are edited again.
     std::vector<ObjectID> supported_before;
-    if (printer_technology == ptFFF && !m_support_step)
-        for (const PrintObject *object : background_process.fff_print()->objects())
-            if (object->is_step_done(posSupportMaterial))
-                supported_before.push_back(object->model_object()->id());
+    if (!m_support_step) {
+        if (printer_technology == ptFFF) {
+            for (const PrintObject *object : background_process.fff_print()->objects())
+                if (object->is_step_done(posSupportMaterial))
+                    supported_before.push_back(object->model_object()->id());
+        } else
+            for (const SLAPrintObject *object : background_process.sla_print()->objects())
+                if (object->is_step_done(slaposSupportTree))
+                    supported_before.push_back(object->model_object()->id());
+    }
 
     Print::ApplyStatus invalidated;
     const auto& preset_bundle = wxGetApp().preset_bundle;
@@ -11565,11 +11571,16 @@ unsigned int Plater::priv::update_background_process(bool force_validation, bool
     if (!supported_before.empty()) {
         std::vector<ObjectID> changed;
         for (const ObjectID id : supported_before) {
-            const PrintObject *object = nullptr;
-            for (const PrintObject *candidate : background_process.fff_print()->objects())
-                if (candidate->model_object()->id() == id)
-                    object = candidate;
-            if (object == nullptr || !object->is_step_done(posSupportMaterial))
+            bool still_done = false;
+            if (printer_technology == ptFFF) {
+                for (const PrintObject *object : background_process.fff_print()->objects())
+                    if (object->model_object()->id() == id)
+                        still_done = object->is_step_done(posSupportMaterial);
+            } else
+                for (const SLAPrintObject *object : background_process.sla_print()->objects())
+                    if (object->model_object()->id() == id)
+                        still_done = object->is_step_done(slaposSupportTree);
+            if (!still_done)
                 changed.push_back(id);
         }
         if (!changed.empty())
@@ -11579,7 +11590,9 @@ unsigned int Plater::priv::update_background_process(bool force_validation, bool
 
     // The support preview shows the supports of one print state; any change to them (or another plate) hides it.
     if (SupportPreview &support_preview = view3D->get_canvas3d()->get_support_preview();
-        !support_preview.empty() && (printer_technology != ptFFF || support_preview.is_stale(*background_process.fff_print()))) {
+        !support_preview.empty() && (support_preview.is_sla() != (printer_technology == ptSLA) ||
+                                     (printer_technology == ptFFF ? support_preview.is_stale(*background_process.fff_print()) :
+                                                                    support_preview.is_stale(*background_process.sla_print())))) {
         support_preview.clear();
         view3D->get_canvas3d()->set_as_dirty();
     }
@@ -21483,10 +21496,11 @@ void Plater::reslice()
 
 void Plater::preview_supports()
 {
-    if (printer_technology() != ptFFF || p->m_is_slicing)
+    if (p->m_is_slicing)
         return;
+    const bool sla = printer_technology() == ptSLA;
     // Same refusals as reslice(): invalid data, a broken mixed filament, an editing gizmo, missing plugins.
-    if (p->process_completed_with_error == p->partplate_list.get_curr_plate_index() || sidebar().has_broken_mixed_filament() ||
+    if (p->process_completed_with_error == p->partplate_list.get_curr_plate_index() || (!sla && sidebar().has_broken_mixed_filament()) ||
         get_view3D_canvas3D()->get_gizmos_manager().is_in_editing_mode(true) || refresh_missing_plugin_block())
         return;
     unsigned timeout_ms = 10000;
@@ -21500,13 +21514,20 @@ void Plater::preview_supports()
     if ((state & priv::UPDATE_BACKGROUND_PROCESS_INVALID) != 0 || p->background_process.empty())
         return;
 
-    if (p->background_process.fff_print()->is_step_done(posSupportMaterial)) {
+    bool done = true;
+    if (sla) {
+        for (const SLAPrintObject *object : p->background_process.sla_print()->objects())
+            done &= object->is_step_done(slaposPad);
+    } else
+        done = p->background_process.fff_print()->is_step_done(posSupportMaterial);
+    if (done) {
         // Supports are current (a finished slice, or an earlier preview): nothing to compute.
         p->show_support_preview();
         return;
     }
     PrintBase::TaskParams task;
-    task.to_object_step = int(posSupportMaterial);
+    // Resin: up to the pad, for every object (see SLAPrint::support_preview_run()).
+    task.to_object_step = sla ? int(slaposPad) : int(posSupportMaterial);
     p->background_process.set_task(task);
     if (p->restart_background_process(state | priv::UPDATE_BACKGROUND_PROCESS_FORCE_RESTART)) {
         p->m_is_slicing          = true;
@@ -21521,10 +21542,6 @@ void Plater::enter_support_step()
 {
     if (p->m_support_step)
         return;
-    if (printer_technology() != ptFFF) {
-        p->notification_manager->push_notification(_u8L("Resin supports are edited with the support points tool in Prepare."));
-        return;
-    }
     p->m_support_step = true;
     exit_gizmo();
     get_view3D_canvas3D()->set_support_step(true);
@@ -21557,6 +21574,12 @@ void Plater::priv::clear_support_edits(const std::vector<ObjectID> &model_object
         if (!selected(*object))
             continue;
         cleared |= object->config.erase("support_removed_segments");
+        if (object->sla_points_status == sla::PointsStatus::UserModified) {
+            // Resin: back to generated tips.
+            object->sla_support_points.clear();
+            object->sla_points_status = sla::PointsStatus::NoPoints;
+            cleared = true;
+        }
         for (ModelVolume *volume : object->volumes)
             if (auto it = m_support_paint_before.find(volume->id()); it != m_support_paint_before.end()) {
                 volume->supported_facets.set_data(std::move(it->second));
@@ -21619,26 +21642,40 @@ void Plater::remove_support_segment(ObjectID model_object_id, const Transform3d 
 
 void Plater::reset_support_removals()
 {
-    bool any = false;
-    for (const ModelObject *object : p->model.objects)
-        any |= object->config.has("support_removed_segments");
-    if (!any)
+    if (!has_support_removals())
         return;
     TakeSnapshot snapshot(this, _u8L("Restore removed supports"));
-    for (ModelObject *object : p->model.objects)
+    for (ModelObject *object : p->model.objects) {
         object->config.erase("support_removed_segments");
+        // Resin: the generated tips come back, without the ones added.
+        if (object->sla_points_status == sla::PointsStatus::UserModified) {
+            object->sla_support_points.clear();
+            object->sla_points_status = sla::PointsStatus::NoPoints;
+        }
+    }
     preview_supports();
 }
 
 bool Plater::has_support_removals() const
 {
     for (const ModelObject *object : p->model.objects)
-        if (object->config.has("support_removed_segments"))
+        if (object->config.has("support_removed_segments") || object->sla_points_status == sla::PointsStatus::UserModified)
             return true;
     return false;
 }
 
-void Plater::add_support_at(int obj_idx, int volume_idx, int instance_idx, const Vec2d &mouse_pos, double size)
+void Plater::remove_sla_support_point(ObjectID model_object_id, size_t point)
+{
+    ModelObject *object = model_object_by_id(p->model, model_object_id);
+    if (object == nullptr || object->sla_points_status == sla::PointsStatus::NoPoints || point >= object->sla_support_points.size())
+        return;
+    TakeSnapshot snapshot(this, _u8L("Remove support"));
+    object->sla_support_points.erase(object->sla_support_points.begin() + std::ptrdiff_t(point));
+    object->sla_points_status = sla::PointsStatus::UserModified;
+    preview_supports();
+}
+
+void Plater::add_support_at(int obj_idx, int volume_idx, int instance_idx, const Transform3d &world, const Vec2d &mouse_pos, double size)
 {
     if (obj_idx < 0 || size_t(obj_idx) >= p->model.objects.size())
         return;
@@ -21652,13 +21689,27 @@ void Plater::add_support_at(int obj_idx, int volume_idx, int instance_idx, const
     // Paint support enforcement on the surface under the cursor, as the support painting tool's sphere brush
     // would: the generator then decides whether the new support joins a nearby tree or stands on its own.
     const ModelInstance &instance = *object->instances[size_t(instance_idx)];
-    const Transform3d    trafo    = instance.get_matrix() * volume->get_matrix();
+    // Where the volume is drawn: a resin object stands on its supports.
+    const Transform3d   &trafo    = world;
     const Camera        &camera   = get_camera();
     MeshRaycaster        raycaster(volume->mesh());
     Vec3f                hit, normal;
     size_t               facet = 0;
     if (!raycaster.unproject_on_mesh(mouse_pos, trafo, camera, hit, normal, nullptr, &facet))
         return;
+    if (printer_technology() == ptSLA) {
+        // Resin: a support tip where the model was clicked; the tree is rebuilt to reach it from the pad or a
+        // nearby branch.
+        if (object->sla_points_status == sla::PointsStatus::NoPoints)
+            return;
+        const auto *head = wxGetApp().preset_bundle->sla_prints.get_edited_preset().config.option<ConfigOptionFloat>("support_head_front_diameter");
+        const float radius = head != nullptr ? float(0.5 * head->value) : 0.2f;
+        TakeSnapshot snapshot(this, _u8L("Add support"));
+        object->sla_support_points.emplace_back((volume->get_matrix() * hit.cast<double>()).cast<float>(), radius, false);
+        object->sla_points_status = sla::PointsStatus::UserModified;
+        preview_supports();
+        return;
+    }
     const Vec3f      camera_pos = (trafo.inverse() * camera.get_position()).cast<float>();
     TriangleSelector selector(volume->mesh());
     selector.deserialize(volume->supported_facets.get_data());
@@ -21695,6 +21746,34 @@ void Plater::add_support_at(int obj_idx, int volume_idx, int instance_idx, const
 void Plater::priv::show_support_preview()
 {
     GLCanvas3D *canvas = view3D->get_canvas3d();
+    if (printer_technology == ptSLA) {
+        // Resin: the editor edits the support tips. Copy the generated ones to the model, so that an edit
+        // starts from them, and show the support trees as the 3D scene does once tips are on the model.
+        const SLAPrint &print = *background_process.sla_print();
+        for (const SLAPrintObject *object : print.objects()) {
+            ModelObject *model_object = nullptr;
+            for (ModelObject *candidate : model.objects)
+                if (candidate->id() == object->model_object()->id())
+                    model_object = candidate;
+            if (model_object == nullptr || model_object->sla_points_status == sla::PointsStatus::UserModified ||
+                !object->is_step_done(slaposSupportPoints))
+                continue;
+            const auto to_object = object->trafo().inverse().cast<float>();
+            model_object->sla_support_points = object->get_support_points();
+            for (sla::SupportPoint &point : model_object->sla_support_points)
+                point.pos = to_object * point.pos;
+            model_object->sla_points_status = sla::PointsStatus::AutoGenerated;
+        }
+        // Reads the tips just set, which apply() takes over without invalidating anything.
+        update_background_process();
+        view3D->reload_scene(false);
+        if (!canvas->get_support_preview().build_sla(print)) {
+            canvas->get_support_preview().set_edit_mode(SupportPreview::EditMode::None);
+            notification_manager->push_notification(_u8L("No supports will be generated on this plate."));
+        }
+        canvas->set_as_dirty();
+        return;
+    }
     // The support editor panel over the view says what the supports are for.
     if (!canvas->get_support_preview().build(*background_process.fff_print())) {
         canvas->get_support_preview().set_edit_mode(SupportPreview::EditMode::None);
