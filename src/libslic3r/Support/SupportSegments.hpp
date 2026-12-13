@@ -7,6 +7,7 @@
 #include "../BoundingBox.hpp"
 #include "../ExPolygon.hpp"
 #include "../Point.hpp"
+#include "../libslic3r.h"
 
 #include <cstddef>
 #include <functional>

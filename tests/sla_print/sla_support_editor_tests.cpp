@@ -29,6 +29,12 @@ DynamicPrintConfig resin_config()
     return config;
 }
 
+// SLAPrint::is_step_done() takes object steps; the print's own steps are on its base.
+bool rasterized(const SLAPrint &print)
+{
+    return static_cast<const PrintBaseWithState<SLAPrintStep, slapsCount> &>(print).is_step_done(slapsRasterize);
+}
+
 } // namespace
 
 TEST_CASE("A resin support preview stops after the supports and the next slice continues", "[SLASupportEditor]")
@@ -49,14 +55,14 @@ TEST_CASE("A resin support preview stops after the supports and the next slice c
     const SLAPrintObject &object = *print.objects().front();
     REQUIRE(object.is_step_done(slaposSupportTree));
     REQUIRE(object.is_step_done(slaposPad));
-    REQUIRE_FALSE(print.is_step_done(slapsRasterize));
+    REQUIRE_FALSE(rasterized(print));
     const size_t points = object.get_support_points().size();
     REQUIRE(points > 1);
 
     // The request is used up: the next run rasterizes, from the supports already there.
     print.process();
     CHECK_FALSE(print.support_preview_run());
-    CHECK(print.is_step_done(slapsRasterize));
+    CHECK(rasterized(print));
     CHECK(object.get_support_points().size() == points);
 }
 
