@@ -232,6 +232,33 @@ TEST_CASE("Anycubic layer bounds come from the encoded image", "[sla_archive]")
     CHECK(!anycubic_layer_bounds(empty.data(), empty.size(), w, x0, y0, x1, y1));
 }
 
+TEST_CASE("Halot X1 pixel pairs round-trip", "[sla_archive]")
+{
+    const size_t         w = 400, h = 3;
+    std::vector<uint8_t> px(w * h, 0);
+    std::fill(px.begin() + 10, px.begin() + 390, uint8_t(0xFF)); // a run of 190 pairs: two repeat groups
+    px[w + 5] = 0x80;                                              // a pair of different grays
+    const std::vector<uint8_t> rle = cxdlpv4_encode_pixel_pairs(px.data(), w, h);
+    // Decode: a unit byte with the high bit, then its extra repeats in 7-bit groups.
+    std::vector<uint8_t> out;
+    for (size_t i = 0; i < rle.size();) {
+        const uint8_t unit = rle[i++];
+        REQUIRE((unit & 0xC0) == 0x80);
+        size_t repeat = 0;
+        while (i < rle.size() && (rle[i] & 0x80) == 0)
+            repeat = (repeat << 7) | rle[i++];
+        for (size_t k = 0; k <= repeat; ++k) {
+            out.push_back(uint8_t(unit & 0x7));
+            out.push_back(uint8_t((unit >> 3) & 0x7));
+        }
+    }
+    std::vector<uint8_t> expected(px.size());
+    std::transform(px.begin(), px.end(), expected.begin(), [](uint8_t v) { return uint8_t(v >> 5); });
+    CHECK(out == expected);
+    CHECK(rle[0] == 0x80); // the first row starts with 5 black pairs
+    CHECK(rle[1] == 4);
+}
+
 TEST_CASE("CXDLPv4 checksum is CRC-32 started at 0 and not inverted", "[sla_archive]")
 {
     const std::string          text = "123456789";

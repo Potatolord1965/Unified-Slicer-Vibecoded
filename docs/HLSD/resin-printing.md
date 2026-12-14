@@ -125,7 +125,7 @@ rasterized layers and writes the file:
 | `goo` | Elegoo Mars 4/5, Saturn 3/4 and their Ultra models, Phrozen Sonic Mini 8K S | `ElegooGOOArchive`, from Elegoo's GOO spec (version 3) |
 | `cxdlp` | Creality Halot One, Sky, Lite, Sky Plus, Ray, Max | `CrealityCXDLPArchive` (version 3), after UVtools' implementation: big endian, each layer as vertical lines of one gray value, CRC-32 at the end |
 | `goo5` | Elegoo Jupiter 2 | `ElegooGOO5Archive`, after UVtools' GooV5File (version 5.1): little endian, the V3 header followed by index tables for layer records, layer images and the resin, each layer cut into two vertical halves of 3-bit gray VUF runs, an MD5 of the file at the end |
-| `cxdlpv4` | Creality Halot Mage, Mage Pro | `CrealityCXDLPv4Archive` (version 4), after UVtools: a CXDLP magic over a Chitubox-like little-endian layout with 7-bit run-length layers, unencrypted, two-stage motion and waits per layer, CRC-32 (started at 0, not inverted) at the end |
+| `cxdlpv4` | Creality Halot Mage, Mage Pro, X1 | `CrealityCXDLPv4Archive` (version 4), after UVtools: a CXDLP magic over a Chitubox-like little-endian layout with 7-bit run-length layers (on the X1, whose 15120 x 6230 display UVtools also keys on, rows of 3-bit gray pixel pairs), unencrypted, two-stage motion and waits per layer, CRC-32 (started at 0, not inverted) at the end |
 | `ctb` | Phrozen Sonic Mini 4K, Sonic 4K, Sonic Mighty 4K, Creality LD-002H, LD-006, Elegoo Saturn, QIDI I-Box Mono, Peopoly Phenom Noir | `ChituboxCTBArchive` (version 3), after UVtools: 7-bit run-length layers with a per-file XOR scramble key, not the encrypted v4+ format |
 
 The output name always ends in the format's extension (`sla_archive_fix_extension`), because printers
@@ -150,8 +150,7 @@ export as before. The print time estimate uses the same reduced settings.
 Tilting-vat printers (Elegoo Saturn 4 Ultra, Mars 5 Ultra) peel by tilting the vat, so their resin profile
 stores only a token lift of 0.05 mm.
 
-Encrypted formats (Chitubox `.ctb` v4+, newer Elegoo and Anycubic Ultra printers) are not written, nor is
-the Halot X1's pixel-pair layer encoding.
+Encrypted formats (Chitubox `.ctb` v4+, newer Elegoo and Anycubic Ultra printers) are not written.
 
 ## Projects
 

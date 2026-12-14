@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <regex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -39,11 +40,19 @@ constexpr uint32_t     LAYER_DEF_SIZE    = 40;
 constexpr uint32_t     LAYER_DEF_EX_SIZE = 44;
 constexpr float        LIGHT_PWM         = 255.f;
 
+// The Halot X1 (15120 x 6230) reads its layers as pixel pairs, the other printers as Chitubox runs.
+bool uses_pixel_pairs(const SLAPrinterConfig &cfg) { return cfg.display_pixels_x.getInt() == 15120 && cfg.display_pixels_y.getInt() == 6230; }
+
 struct CXDLPv4RasterEncoder
 {
+    bool pixel_pairs = false;
+
     sla::EncodedRaster operator()(const void *ptr, size_t w, size_t h, size_t num_components)
     {
-        return sla::EncodedRaster(ctb_encode_layer(static_cast<const uint8_t *>(ptr), w * h * num_components), "cxdlpv4");
+        const auto *px = static_cast<const uint8_t *>(ptr);
+        return sla::EncodedRaster(pixel_pairs ? cxdlpv4_encode_pixel_pairs(px, w * num_components, h) :
+                                                ctb_encode_layer(px, w * h * num_components),
+                                  "cxdlpv4");
     }
 };
 
@@ -78,9 +87,35 @@ uint32_t cxdlpv4_checksum(const std::vector<uint8_t> &data)
     return sum;
 }
 
+std::vector<uint8_t> cxdlpv4_encode_pixel_pairs(const uint8_t *pixels, size_t width, size_t height)
+{
+    std::vector<uint8_t> out;
+    const size_t         units = width / 2;
+    auto unit_at = [](const uint8_t *row, size_t u) { return uint8_t(0x80 | (row[2 * u] >> 5) | ((row[2 * u + 1] >> 5) << 3)); };
+    for (size_t y = 0; y < height; ++y) {
+        const uint8_t *row = pixels + y * width;
+        for (size_t u = 0; u < units;) {
+            const uint8_t value = unit_at(row, u);
+            size_t        count = 1;
+            while (u + count < units && unit_at(row, u + count) == value)
+                ++count;
+            out.push_back(value);
+            // The repeat count after the unit, in big-endian 7-bit groups.
+            const size_t repeat = count - 1;
+            int          groups = 0;
+            for (size_t rest = repeat; rest != 0; rest >>= 7)
+                ++groups;
+            for (int g = groups - 1; g >= 0; --g)
+                out.push_back(uint8_t((repeat >> (7 * g)) & 0x7F));
+            u += count;
+        }
+    }
+    return out;
+}
+
 std::unique_ptr<sla::RasterBase> CrealityCXDLPv4Archive::create_raster() const { return create_sla_display_raster(m_cfg); }
 
-sla::RasterEncoder CrealityCXDLPv4Archive::get_encoder() const { return CXDLPv4RasterEncoder{}; }
+sla::RasterEncoder CrealityCXDLPv4Archive::get_encoder() const { return CXDLPv4RasterEncoder{uses_pixel_pairs(m_cfg)}; }
 
 void CrealityCXDLPv4Archive::apply(const SLAPrinterConfig &cfg)
 {
@@ -101,7 +136,9 @@ void CrealityCXDLPv4Archive::export_print(const std::string    &fname,
     const auto              layer_count = uint32_t(m_layers.size());
     const MSLAPrintSettings s           = msla_print_settings(print, layer_count);
     const auto             *model_opt   = print.full_print_config().option<ConfigOptionString>("printer_model");
-    const std::string       machine     = cxdlp_printer_code(model_opt != nullptr ? model_opt->value : std::string());
+    const std::string       model       = model_opt != nullptr ? model_opt->value : std::string();
+    // The X1 is stored under the name Creality's slicer writes, the others under their CL code.
+    const std::string machine = std::regex_search(model, std::regex("HALOT[- ]?X1", std::regex::icase)) ? "HALOT-X1" : cxdlp_printer_code(model);
 
     MSLABuffer out(false);
     // The magic, version and printer model are big endian, the rest little endian.

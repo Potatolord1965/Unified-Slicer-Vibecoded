@@ -1,6 +1,6 @@
 {
 	"name": "Creality",
-	"version": "02.03.02.92",
+	"version": "02.03.02.93",
 	"force_update": "0",
 	"description": "Creality configurations",
 	"machine_model_list": [
@@ -195,6 +195,10 @@
 		{
 			"name": "Creality Halot Sky Plus CL-92",
 			"sub_path": "machine/Creality Halot Sky Plus CL-92.json"
+		},
+		{
+			"name": "Creality Halot X1",
+			"sub_path": "machine/Creality Halot X1.json"
 		},
 		{
 			"name": "Creality Hi",
@@ -5567,6 +5571,10 @@
 			"sub_path": "machine/Creality Halot Sky Plus CL-92 resin.json"
 		},
 		{
+			"name": "Creality Halot X1 resin",
+			"sub_path": "machine/Creality Halot X1 resin.json"
+		},
+		{
 			"name": "Creality LD-002H resin",
 			"sub_path": "machine/Creality LD-002H resin.json"
 		},
@@ -5613,6 +5621,10 @@
 		{
 			"name": "Generic Standard Resin @CREALITY HALOT",
 			"sub_path": "sla_material/Generic Standard Resin @CREALITY HALOT.json"
+		},
+		{
+			"name": "Generic Standard Resin @CREALITY HALOT X1",
+			"sub_path": "sla_material/Generic Standard Resin @CREALITY HALOT X1.json"
 		},
 		{
 			"name": "Generic Standard Resin @CREALITY LD",
