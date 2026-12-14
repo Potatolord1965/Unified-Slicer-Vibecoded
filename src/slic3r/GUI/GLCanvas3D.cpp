@@ -12584,7 +12584,7 @@ void GLCanvas3D::_render_sla_print_info() const
     if (m_canvas_type != ECanvasType::CanvasPreview || !m_render_preview || current_printer_technology() != ptSLA)
         return;
     const SLAPrint *print = sla_print();
-    if (print == nullptr || !print->is_step_done(slapsMergeSlicesAndEval) || print->print_layers().empty())
+    if (print == nullptr || !static_cast<const PrintBaseWithState<SLAPrintStep, slapsCount> *>(print)->is_step_done(slapsMergeSlicesAndEval) || print->print_layers().empty())
         return;
 
     const SLAPrintEstimate estimate = sla_print_estimate(*print);
