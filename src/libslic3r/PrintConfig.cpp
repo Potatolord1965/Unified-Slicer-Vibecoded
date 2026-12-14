@@ -8997,6 +8997,13 @@ void PrintConfigDef::init_fff_params()
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionFloat(0.2));
 
+    // Support editor: the support segments the person removed, kept with the object (see
+    // Support/SupportSegments.hpp). Edited only from the support preview, never shown as a setting.
+    def = this->add("support_removed_segments", coString);
+    def->category = L("Support");
+    def->mode = comDevelop;
+    def->set_default_value(new ConfigOptionString(""));
+
     def = this->add("enforce_support_layers", coInt);
     //def->label = L("Enforce support for the first");
     def->category = L("Support");

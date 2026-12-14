@@ -1265,7 +1265,8 @@ void MainFrame::update_layout()
         }
 #endif
         m_tabpanel->InsertPage(prepare_pos, TAB_ID_PREPARE, m_plater, _L("Prepare"), "tab_3d_active");
-        m_tabpanel->InsertPage(prepare_pos + 1, TAB_ID_PREVIEW, m_plater, _L("Preview"), "tab_preview_active");
+        m_tabpanel->InsertPage(prepare_pos + 1, TAB_ID_SUPPORTS, m_plater, _L("Supports"), "tab_3d_active");
+        m_tabpanel->InsertPage(prepare_pos + 2, TAB_ID_PREVIEW, m_plater, _L("Preview"), "tab_preview_active");
         m_main_sizer->Add(m_tabpanel, 1, wxEXPAND | wxTOP, 0);
 
         m_tabpanel->Bind(wxCUSTOMEVT_NOTEBOOK_SEL_CHANGED, [this](wxCommandEvent& evt)
@@ -1537,8 +1538,16 @@ void MainFrame::init_tabpanel() {
         wxWindow* panel = m_tabpanel->GetCurrentPage();
         //wxString page_text = m_tabpanel->GetPageText(sel);
         m_last_selected_tab = m_tabpanel->GetSelectedPageName();
+        // Support editing lasts while its tab is shown.
+        if (m_plater != nullptr && m_last_selected_tab != TAB_ID_SUPPORTS)
+            m_plater->leave_support_step();
         if (panel == m_plater) {
-            if (m_last_selected_tab == TAB_ID_PREPARE) {
+            if (m_last_selected_tab == TAB_ID_SUPPORTS) {
+                wxPostEvent(m_plater, SimpleEvent(EVT_GLVIEWTOOLBAR_3D));
+                // After the 3D view is shown.
+                CallAfter([this] { m_plater->enter_support_step(); });
+            }
+            else if (m_last_selected_tab == TAB_ID_PREPARE) {
                 wxPostEvent(m_plater, SimpleEvent(EVT_GLVIEWTOOLBAR_3D));
                 m_param_panel->OnActivate();
             }
@@ -2442,22 +2451,14 @@ wxBoxSizer* MainFrame::create_side_tools()
                 });
             m_slice_option_pop_up->append_button(slice_all_btn);
             m_slice_option_pop_up->append_button(slice_plate_btn);
-            // Support preview (FFF): supports of the current plate in Prepare before the full slice.
-            if (m_plater->printer_technology() == ptFFF) {
-                const bool shown = m_plater->has_support_preview();
-                SideButton* support_preview_btn = new SideButton(m_slice_option_pop_up, shown ? _L("Hide support preview") : _L("Preview supports"), "");
+            // Support editing (FFF): the Supports step, before the full slice.
+            if (m_plater->printer_technology() == ptFFF && m_tabpanel->GetSelectedPageName() != TAB_ID_SUPPORTS) {
+                SideButton* support_preview_btn = new SideButton(m_slice_option_pop_up, _L("Edit supports"), "");
                 support_preview_btn->SetCornerRadius(0);
-                support_preview_btn->Bind(wxEVT_BUTTON, [this, shown](wxCommandEvent&) {
+                support_preview_btn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
                     if (m_slice_option_pop_up)
                         m_slice_option_pop_up->Dismiss();
-                    if (shown)
-                        m_plater->hide_support_preview();
-                    else {
-                        // The supports are drawn in Prepare.
-                        m_tabpanel->SelectPageByName(TAB_ID_PREPARE);
-                        m_plater->exit_gizmo();
-                        m_plater->preview_supports();
-                    }
+                    m_tabpanel->SelectPageByName(TAB_ID_SUPPORTS);
                 });
                 m_slice_option_pop_up->append_button(support_preview_btn);
             }

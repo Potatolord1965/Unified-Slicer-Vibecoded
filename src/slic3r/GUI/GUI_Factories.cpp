@@ -309,7 +309,9 @@ SettingsFactory::Bundle SettingsFactory::get_bundle(const DynamicPrintConfig* co
     if (is_layer_settings)
         full_current_opts.push_back("layer_height");
     for (int i = opt_keys.size() - 1; i >= 0; --i)
-        if (find(full_current_opts.begin(), full_current_opts.end(), opt_keys[i]) == full_current_opts.end())
+        // support_removed_segments is the support editor's data, edited from the support preview only.
+        if (find(full_current_opts.begin(), full_current_opts.end(), opt_keys[i]) == full_current_opts.end() ||
+            opt_keys[i] == "support_removed_segments")
             opt_keys.erase(opt_keys.begin() + i);
 
     if (opt_keys.empty())

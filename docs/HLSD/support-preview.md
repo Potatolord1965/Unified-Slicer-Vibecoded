@@ -1,19 +1,26 @@
 # Support preview
 
-The support preview shows the supports an FFF print will get, as 3D bodies in the Prepare view, before the
-plate is sliced to G-code, and lets the person remove whole supports or add support by clicking, without the
-paint tool.
+The **Supports** tab, a step between Prepare and Preview, shows the supports an FFF print will get as 3D bodies
+before the plate is sliced to G-code, and lets the person remove single branches or columns of the generated support, or
+add support by clicking the model.
 
 ## What it does
 
-The Slice button's dropdown has **Preview supports** (FFF printers only). It runs the current plate's slicing
-pipeline through the support step and stops. The supports are drawn in translucent green over the model in
-Prepare, with a panel saying that slicing the plate continues from them. The same entry then reads
-**Hide support preview**.
+Opening the Supports tab (or **Edit supports** in the Slice button's dropdown) runs the current plate's slicing
+pipeline through the support step and stops. The supports are drawn in translucent green over the model on the
+Prepare canvas. The model can't be changed in this step: selection, moving, gizmos, the toolbars, the sidebar
+and model keys are off, while the view can still be turned and panned. Leaving the tab hides the supports.
 
-A panel over the view switches between **View**, **Remove** and **Add**. In Remove, the support under the
-cursor turns orange and a click removes it. In Add, a click on the model adds support there, with a size slider.
-After each edit the supports are recomputed and drawn again.
+The edits belong to the model as it was when they were made. A change made back in Prepare that changes an
+object's supports (geometry, settings, painting) drops that object's edits, with a notification, so the Supports
+step has to be done again. Moving an object does not change its supports, so its edits stay.
+
+A panel over the view switches between **View**, **Remove** and **Add**. In Remove, the segment under the cursor
+(a tree branch between two forks, or a column of normal support) turns orange together with everything that
+rests only on it, and a click removes all of that: removing a base branch removes the branches growing from it,
+and removing a trunk removes its tree. Other supports are untouched, even next to it. In Add, a click on the
+model paints support enforcement there, with a size slider. **Restore removed supports** brings every removed
+segment back. After each edit the supports are recomputed and drawn again.
 
 Slicing the plate afterwards does not redo that work: the object steps are cached, so the slice runs only the
 wipe tower, skirt/brim and G-code export.
@@ -33,25 +40,42 @@ wipe tower, skirt/brim and G-code export.
   preview task, or shows the supports at once when the support step is already done. On completion a preview
   never makes the plate's slice valid; `Plater::priv::show_support_preview()` builds the drawing.
   `reslice()` stops a running preview (ignoring its stale completion event) and hides the drawing.
-- **Drawing (`SupportPreview`).** Owned by the Prepare canvas. It copies every support layer's extrusions
-  into GL models once, on the UI thread while the worker is idle, so drawing never reads the `Print`.
-  After each `Print::apply()` the Plater drops it if it is stale: another plate's print, objects added or
-  removed, an instance moved, or the support step invalidated. The support painting gizmo hides it,
-  because that gizmo draws its own support preview.
-- **Clusters.** `SupportPreview::build()` splits each object's support into connected clusters: islands of
-  consecutive support layers that overlap belong together (union-find), so a column of normal support or a
-  whole tree is one cluster. The raft is left out, because it would join everything. Each extrusion goes to
-  the island it starts in. Picking casts the mouse ray against each cluster's layer footprints.
-- **Edits are support modifiers.** Remove adds a support blocker box over the cluster's bounds, reaching
-  2 mm above its top so it covers the overhang the cluster holds up. Add puts a support enforcer cube at the
-  clicked point. Both are ordinary `SUPPORT_BLOCKER`/`SUPPORT_ENFORCER` volumes: every generator honours
-  them, projects save them, undo covers them, and they show in the object list where they can be edited or
-  deleted. No new engine code or file data was needed.
+- **Drawing (`SupportPreview`).** Owned by the Prepare canvas. It copies every object's support into solid GL
+  bodies once, on the UI thread while the worker is idle, so drawing never reads the `Print`: each support
+  island becomes a slab from the layer's bottom to its top. After each `Print::apply()` the Plater drops it if
+  it is stale: another plate's print, objects added or removed, an instance moved, or the support step
+  invalidated. The support painting gizmo hides it, because that gizmo draws its own support preview.
+- **Segments (`Support/SupportSegments`).** `SupportIslandGraph` links each island of a support layer to the
+  islands it overlaps on the layers below and above. The raft is left out, because it would join everything.
+  A segment is a chain of islands where each rests on one island that holds up nothing else; a fork or a
+  merge starts a new segment. Removing a segment removes its islands and every island above whose islands
+  below are all removed. Picking casts the mouse ray against the top of each island.
+- **Removals are object data.** A removal is recorded as a seed, the bottom of the removed segment (print Z and
+  a point, in the object's print coordinates), in the hidden object option `support_removed_segments`. Being
+  an object option, it is saved in projects, covered by undo, and invalidates only the support step. After
+  the generator runs, `apply_support_removals()` rebuilds the graph, finds each seed's island (within 2 mm,
+  since regenerated support can move a little), and cuts the removed islands' extrusions and areas out of
+  the support layers. The rest of the support is exactly as generated.
+- **The step.** `TAB_ID_SUPPORTS` shows the Plater like Prepare. `Plater::enter_support_step()` locks the
+  canvas (`GLCanvas3D::set_support_step()`) and previews the supports in Remove mode; any other tab calls
+  `leave_support_step()`. Outside the step, `update_background_process()` notes which objects had their
+  support step done before `Print::apply()`; any that lost it had their supports changed by Prepare, and
+  `clear_support_edits()` drops their removals and restores their support painting from before the editor's
+  first add (kept per volume for the session).
+- **Adds are painted.** Add paints enforcement on the clicked surface with the support painting tool's sphere
+  brush (`TriangleSelector`), so the generator places the support: tree support joins it to a nearby tree when
+  it can, or grows a new one. Seeds of removed segments below and near the click are dropped, so the new
+  support is not cut out again.
 
 ## Constraints
 
-- A blocker covers a box, so it also blocks another overhang inside that box.
-- Add needs support to be on: an enforcer adds nothing while the object's supports are off.
+- Seeds are recorded per object orientation and scale: rotating or scaling the object (not moving it) leaves
+  its removals unused until it is turned back.
+- A setting change that moves the support by more than 2 mm can leave a seed matching nothing, or the wrong
+  segment; the preview shows the result.
+- Add needs support to be on: painted enforcement adds nothing while the object's supports are off.
 - Preview time is most of a slice on support-heavy models, but none of it is wasted.
 - Only the current plate is previewed.
-- The drawing is extrusion geometry at each layer's height, like the G-code preview's support, not a mesh.
+- Edits made in a project that is saved and reopened are kept, but the painting the editor added counts as
+  ordinary support painting from then on: a later Prepare change drops the removals, not that painting.
+- The drawing is each layer's support area as a slab, not the extrusions; the G-code preview shows those.

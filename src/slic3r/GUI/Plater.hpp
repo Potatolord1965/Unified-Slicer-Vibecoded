@@ -67,6 +67,7 @@ namespace Slic3r {
 struct PlateData;
 typedef std::vector<PlateData*> PlateDataPtrs;
 struct PublishedMaterialEntry;
+struct SupportRemovalSeed;
 class TriangleMesh;
 namespace Search {
 class OptionsSearcher;
@@ -647,13 +648,23 @@ public:
     void preview_supports();
     // Hides the drawing and ends support editing.
     void hide_support_preview();
+    // The Supports tab: the step between Prepare and slicing where the generated supports are edited. Entering
+    // it previews the supports in Remove mode; leaving it hides them. A change made in Prepare afterwards that
+    // changes an object's supports drops that object's edits.
+    void enter_support_step();
+    void leave_support_step();
+    bool is_support_step() const;
     bool has_support_preview() const;
     // A support preview is being computed.
     bool is_previewing_supports() const;
-    // Support editor: a support blocker over one previewed cluster (world box), or a support enforcer cube of
-    // `size` mm at a world point on the model. Undoable, saved with the project; the preview is recomputed.
-    void remove_support_cluster(ObjectID model_object_id, ObjectID model_instance_id, const BoundingBoxf3 &box);
-    void add_support_at(int obj_idx, int instance_idx, const Vec3d &point, double size);
+    // Support editor (see docs/HLSD/support-preview.md). All are undoable, saved with the project, and preview the
+    // supports again. Removes one segment of an object's generated support and all it holds up:
+    void remove_support_segment(ObjectID model_object_id, const Transform3d &trafo, const SupportRemovalSeed &seed);
+    // Brings back every removed segment on the plate.
+    void reset_support_removals();
+    bool has_support_removals() const;
+    // Paints support enforcement, `size` mm across, on the model surface under the mouse.
+    void add_support_at(int obj_idx, int volume_idx, int instance_idx, const Vec2d &mouse_pos, double size);
     // A slice the person asked for that threw on this (main) thread: the usual slicing error
     // (notification + "slice" diagnostics), not a crash (UiException). Fatal kinds are rethrown.
     void show_slice_exception(std::exception_ptr e);
