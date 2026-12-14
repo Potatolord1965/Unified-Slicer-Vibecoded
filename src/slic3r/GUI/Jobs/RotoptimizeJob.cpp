@@ -6,6 +6,7 @@
 
 #include "slic3r/GUI/Plater.hpp"
 #include "slic3r/GUI/PartPlate.hpp"
+#include "slic3r/GUI/Jobs/Job.hpp"
 #include "libslic3r/PresetBundle.hpp"
 
 #include "slic3r/GUI/GUI_App.hpp"
