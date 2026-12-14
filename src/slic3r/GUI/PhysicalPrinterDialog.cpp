@@ -708,6 +708,13 @@ void PhysicalPrinterDialog::update(bool printer_change)
             m_optgroup->hide_field("flashforge_serial_number");
         }        
         
+        if (opt->value == htHalot) {
+            // Halot printers take only the HALOT BOX password.
+            m_optgroup->hide_field("printhost_apikey");
+            m_optgroup->hide_field("print_host_webui");
+            m_optgroup->show_field("printhost_password");
+        }
+
         if (opt->value == htUltiMaker) {
                 m_optgroup->hide_field("printhost_apikey");
                 m_optgroup->hide_field("printhost_authorization_type");

@@ -163,6 +163,14 @@ SL1/SL1S (`SL1Host`); the networked Elegoo Saturn and Mars printers use ElegooLi
 them on port 3030: chunked upload to `/uploadFile/upload`, then a start-print command on the
 `/websocket` socket with only the file name and the first layer.
 
+Creality Halot printers use the "Creality Halot" host type (`HalotLink`), the protocol HALOT BOX uses: a
+websocket on port 18188. The upload is a `START_FILE` command with the file's name and size followed by
+the file as one binary message; the printer answers with `START_FILE`/`START_DATA` progress and `CHECK_DATA`
+once it has checked the file, then `START_PRINT` starts it. Status and print commands carry a token made
+from the printer's HALOT BOX password (at most 8 characters): its first DES-CBC block under a fixed key,
+base64-encoded. Creality does not publish the protocol; it follows the MIT-licensed HalotMageProSharp
+library. The connection test asks for the print status, which also checks the password.
+
 Resin printers with a connection are listed under USB & LAN on the Device tab. SDCP printers report
 their state there (`sdcp_query_status`), and opening one shows `SdcpPrinterDialog`, its status with
 pause, resume and stop, since these printers have no web page. Other resin hosts are probed for a

@@ -285,6 +285,7 @@ src/slic3r/GUI/UltimakerDialogs.cpp
 src/slic3r/GUI/UltimakerSendBackend.cpp
 src/slic3r/GUI/DeviceHub/UltimakerProvider.cpp
 src/slic3r/Utils/FlashAir.cpp
+src/slic3r/Utils/HalotLink.cpp
 src/slic3r/Utils/MKS.cpp
 src/slic3r/Utils/Moonraker.cpp
 src/slic3r/Utils/OctoPrint.cpp

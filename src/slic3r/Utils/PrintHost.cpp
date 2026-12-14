@@ -44,6 +44,7 @@
 #include "Flashforge.hpp"
 #include "SimplyPrint.hpp"
 #include "ElegooLink.hpp"
+#include "HalotLink.hpp"
 #include "3DPrinterOS.hpp"
 #include "Moonraker.hpp"
 #include "libslic3r/BedMesh.hpp"
@@ -99,6 +100,7 @@ PrintHost* PrintHost::get_print_host(DynamicPrintConfig *config)
         case htElegooLink: return new ElegooLink(config);
         case ht3DPrinterOS: return new C3DPrinterOS(config);
         case htMoonraker: return new Moonraker(config);
+        case htHalot:     return new HalotLink(config);
         default:          return nullptr;
     }
 }

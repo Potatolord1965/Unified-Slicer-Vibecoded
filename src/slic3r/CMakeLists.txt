@@ -851,6 +851,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/FixModelByCgal.hpp
     Utils/FlashAir.cpp
     Utils/FlashAir.hpp
+    Utils/HalotLink.cpp
+    Utils/HalotLink.hpp
     Utils/Flashforge.cpp
     Utils/Flashforge.hpp
     Utils/FontConfigHelp.cpp
