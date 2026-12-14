@@ -57,6 +57,7 @@
 #include <wx/event.h>
 #include <optional>
 
+#include "libslic3r/Config.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "slic3r/GUI/MsgDialog.hpp"
@@ -158,14 +159,19 @@ std::vector<size_t> GLGizmosManager::get_selectable_idxs() const
         //   CutChunks / RotateLayers - superseded by CutPlanes and unused; never shown.
         //   Skeleton                 - Advanced settings visibility and above.
         //   CutPlanes                - every mode, Simple included.
+        //   Skeleton and CutPlanes are non-planar tools, so neither is shown for a resin printer.
         // The policy lives here rather than in each gizmo's on_is_selectable() so it reads in
         // one place, and the two dead gizmos are HIDDEN rather than unregistered: EType is
         // indexed straight into m_gizmos ("Order must match index in m_gizmos!"), so dropping
         // entries from the vector would silently renumber every gizmo after them.
         const ConfigOptionMode mode = wxGetApp().get_mode();
+        const bool is_fff = wxGetApp().preset_bundle == nullptr ||
+                            wxGetApp().preset_bundle->printers.get_edited_preset().printer_technology() == ptFFF;
         for (size_t i = 0; i < m_gizmos.size(); ++i) {
             const unsigned int sprite_id = m_gizmos[i]->get_sprite_id();
             if (sprite_id == (unsigned int) CutChunks || sprite_id == (unsigned int) RotateLayers)
+                continue;
+            if (! is_fff && is_multiplanar_gizmo(EType(sprite_id)))
                 continue;
             if (sprite_id == (unsigned int) Skeleton && mode < comAdvanced)
                 continue;

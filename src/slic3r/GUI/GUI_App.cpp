@@ -10905,7 +10905,11 @@ bool nonplanar_printing_enabled()
     const PresetBundle* bundle = wxGetApp().preset_bundle;
     if (bundle == nullptr)
         return false;
-    const ConfigOptionBool* opt = bundle->printers.get_edited_preset().config.option<ConfigOptionBool>("enable_nonplanar");
+    // Resin (SLA) printers cure whole flat layers: non-planar printing never applies to them.
+    const Preset& printer = bundle->printers.get_edited_preset();
+    if (printer.printer_technology() != ptFFF)
+        return false;
+    const ConfigOptionBool* opt = printer.config.option<ConfigOptionBool>("enable_nonplanar");
     return opt != nullptr && opt->value;
 }
 
@@ -10914,10 +10918,9 @@ bool virtual_5axis_enabled()
     const PresetBundle* bundle = wxGetApp().preset_bundle;
     if (bundle == nullptr)
         return false;
-    const DynamicPrintConfig& cfg = bundle->printers.get_edited_preset().config;
-    const ConfigOptionBool* np = cfg.option<ConfigOptionBool>("enable_nonplanar");
-    if (np == nullptr || ! np->value)
+    if (! nonplanar_printing_enabled())
         return false;
+    const DynamicPrintConfig& cfg = bundle->printers.get_edited_preset().config;
     const auto* sel = cfg.option<ConfigOptionEnum<AxisSelection>>("axis_selection");
     return sel != nullptr && sel->value == AxisSelection::Virtual;
 }
