@@ -1,6 +1,6 @@
 {
 	"name": "Anycubic",
-	"version": "02.04.00.15",
+	"version": "02.04.00.16",
 	"force_update": "0",
 	"description": "Anycubic configurations",
 	"machine_model_list": [
@@ -105,6 +105,10 @@
 			"sub_path": "machine/Anycubic Photon Mono 4.json"
 		},
 		{
+			"name": "Anycubic Photon Mono 4 Ultra",
+			"sub_path": "machine/Anycubic Photon Mono 4 Ultra.json"
+		},
+		{
 			"name": "Anycubic Photon Mono 4K",
 			"sub_path": "machine/Anycubic Photon Mono 4K.json"
 		},
@@ -119,6 +123,18 @@
 		{
 			"name": "Anycubic Photon Mono M5s Pro",
 			"sub_path": "machine/Anycubic Photon Mono M5s Pro.json"
+		},
+		{
+			"name": "Anycubic Photon Mono M7",
+			"sub_path": "machine/Anycubic Photon Mono M7.json"
+		},
+		{
+			"name": "Anycubic Photon Mono M7 Max",
+			"sub_path": "machine/Anycubic Photon Mono M7 Max.json"
+		},
+		{
+			"name": "Anycubic Photon Mono M7 Pro",
+			"sub_path": "machine/Anycubic Photon Mono M7 Pro.json"
 		},
 		{
 			"name": "Anycubic Photon Mono SE",
@@ -143,6 +159,14 @@
 		{
 			"name": "Anycubic Photon Mono X2",
 			"sub_path": "machine/Anycubic Photon Mono X2.json"
+		},
+		{
+			"name": "Anycubic Photon P1",
+			"sub_path": "machine/Anycubic Photon P1.json"
+		},
+		{
+			"name": "Anycubic Photon P1 Max",
+			"sub_path": "machine/Anycubic Photon P1 Max.json"
 		},
 		{
 			"name": "Anycubic Predator",
@@ -1503,6 +1527,10 @@
 			"sub_path": "machine/Anycubic Photon Mono 2 resin.json"
 		},
 		{
+			"name": "Anycubic Photon Mono 4 Ultra resin",
+			"sub_path": "machine/Anycubic Photon Mono 4 Ultra resin.json"
+		},
+		{
 			"name": "Anycubic Photon Mono 4 resin",
 			"sub_path": "machine/Anycubic Photon Mono 4 resin.json"
 		},
@@ -1521,6 +1549,18 @@
 		{
 			"name": "Anycubic Photon Mono M5s resin",
 			"sub_path": "machine/Anycubic Photon Mono M5s resin.json"
+		},
+		{
+			"name": "Anycubic Photon Mono M7 Max resin",
+			"sub_path": "machine/Anycubic Photon Mono M7 Max resin.json"
+		},
+		{
+			"name": "Anycubic Photon Mono M7 Pro resin",
+			"sub_path": "machine/Anycubic Photon Mono M7 Pro resin.json"
+		},
+		{
+			"name": "Anycubic Photon Mono M7 resin",
+			"sub_path": "machine/Anycubic Photon Mono M7 resin.json"
 		},
 		{
 			"name": "Anycubic Photon Mono SE resin",
@@ -1549,6 +1589,14 @@
 		{
 			"name": "Anycubic Photon Mono resin",
 			"sub_path": "machine/Anycubic Photon Mono resin.json"
+		},
+		{
+			"name": "Anycubic Photon P1 Max resin",
+			"sub_path": "machine/Anycubic Photon P1 Max resin.json"
+		},
+		{
+			"name": "Anycubic Photon P1 resin",
+			"sub_path": "machine/Anycubic Photon P1 resin.json"
 		}
 	],
 	"sla_print_list": [
@@ -1589,6 +1637,10 @@
 			"sub_path": "sla_print/0.05 Normal @ANYCUBIC MONO 4.json"
 		},
 		{
+			"name": "0.05 Normal @ANYCUBIC MONO 4 ULTRA",
+			"sub_path": "sla_print/0.05 Normal @ANYCUBIC MONO 4 ULTRA.json"
+		},
+		{
 			"name": "0.05 Normal @ANYCUBIC MONO 4K",
 			"sub_path": "sla_print/0.05 Normal @ANYCUBIC MONO 4K.json"
 		},
@@ -1603,6 +1655,18 @@
 		{
 			"name": "0.05 Normal @ANYCUBIC MONO M5S PRO",
 			"sub_path": "sla_print/0.05 Normal @ANYCUBIC MONO M5S PRO.json"
+		},
+		{
+			"name": "0.05 Normal @ANYCUBIC MONO M7",
+			"sub_path": "sla_print/0.05 Normal @ANYCUBIC MONO M7.json"
+		},
+		{
+			"name": "0.05 Normal @ANYCUBIC MONO M7 MAX",
+			"sub_path": "sla_print/0.05 Normal @ANYCUBIC MONO M7 MAX.json"
+		},
+		{
+			"name": "0.05 Normal @ANYCUBIC MONO M7 PRO",
+			"sub_path": "sla_print/0.05 Normal @ANYCUBIC MONO M7 PRO.json"
 		},
 		{
 			"name": "0.05 Normal @ANYCUBIC MONO SE",
@@ -1627,6 +1691,14 @@
 		{
 			"name": "0.05 Normal @ANYCUBIC MONO X2",
 			"sub_path": "sla_print/0.05 Normal @ANYCUBIC MONO X2.json"
+		},
+		{
+			"name": "0.05 Normal @ANYCUBIC P1",
+			"sub_path": "sla_print/0.05 Normal @ANYCUBIC P1.json"
+		},
+		{
+			"name": "0.05 Normal @ANYCUBIC P1 MAX",
+			"sub_path": "sla_print/0.05 Normal @ANYCUBIC P1 MAX.json"
 		},
 		{
 			"name": "0.025 Ultra Detail @ANYCUBIC M3",

@@ -548,6 +548,12 @@ enum SLAArchiveFormat {
     slafCXDLPV4,
     slafGOO5,
     slafPM4N,
+    slafPM4U,
+    slafPM7,
+    slafPM7M,
+    slafPWSZ,
+    slafPP1,
+    slafPP1M,
 };
 
 enum SLADisplayOrientation {

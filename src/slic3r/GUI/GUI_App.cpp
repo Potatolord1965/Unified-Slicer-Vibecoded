@@ -886,7 +886,8 @@ static const FileWildcards file_wildcards_by_type[FT_SIZE] = {
     /* FT_SVG */     { L("SVG files"),       { ".svg"sv } },
     /* FT_TEX */     { L("Texture"),         { ".png"sv, ".svg"sv } },
     /* FT_SL1 */     { L("Resin print files"), { ".sl1"sv, ".sl1s"sv, ".pwmo"sv, ".pwms"sv, ".pwmx"sv, ".goo"sv, ".pmsq"sv, ".cxdlp"sv, ".ctb"sv,
-                                                    ".pwma"sv, ".pm3"sv, ".pm3m"sv, ".pwmb"sv, ".pmx2"sv, ".pm3r"sv, ".pm3n"sv, ".px6s"sv, ".pm5"sv, ".pm5s"sv, ".m5sp"sv, ".cxdlpv4"sv, ".pm4n"sv } },
+                                                    ".pwma"sv, ".pm3"sv, ".pm3m"sv, ".pwmb"sv, ".pmx2"sv, ".pm3r"sv, ".pm3n"sv, ".px6s"sv, ".pm5"sv, ".pm5s"sv, ".m5sp"sv, ".cxdlpv4"sv, ".pm4n"sv,
+                                                    ".pm4u"sv, ".pm7"sv, ".pm7m"sv, ".pwsz"sv, ".pp1"sv, ".pp1m"sv } },
     /* FT_DRC */     { L("Draco files"),     { ".drc"sv } },
 };
 

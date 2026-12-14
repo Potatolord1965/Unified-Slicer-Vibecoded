@@ -17,6 +17,7 @@
 #include <boost/filesystem/path.hpp>
 
 #include "libslic3r/Format/AnycubicSLA.hpp"
+#include "libslic3r/Format/AnycubicZip.hpp"
 #include "libslic3r/Format/ChituboxCTB.hpp"
 #include "libslic3r/Format/CrealityCXDLP.hpp"
 #include "libslic3r/Format/CrealityCXDLPv4.hpp"
@@ -212,6 +213,25 @@ TEST_CASE("GOO V5 layer partitions round-trip", "[sla_archive]")
     CHECK(goo5_checksum({'a', 'b', 'c'}) == "900150983cd24fb0d6963f7d28e17f72");
 }
 
+TEST_CASE("Anycubic layer bounds come from the encoded image", "[sla_archive]")
+{
+    const size_t         w = 50, h = 40;
+    std::vector<uint8_t> px(w * h, 0);
+    for (size_t y = 10; y <= 20; ++y)
+        for (size_t x = 5; x <= 30; ++x)
+            px[y * w + x] = 0xFF;
+    px[25 * w + 2] = 0x80; // an anti-aliased pixel
+    const std::vector<uint8_t> rle = anycubic_encode_layer(px.data(), px.size());
+    size_t x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+    REQUIRE(anycubic_layer_bounds(rle.data(), rle.size(), w, x0, y0, x1, y1));
+    CHECK(x0 == 2);
+    CHECK(y0 == 10);
+    CHECK(x1 == 30);
+    CHECK(y1 == 25);
+    const std::vector<uint8_t> empty = anycubic_encode_layer(std::vector<uint8_t>(w * h, 0).data(), w * h);
+    CHECK(!anycubic_layer_bounds(empty.data(), empty.size(), w, x0, y0, x1, y1));
+}
+
 TEST_CASE("CXDLPv4 checksum is CRC-32 started at 0 and not inverted", "[sla_archive]")
 {
     const std::string          text = "123456789";
@@ -250,6 +270,8 @@ TEST_CASE("Resin print files get their format's extension", "[sla_archive]")
     CHECK(sla_archive_fix_extension("cube.cxdlp", slafCXDLPV4) == "cube.cxdlpv4");
     CHECK(sla_archive_fix_extension("cube.sl1", slafGOO5) == "cube.goo");
     CHECK(sla_archive_fix_extension("cube.pm5s", slafPM4N) == "cube.pm4n");
+    CHECK(sla_archive_fix_extension("cube.pm4n", slafPWSZ) == "cube.pwsz");
+    CHECK(sla_archive_fix_extension("cube.sl1", slafPP1M) == "cube.pp1m");
 }
 
 TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
@@ -274,7 +296,7 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
     const auto dir = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path();
     boost::filesystem::create_directories(dir);
 
-    for (SLAArchiveFormat format : {slafSL1, slafPWMX, slafPMSQ, slafPWMB, slafPM3N, slafPM5S, slafGOO, slafCXDLP, slafCXDLPV4, slafCTB, slafGOO5, slafPM4N}) {
+    for (SLAArchiveFormat format : {slafSL1, slafPWMX, slafPMSQ, slafPWMB, slafPM3N, slafPM5S, slafGOO, slafCXDLP, slafCXDLPV4, slafCTB, slafGOO5, slafPM4N, slafPM7, slafPWSZ}) {
         config.set_key_value("sla_archive_format", new ConfigOptionEnum<SLAArchiveFormat>(format));
         SLAPrint print;
         print.apply(model, config);
@@ -389,6 +411,16 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
                 if (i + 1 == layers)
                     CHECK(address + size == data.size());
             }
+        }
+        else if (is_anycubic_zip(format)) {
+            // A zip holding the settings, the layer table, the scene and one image per layer.
+            CHECK(std::string(data.begin(), data.begin() + 2) == "PK");
+            const std::string text(data.begin(), data.end());
+            for (const char *entry : {"anycubic_photon_resins.pwsp", "layers_controller.conf", "lcd_function.json", "print_info.json",
+                                      "software_info.conf", "calc_layer_volumes.data", "scene.slice", "layer_images/layer_0.pw0Img"})
+                CHECK(text.find(entry) != std::string::npos);
+            const std::string last = "layer_images/layer_" + std::to_string(print.print_layers().size() - 1) + ".pw0Img";
+            CHECK(text.find(last) != std::string::npos);
         }
         else if (format == slafGOO5) {
             auto u32 = [&data](size_t at) { return uint32_t(data[at]) | uint32_t(data[at + 1]) << 8 | uint32_t(data[at + 2]) << 16 | uint32_t(data[at + 3]) << 24; };
