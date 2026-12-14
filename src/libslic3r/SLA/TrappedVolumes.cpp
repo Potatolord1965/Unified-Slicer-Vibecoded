@@ -18,6 +18,7 @@
 #include "libslic3r/Polyline.hpp"
 #include "libslic3r/libslic3r.h"
 #include "libslic3r/SLA/Concurrency.hpp"
+#include "libslic3r/SLA/Hollowing.hpp"
 
 namespace Slic3r::sla {
 
