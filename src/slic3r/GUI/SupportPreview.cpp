@@ -9,10 +9,16 @@
 
 #include "libslic3r/Color.hpp"
 #include "libslic3r/ExPolygon.hpp"
+#include "libslic3r/Geometry.hpp"
+#include "libslic3r/PrintBase.hpp"
+#include "libslic3r/SLA/SupportPoint.hpp"
 #include "libslic3r/Layer.hpp"
 #include "libslic3r/Point.hpp"
 #include "libslic3r/Polygon.hpp"
 #include "libslic3r/Print.hpp"
+#include "libslic3r/SLAPrint.hpp"
+#include "libslic3r/Model.hpp"
+#include "libslic3r/TriangleMesh.hpp"
 #include "libslic3r/Slicing.hpp"
 #include "libslic3r/Support/SupportSegments.hpp"
 #include "libslic3r/Tesselate.hpp"
@@ -130,11 +136,92 @@ bool SupportPreview::build(const Print &print)
 
 void SupportPreview::clear()
 {
-    m_print   = nullptr;
-    m_hovered = -1;
+    m_print     = nullptr;
+    m_sla_print = nullptr;
+    m_hovered   = -1;
     m_objects.clear();
     m_segments.clear();
     m_highlighted.clear();
+    m_tips.clear();
+    m_sla_trees.clear();
+}
+
+bool SupportPreview::build_sla(const SLAPrint &print)
+{
+    this->clear();
+    const double correction_z = print.relative_correction().z() > EPSILON ? print.relative_correction().z() : 1.;
+    for (const SLAPrintObject *object : print.objects()) {
+        const PrintStateBase::StateWithTimeStamp tree = object->step_state_with_timestamp(slaposSupportTree);
+        if (tree.state != PrintStateBase::DONE)
+            continue;
+        m_sla_trees.emplace_back(object->model_object()->id(), tree.timestamp);
+        const ModelObject &model_object = *object->model_object();
+        // As the 3D scene draws the object: on its supports, raised by the elevation.
+        const double       shift_z      = object->get_current_elevation() / correction_z;
+        const auto         to_object    = object->trafo().inverse();
+        const std::vector<sla::SupportPoint> &points = object->get_support_points();
+        for (const SLAPrintObject::Instance &instance : object->instances()) {
+            const auto it = std::find_if(model_object.instances.begin(), model_object.instances.end(),
+                                         [&instance](const ModelInstance *mi) { return mi->id() == instance.instance_id; });
+            if (it == model_object.instances.end())
+                continue;
+            const Transform3d world = (*it)->get_matrix();
+            for (size_t i = 0; i < points.size(); ++i) {
+                Tip tip;
+                tip.model_object_id = model_object.id();
+                tip.point           = i;
+                tip.world           = world * (to_object * points[i].pos.cast<double>()) + Vec3d(0., 0., shift_z);
+                tip.radius          = std::max(double(points[i].head_front_radius), 0.15);
+                m_tips.emplace_back(tip);
+            }
+        }
+    }
+    if (m_tips.empty()) {
+        this->clear();
+        return false;
+    }
+    if (!m_tip_model) {
+        m_tip_model = std::make_unique<GLModel>();
+        m_tip_model->init_from(its_make_sphere(1., PI / 8.));
+    }
+    m_sla_print = &print;
+    return true;
+}
+
+bool SupportPreview::is_stale(const SLAPrint &print) const
+{
+    if (m_sla_print != &print)
+        return true;
+    for (const auto &[id, timestamp] : m_sla_trees) {
+        const SLAPrintObject *found = nullptr;
+        for (const SLAPrintObject *object : print.objects())
+            if (object->model_object()->id() == id)
+                found = object;
+        if (found == nullptr)
+            return true;
+        const PrintStateBase::StateWithTimeStamp tree = found->step_state_with_timestamp(slaposSupportTree);
+        if (tree.state != PrintStateBase::DONE || tree.timestamp != timestamp)
+            return true;
+    }
+    return false;
+}
+
+int SupportPreview::hit_tip(ObjectID model_object_id, const Vec3d &pt) const
+{
+    int    best       = -1;
+    double best_score = std::numeric_limits<double>::max();
+    for (size_t i = 0; i < m_tips.size(); ++i) {
+        const Tip &tip = m_tips[i];
+        if (tip.model_object_id != model_object_id)
+            continue;
+        // A tip below the point holds up something else.
+        const double score = (tip.world.head<2>() - pt.head<2>()).norm() + 3. * std::max(0., pt.z() - tip.world.z() - 0.5);
+        if (score < best_score) {
+            best_score = score;
+            best       = int(i);
+        }
+    }
+    return best;
 }
 
 bool SupportPreview::is_stale(const Print &print) const
@@ -190,6 +277,9 @@ bool SupportPreview::set_hovered(int segment)
         return false;
     m_hovered = segment;
     std::fill(m_highlighted.begin(), m_highlighted.end(), false);
+    if (segment >= 0 && !m_tips.empty())
+        // Resin: the hovered tip, drawn in render().
+        return true;
     if (segment >= 0) {
         // Removing a segment removes it and all it holds up, under every instance of the object.
         const Segment            &hovered = m_segments[size_t(segment)];
@@ -231,6 +321,30 @@ std::vector<Vec3d> SupportPreview::print_points(ObjectID model_object_id, const 
 
 void SupportPreview::render(const Transform3d &view_matrix, const Transform3d &projection_matrix)
 {
+    if (!m_tips.empty() && m_tip_model) {
+        GLShaderProgram *shader = wxGetApp().get_shader("gouraud_light");
+        if (shader == nullptr)
+            return;
+        glsafe(::glEnable(GL_DEPTH_TEST));
+        shader->start_using();
+        shader->set_uniform("projection_matrix", projection_matrix);
+        shader->set_uniform("emission_factor", 0.1f);
+        for (size_t i = 0; i < m_tips.size(); ++i) {
+            const Tip  &tip     = m_tips[i];
+            const bool  hovered = int(i) == m_hovered && m_edit_mode == EditMode::Remove;
+            const double r      = hovered ? 2. * tip.radius : tip.radius;
+            const Transform3d model = Geometry::translation_transform(tip.world) * Geometry::scale_transform(r);
+            const Transform3d view_model = view_matrix * model;
+            shader->set_uniform("view_model_matrix", view_model);
+            const Matrix3d view_normal_matrix = view_model.matrix().block(0, 0, 3, 3).inverse().transpose();
+            shader->set_uniform("view_normal_matrix", view_normal_matrix);
+            // The tips where the supports touch the model; what a click would remove in orange.
+            m_tip_model->set_color(hovered ? ColorRGBA(1.f, 0.55f, 0.1f, 1.f) : ColorRGBA(0.1f, 0.5f, 1.f, 1.f));
+            m_tip_model->render();
+        }
+        shader->stop_using();
+        return;
+    }
     if (m_segments.empty())
         return;
     GLShaderProgram *shader = wxGetApp().get_shader("gouraud_light");

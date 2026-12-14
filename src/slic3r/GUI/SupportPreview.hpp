@@ -8,11 +8,13 @@
 
 #include <cstddef>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace Slic3r {
 
 class Print;
+class SLAPrint;
 
 namespace GUI {
 
@@ -38,13 +40,18 @@ public:
     // background process is idle. Returns false, and holds no geometry, if the print has no support. The edit
     // mode is kept.
     bool build(const Print &print);
+    // Resin: the support tips of every object, for each instance. The support trees themselves are drawn by the
+    // 3D scene once the tips are on the model. Returns false if there are none.
+    bool build_sla(const SLAPrint &print);
     // Drops the geometry; the edit mode is kept, so editing continues once the supports are rebuilt.
     void clear();
-    bool empty() const { return m_segments.empty(); }
+    bool empty() const { return m_segments.empty() && m_tips.empty(); }
+    bool is_sla() const { return m_sla_print != nullptr; }
 
     // True if `print` no longer matches what was built: another print (plate), objects added or removed, an
     // instance moved, or the support step invalidated. The UI thread calls this after Print::apply().
     bool is_stale(const Print &print) const;
+    bool is_stale(const SLAPrint &print) const;
 
     EditMode edit_mode() const { return m_edit_mode; }
     void     set_edit_mode(EditMode mode);
@@ -58,6 +65,19 @@ public:
     bool    set_hovered(int segment);
     int     hovered() const { return m_hovered; }
     Removal removal_of(int segment) const;
+
+    // Resin: one support tip, in the object's coordinates, where it is drawn under one instance.
+    struct Tip
+    {
+        ObjectID model_object_id;
+        size_t   point { 0 };
+        Vec3d    world { Vec3d::Zero() };
+        double   radius { 0. };
+    };
+    // Resin: the tip of object `model_object_id` whose support passes through world point `pt` on it, or -1.
+    // Supports hang below their tips, so the nearest tip above the point wins.
+    int        hit_tip(ObjectID model_object_id, const Vec3d &pt) const;
+    const Tip &tip(int idx) const { return m_tips[size_t(idx)]; }
     // World point `point` in the print coordinates of object `model_object_id` (x, y in mm, print Z), once per
     // instance, with the trafo its removals are recorded under. Empty if the object has no support shown.
     std::vector<Vec3d> print_points(ObjectID model_object_id, const Vec3d &point, Transform3d &trafo) const;
@@ -85,6 +105,11 @@ private:
     };
 
     const Print               *m_print { nullptr };
+    const SLAPrint            *m_sla_print { nullptr };
+    std::vector<Tip>           m_tips;
+    // Timestamps of each resin object's support tree when the tips were built.
+    std::vector<std::pair<ObjectID, size_t>> m_sla_trees;
+    std::unique_ptr<GLModel>   m_tip_model;
     std::vector<ObjectSupport> m_objects;
     std::vector<Segment>       m_segments;
     std::vector<bool>          m_highlighted;
