@@ -123,6 +123,7 @@ rasterized layers and writes the file:
 | `pwma`, `pm3`, `pm3m`, `pwmb`, `pmx2`, `pm3r`, `pm3n`, `px6s`, `pm5`, `pm5s`, `m5sp` | Anycubic Photon Mono 4K, M3, M3 Max, Mono X 6K and M3 Plus, Mono X2, M3 Premium, Mono 2, Mono X 6Ks, Mono M5, M5s, M5s Pro | `AnycubicSLAArchive` in file version 516, 517 or 518 (the version UVtools writes for each), after UVtools: adds a gray level table, two-stage lift settings and a machine table, from 517 software and model bounds, and in 518 a sub-layer table and a second preview |
 | `goo` | Elegoo Mars 4/5, Saturn 3/4 and their Ultra models, Phrozen Sonic Mini 8K S | `ElegooGOOArchive`, from Elegoo's GOO spec (version 3) |
 | `cxdlp` | Creality Halot One, Sky, Lite, Sky Plus, Ray, Max | `CrealityCXDLPArchive` (version 3), after UVtools' implementation: big endian, each layer as vertical lines of one gray value, CRC-32 at the end |
+| `cxdlpv4` | Creality Halot Mage, Mage Pro | `CrealityCXDLPv4Archive` (version 4), after UVtools: a CXDLP magic over a Chitubox-like little-endian layout with 7-bit run-length layers, unencrypted, two-stage motion and waits per layer, CRC-32 (started at 0, not inverted) at the end |
 | `ctb` | Phrozen Sonic Mini 4K, Sonic 4K, Sonic Mighty 4K, Creality LD-002H, LD-006, Elegoo Saturn, QIDI I-Box Mono, Peopoly Phenom Noir | `ChituboxCTBArchive` (version 3), after UVtools: 7-bit run-length layers with a per-file XOR scramble key, not the encrypted v4+ format |
 
 The output name always ends in the format's extension (`sla_archive_fix_extension`), because printers
@@ -138,17 +139,17 @@ distance is the first, slow stage while the layer peels, `lift_distance2` (and `
 continues at its own speed, and the retract covers the same total distance, fast first and the last
 `retract_distance2` at `retract_speed2`. `wait_after_exposure` and `wait_after_lift` rest the plate after
 curing and at the top of the lift. `msla_print_settings` reduces these to what each format can store: only
-GOO stores a second stage, so the other formats lift the whole distance at the first stage's speed; GOO stores
-the two waits and CTB counts them in its light-off delay, while the Anycubic and Creality formats have no
-place for them and leave them out. Distances of zero move in one stage, so profiles without these keys
+GOO and `cxdlpv4` store a second stage, so the other formats lift the whole distance at the first stage's
+speed; GOO and `cxdlpv4` store the two waits and CTB counts them in its light-off delay, while the Anycubic
+and version-3 Creality formats have no place for them and leave them out. Distances of zero move in one stage, so profiles without these keys
 export as before. The print time estimate uses the same reduced settings.
 
 Tilting-vat printers (Elegoo Saturn 4 Ultra, Mars 5 Ultra) peel by tilting the vat, so their resin profile
 stores only a token lift of 0.05 mm.
 
 Encrypted formats (Chitubox `.ctb` v4+, newer Elegoo and Anycubic Ultra printers) are not written, nor are
-Anycubic formats newer than file version 518 (Photon Mono 4, M7, P1) or Creality's version-4 `.cxdlp`
-(Halot Mage, X1).
+Anycubic formats newer than file version 518 (Photon Mono 4, M7, P1) or the Halot X1's pixel-pair
+layer encoding.
 
 ## Projects
 

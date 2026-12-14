@@ -1,6 +1,6 @@
 {
 	"name": "Creality",
-	"version": "02.03.02.91",
+	"version": "02.03.02.92",
 	"force_update": "0",
 	"description": "Creality configurations",
 	"machine_model_list": [
@@ -159,6 +159,14 @@
 		{
 			"name": "Creality Halot Lite CL-89L",
 			"sub_path": "machine/Creality Halot Lite CL-89L.json"
+		},
+		{
+			"name": "Creality Halot Mage CL-103L",
+			"sub_path": "machine/Creality Halot Mage CL-103L.json"
+		},
+		{
+			"name": "Creality Halot Mage Pro CL-103",
+			"sub_path": "machine/Creality Halot Mage Pro CL-103.json"
 		},
 		{
 			"name": "Creality Halot Max CL-133",
@@ -5521,6 +5529,14 @@
 		{
 			"name": "Creality Halot Lite CL-89L resin",
 			"sub_path": "machine/Creality Halot Lite CL-89L resin.json"
+		},
+		{
+			"name": "Creality Halot Mage CL-103L resin",
+			"sub_path": "machine/Creality Halot Mage CL-103L resin.json"
+		},
+		{
+			"name": "Creality Halot Mage Pro CL-103 resin",
+			"sub_path": "machine/Creality Halot Mage Pro CL-103 resin.json"
 		},
 		{
 			"name": "Creality Halot Max CL-133 resin",

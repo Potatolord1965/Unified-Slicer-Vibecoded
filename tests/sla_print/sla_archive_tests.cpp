@@ -19,6 +19,7 @@
 #include "libslic3r/Format/AnycubicSLA.hpp"
 #include "libslic3r/Format/ChituboxCTB.hpp"
 #include "libslic3r/Format/CrealityCXDLP.hpp"
+#include "libslic3r/Format/CrealityCXDLPv4.hpp"
 #include "libslic3r/Format/ElegooGOO.hpp"
 #include "libslic3r/Format/SLAArchiveFormats.hpp"
 #include "libslic3r/Model.hpp"
@@ -160,6 +161,15 @@ TEST_CASE("CTB layer encoding round-trips", "[sla_archive]")
     CHECK(data == rle);
 }
 
+TEST_CASE("CXDLPv4 checksum is CRC-32 started at 0 and not inverted", "[sla_archive]")
+{
+    const std::string          text = "123456789";
+    const std::vector<uint8_t> data(text.begin(), text.end());
+    // Standard CRC-32 of this text is 0xCBF43926; starting at 0 and skipping the final inversion gives this.
+    CHECK(cxdlpv4_checksum(data) == 0x2DFD2D88u);
+    CHECK(cxdlpv4_checksum({}) == 0u);
+}
+
 TEST_CASE("CXDLP printer code comes from the model name", "[sla_archive]")
 {
     CHECK(cxdlp_printer_code("Creality Halot Sky CL-89") == "CL-89");
@@ -186,6 +196,7 @@ TEST_CASE("Resin print files get their format's extension", "[sla_archive]")
     CHECK(sla_archive_fix_extension("cube.sl1", slafCTB) == "cube.ctb");
     CHECK(sla_archive_fix_extension("cube.pwmx", slafPWMB) == "cube.pwmb");
     CHECK(sla_archive_fix_extension("cube.sl1", slafM5SP) == "cube.m5sp");
+    CHECK(sla_archive_fix_extension("cube.cxdlp", slafCXDLPV4) == "cube.cxdlpv4");
 }
 
 TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
@@ -210,7 +221,7 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
     const auto dir = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path();
     boost::filesystem::create_directories(dir);
 
-    for (SLAArchiveFormat format : {slafSL1, slafPWMX, slafPMSQ, slafPWMB, slafPM3N, slafPM5S, slafGOO, slafCXDLP, slafCTB}) {
+    for (SLAArchiveFormat format : {slafSL1, slafPWMX, slafPMSQ, slafPWMB, slafPM3N, slafPM5S, slafGOO, slafCXDLP, slafCXDLPV4, slafCTB}) {
         config.set_key_value("sla_archive_format", new ConfigOptionEnum<SLAArchiveFormat>(format));
         SLAPrint print;
         print.apply(model, config);
@@ -325,6 +336,49 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
                 if (i + 1 == layers)
                     CHECK(address + size == data.size());
             }
+        }
+        else if (format == slafCXDLPV4) {
+            auto u32  = [&data](size_t at) { return uint32_t(data[at]) | uint32_t(data[at + 1]) << 8 | uint32_t(data[at + 2]) << 16 | uint32_t(data[at + 3]) << 24; };
+            auto be32 = [&data](size_t at) { return uint32_t(data[at]) << 24 | uint32_t(data[at + 1]) << 16 | uint32_t(data[at + 2]) << 8 | uint32_t(data[at + 3]); };
+            CHECK(be32(0) == 9);
+            CHECK(std::string(data.begin() + 4, data.begin() + 13) == std::string("CXSW3DV2\0", 9));
+            CHECK((data[13] << 8 | data[14]) == 4);
+            // The printer model is stored with its terminating zero, then the little-endian header.
+            const size_t h = 19 + be32(15);
+            CHECK(data[h - 1] == 0);
+            CHECK((data[h] | data[h + 1] << 8) == 240);
+            CHECK((data[h + 2] | data[h + 3] << 8) == 160);
+            const uint32_t layers = u32(h + 36);
+            REQUIRE(layers == print.print_layers().size());
+            // Previews 120 and 300, each a 32-byte record pointing at the image right after it.
+            const uint32_t small = u32(h + 28), large = u32(h + 40);
+            CHECK(small == h + 80);
+            CHECK(u32(small) == 120);
+            CHECK(u32(small + 8) == small + 32);
+            CHECK(large == small + 32 + u32(small + 12));
+            CHECK(u32(large) == 300);
+            const uint32_t params = u32(h + 52);
+            CHECK(params == large + 32 + u32(large + 12));
+            CHECK(u32(h + 56) == 68);
+            CHECK(u32(h + 68) == 0); // not encrypted
+            CHECK(u32(h + 72) == params + 68);
+            CHECK(u32(h + 76) == 76);
+            const uint32_t table = u32(h + 32);
+            CHECK(table == params + 68 + 76);
+            // Each layer's entry points at a 44-byte record followed by its run-length data, which decodes
+            // into a full image; the layers follow each other, and a big-endian checksum ends the file.
+            uint32_t address = table + 40 * layers;
+            for (uint32_t i = 0; i < layers; ++i) {
+                const size_t def = table + 40 * i;
+                CHECK(u32(def + 12) == address);
+                REQUIRE(u32(def + 16) > 44);
+                const std::vector<uint8_t> rle(data.begin() + address + 44, data.begin() + address + u32(def + 16));
+                CHECK(ctb_decode(rle).size() == 240 * 160);
+                CHECK(u32(def + 28) > 0); // the cube's area
+                address += u32(def + 16);
+            }
+            REQUIRE(address + 4 == data.size());
+            CHECK(be32(address) == cxdlpv4_checksum(std::vector<uint8_t>(data.begin(), data.begin() + address)));
         }
         else if (format == slafCXDLP) {
             auto be32 = [&data](size_t at) { return uint32_t(data[at]) << 24 | uint32_t(data[at + 1]) << 16 | uint32_t(data[at + 2]) << 8 | uint32_t(data[at + 3]); };
@@ -511,6 +565,12 @@ TEST_CASE("Two-stage motion and waits reach the formats that store them", "[sla_
     CHECK(goo.off_time_s(false) == Catch::Approx(3.5f + 2.f + 1.f + 1.25f + 1.f));
     // Bottom: 3 mm at 60, 5 mm at 120, 7 mm at 240 and 1 mm at 60 mm/min.
     CHECK(goo.off_time_s(true) == Catch::Approx(3.5f + 3.f + 2.5f + 1.75f + 1.f));
+
+    // CXDLPv4 keeps both stages and the waits, as GOO does.
+    const MSLAPrintSettings cxdlpv4 = settings(slafCXDLPV4);
+    CHECK(cxdlpv4.lift2(false) == Catch::Approx(4.f));
+    CHECK(cxdlpv4.retract2(false) == Catch::Approx(1.f));
+    CHECK(cxdlpv4.off_time_s(false) == Catch::Approx(goo.off_time_s(false)));
 
     // A format without a second stage lifts the whole way at the first speed, and CTB keeps the waits in its
     // light-off delay.

@@ -1,0 +1,11 @@
+{
+	"type": "machine_model",
+	"name": "Creality Halot Mage CL-103L",
+	"model_id": "HALOTMAGE",
+	"nozzle_diameter": "default",
+	"machine_tech": "SLA",
+	"family": "Creality",
+	"bed_model": "",
+	"bed_texture": "",
+	"default_materials": "Generic Standard Resin @CREALITY HALOT"
+}

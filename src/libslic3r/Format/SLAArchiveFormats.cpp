@@ -23,6 +23,7 @@
 #include "AnycubicSLA.hpp"
 #include "ChituboxCTB.hpp"
 #include "CrealityCXDLP.hpp"
+#include "CrealityCXDLPv4.hpp"
 #include "ElegooGOO.hpp"
 #include "SL1.hpp"
 #include "libslic3r/Config.hpp"
@@ -52,6 +53,7 @@ std::unique_ptr<SLAArchive> create_sla_archive(SLAArchiveFormat format, const SL
     case slafM5SP: return std::make_unique<AnycubicSLAArchive>(cfg, 518, 518);
     case slafGOO: return std::make_unique<ElegooGOOArchive>(cfg);
     case slafCXDLP: return std::make_unique<CrealityCXDLPArchive>(cfg);
+    case slafCXDLPV4: return std::make_unique<CrealityCXDLPv4Archive>(cfg);
     case slafCTB: return std::make_unique<ChituboxCTBArchive>(cfg);
     case slafSL1:
     default: return std::make_unique<SL1Archive>(cfg);
@@ -79,6 +81,7 @@ std::string sla_archive_extension(SLAArchiveFormat format)
     case slafPM5: return ".pm5";
     case slafPM5S: return ".pm5s";
     case slafM5SP: return ".m5sp";
+    case slafCXDLPV4: return ".cxdlpv4";
     case slafSL1:
     default: return ".sl1";
     }
@@ -156,14 +159,14 @@ MSLAPrintSettings msla_print_settings(const SLAPrint &print, size_t layer_count)
     s.retract2_mm          = f("retract_distance2");
     s.retract2_speed       = std::max(f("retract_speed2"), 1.f);
     const SLAArchiveFormat format = print.printer_config().sla_archive_format.value;
-    if (format != slafGOO) {
-        // Only GOO stores a second stage: the others lift the whole distance at the first stage's speed.
+    if (format != slafGOO && format != slafCXDLPV4) {
+        // Only GOO and CXDLPv4 store a second stage: the others lift the whole distance at the first stage's speed.
         s.lift_mm += s.lift2_mm;
         s.bottom_lift_mm += s.bottom_lift2_mm;
         s.lift2_mm = s.bottom_lift2_mm = s.retract2_mm = 0.f;
     }
-    if (format != slafGOO && format != slafCTB)
-        // GOO stores the waits after exposure and lift, CTB counts them in its light-off delay; the others
+    if (format != slafGOO && format != slafCXDLPV4 && format != slafCTB)
+        // GOO and CXDLPv4 store the waits after exposure and lift, CTB counts them in its light-off delay; the others
         // have no place for them, so the printer doesn't wait and the estimate leaves them out.
         s.wait_after_exposure = s.wait_after_lift = 0.f;
 

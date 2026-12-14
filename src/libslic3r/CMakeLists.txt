@@ -252,6 +252,8 @@ set(lisbslic3r_sources
     Format/ChituboxCTB.hpp
     Format/CrealityCXDLP.cpp
     Format/CrealityCXDLP.hpp
+    Format/CrealityCXDLPv4.cpp
+    Format/CrealityCXDLPv4.hpp
     Format/ElegooGOO.cpp
     Format/ElegooGOO.hpp
     Format/SL1.cpp
