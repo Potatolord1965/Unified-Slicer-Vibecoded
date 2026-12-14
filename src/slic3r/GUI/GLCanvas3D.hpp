@@ -406,6 +406,9 @@ class GLCanvas3D
         {
             GLModel object;
             GLModel supports;
+            // Resin still trapped, and areas printing in mid-air, on the cut.
+            GLModel trapped;
+            GLModel islands;
         };
         typedef std::map<unsigned int, Triangles> ObjectIdToModelsMap;
         double z;

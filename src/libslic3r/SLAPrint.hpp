@@ -25,6 +25,7 @@
 #include "SLA/RasterBase.hpp"
 #include "SLA/SupportPoint.hpp"
 #include "SLA/SupportTree.hpp"
+#include "SLA/TrappedVolumes.hpp"
 #include "Execution/ExecutionTBB.hpp"
 #include "GCode/ThumbnailData.hpp"
 #include "Point.hpp"
@@ -258,6 +259,15 @@ public:
         return m_slice_index;
     }
 
+    // The resin each model slice still traps after the drain holes, and its
+    // areas that rest on nothing when supports are off. Indexed like the
+    // model slices; a layer with none is empty.
+    const std::vector<ExPolygons>& get_trapped_slices() const { return m_trapped_slices; }
+    const std::vector<ExPolygons>& get_island_slices() const { return m_island_slices; }
+    const std::vector<sla::TrappedVolume>& trapped_volumes() const { return m_trapped_volumes; }
+    // The model's drain holes and those added automatically, as cut into the slices.
+    const sla::DrainHoles& drain_holes() const { return m_drain_holes; }
+
     // Search slice index for the closest slice to given print_level.
     // max_epsilon gives the allowable deviation of the returned slice record's
     // level.
@@ -326,6 +336,11 @@ private:
     std::vector<SliceRecord>                m_slice_index;
 
     std::vector<float>                      m_model_height_levels;
+
+    std::vector<sla::TrappedVolume>         m_trapped_volumes;
+    std::vector<ExPolygons>                 m_trapped_slices;
+    std::vector<ExPolygons>                 m_island_slices;
+    sla::DrainHoles                         m_drain_holes;
 
     // Caching the transformed (m_trafo) raw mesh of the object
     mutable CachedObject<TriangleMesh>      m_transformed_rmesh;

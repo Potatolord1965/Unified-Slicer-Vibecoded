@@ -47,6 +47,10 @@
 #include "Polygon.hpp"
 #include "PrintConfig.hpp"
 #include "SLA/IndexedMesh.hpp"
+#include "SLA/TrappedVolumes.hpp"
+#include "PrintBase.hpp"
+#include "LocalesUtils.hpp"
+#include "format.hpp"
 
 namespace Slic3r::sla { struct Interior; }
 
@@ -361,141 +365,23 @@ remove_unconnected_vertices(const indexed_triangle_set &its)
     return M;
 }
 
-// Drill holes into the hollowed/original mesh.
+// Prepares the meshes of a hollowed model. The solid mesh is sliced and the
+// interior's slices are subtracted from its slices (slice_model), so are the
+// drain holes (find_trapped_resin). The view and the supports use the mesh
+// with the interior's surface.
 void SLAPrint::Steps::drill_holes(SLAPrintObject &po)
 {
-    /*
-    bool needs_drilling = ! po.m_model_object->sla_drain_holes.empty();
-    bool is_hollowed =
-        (po.m_hollowing_data && po.m_hollowing_data->interior &&
-         !sla::get_mesh(*po.m_hollowing_data->interior).empty());
-
-    if (! is_hollowed && ! needs_drilling) {
-        // In this case we can dump any data that might have been
-        // generated on previous runs.
+    const bool is_hollowed = po.m_hollowing_data && po.m_hollowing_data->interior &&
+                             !sla::get_mesh(*po.m_hollowing_data->interior).empty();
+    if (!is_hollowed) {
         po.m_hollowing_data.reset();
         return;
     }
 
-    if (! po.m_hollowing_data)
-        po.m_hollowing_data.reset(new SLAPrintObject::HollowingData());
-
-    // Hollowing and/or drilling is active, m_hollowing_data is valid.
-
-    // Regenerate hollowed mesh, even if it was there already. It may contain
-    // holes that are no longer on the frontend.
-    TriangleMesh &hollowed_mesh = po.m_hollowing_data->hollow_mesh_with_holes;
-    hollowed_mesh = po.transformed_mesh();
-    if (is_hollowed)
-        sla::hollow_mesh(hollowed_mesh, *po.m_hollowing_data->interior);
-
+    po.m_hollowing_data->hollow_mesh_with_holes = po.transformed_mesh();
     TriangleMesh &mesh_view = po.m_hollowing_data->hollow_mesh_with_holes_trimmed;
-
-    if (! needs_drilling) {
-        mesh_view = po.transformed_mesh();
-
-        if (is_hollowed)
-            sla::hollow_mesh(mesh_view, *po.m_hollowing_data->interior,
-                             sla::hfRemoveInsideTriangles);
-
-        BOOST_LOG_TRIVIAL(info) << "Drilling skipped (no holes).";
-        return;
-    }
-
-    BOOST_LOG_TRIVIAL(info) << "Drilling drainage holes.";
-    sla::DrainHoles drainholes = po.transformed_drainhole_points();
-
-    auto tree = AABBTreeIndirect::build_aabb_tree_over_indexed_triangle_set(
-        hollowed_mesh.its.vertices,
-        hollowed_mesh.its.indices
-    );
-
-    std::uniform_real_distribution<float> dist(0., float(EPSILON));
-    auto holes_mesh_cgal = MeshBoolean::cgal::triangle_mesh_to_cgal({}, {});
-    indexed_triangle_set part_to_drill = hollowed_mesh.its;
-
-    bool hole_fail = false;
-    for (size_t i = 0; i < drainholes.size(); ++i) {
-        sla::DrainHole holept = drainholes[i];
-
-        holept.normal += Vec3f{dist(m_rng), dist(m_rng), dist(m_rng)};
-        holept.normal.normalize();
-        holept.pos += Vec3f{dist(m_rng), dist(m_rng), dist(m_rng)};
-        indexed_triangle_set m = holept.to_mesh();
-
-        part_to_drill.indices.clear();
-        auto bb = bounding_box(m);
-        Eigen::AlignedBox<float, 3> ebb{bb.min.cast<float>(),
-                                        bb.max.cast<float>()};
-        //BBS
-        //AABBTreeIndirect::traverse(
-        //            tree,
-        //            AABBTreeIndirect::intersecting(ebb),
-        //            [&part_to_drill, &hollowed_mesh](size_t faceid)
-        //{
-        //    part_to_drill.indices.emplace_back(hollowed_mesh.its.indices[faceid]);
-        //});
-
-        auto cgal_meshpart = MeshBoolean::cgal::triangle_mesh_to_cgal(
-            remove_unconnected_vertices(part_to_drill));
-
-        if (MeshBoolean::cgal::does_self_intersect(*cgal_meshpart)) {
-            BOOST_LOG_TRIVIAL(error) << "Failed to drill hole";
-
-            hole_fail = drainholes[i].failed =
-                    po.model_object()->sla_drain_holes[i].failed = true;
-
-            continue;
-        }
-
-        auto cgal_hole = MeshBoolean::cgal::triangle_mesh_to_cgal(m);
-        MeshBoolean::cgal::plus(*holes_mesh_cgal, *cgal_hole);
-    }
-
-    if (MeshBoolean::cgal::does_self_intersect(*holes_mesh_cgal))
-        throw Slic3r::SlicingError(L("Too many overlapping holes."));
-
-    auto hollowed_mesh_cgal = MeshBoolean::cgal::triangle_mesh_to_cgal(hollowed_mesh);
-
-    if (!MeshBoolean::cgal::does_bound_a_volume(*hollowed_mesh_cgal)) {
-        po.active_step_add_warning(
-            PrintStateBase::WarningLevel::NON_CRITICAL,
-            L("Mesh to be hollowed is not suitable for hollowing (does not "
-              "bound a volume)."));
-    }
-
-    if (!MeshBoolean::cgal::empty(*holes_mesh_cgal)
-        && !MeshBoolean::cgal::does_bound_a_volume(*holes_mesh_cgal)) {
-        po.active_step_add_warning(
-            PrintStateBase::WarningLevel::NON_CRITICAL,
-            L("Unable to drill the current configuration of holes into the "
-              "model."));
-    }
-
-    try {
-        if (!MeshBoolean::cgal::empty(*holes_mesh_cgal))
-            MeshBoolean::cgal::minus(*hollowed_mesh_cgal, *holes_mesh_cgal);
-
-        hollowed_mesh = MeshBoolean::cgal::cgal_to_triangle_mesh(*hollowed_mesh_cgal);
-        mesh_view = hollowed_mesh;
-
-        if (is_hollowed) {
-            auto &interior = *po.m_hollowing_data->interior;
-            std::vector<bool> exclude_mask =
-                    create_exclude_mask(mesh_view.its, interior, drainholes);
-
-            sla::remove_inside_triangles(mesh_view, interior, exclude_mask);
-        }
-    } catch (const Slic3r::RuntimeError &) {
-        throw Slic3r::SlicingError(L(
-            "Drilling holes into the mesh failed. "
-            "This is usually caused by broken model. Try to fix it first."));
-    }
-
-    if (hole_fail)
-        po.active_step_add_warning(PrintStateBase::WarningLevel::NON_CRITICAL,
-                                   L("Failed to drill some holes into the model"));
-     */
+    mesh_view = po.transformed_mesh();
+    sla::hollow_mesh(mesh_view, *po.m_hollowing_data->interior, sla::hfRemoveInsideTriangles);
 }
 
 // The slicing will be performed on an imaginary 1D grid which starts from
@@ -590,9 +476,95 @@ void SLAPrint::Steps::slice_model(SLAPrintObject &po)
     // We apply the printer correction offset here.
     apply_printer_corrections(po, soModel);
 
+    find_trapped_resin(po);
+
     if(po.m_config.supports_enable.getBool() || po.m_config.pad_enable.getBool())
     {
         po.m_supportdata.reset(new SLAPrintObject::SupportData(po.get_mesh_to_print()));
+    }
+}
+
+// Cuts the drain holes into the slices and finds the pockets of resin that
+// stay trapped, and with supports off the areas that print in mid-air.
+void SLAPrint::Steps::find_trapped_resin(SLAPrintObject &po)
+{
+    const SLAPrintObjectConfig &cfg     = po.m_config;
+    const std::vector<float>   &heights = po.m_model_height_levels;
+    // Smaller pockets hardly pull on the print.
+    constexpr double MinVolume = 10.; // mm^3
+    // A hole through a thicker wall is left to the user.
+    constexpr float MaxWall = 10.f; // mm
+
+    po.m_trapped_volumes.clear();
+    po.m_trapped_slices.assign(po.m_model_slices.size(), {});
+    po.m_island_slices.assign(po.m_model_slices.size(), {});
+    po.m_drain_holes = po.transformed_drainhole_points();
+    if (po.m_model_slices.empty() || heights.size() != po.m_model_slices.size())
+        return;
+
+    // The first layer rests on the build plate or the pad unless supports
+    // lift the model.
+    const bool  sealed_below = !(cfg.supports_enable.getBool() && !is_zero_elevation(cfg));
+    const float closing      = float(cfg.slice_closing_radius.value);
+    auto        thr          = [this]() { throw_if_canceled(); };
+
+    sla::cut_drainholes(po.m_model_slices, heights, closing, po.m_drain_holes, thr);
+    std::vector<sla::TrappedVolume> volumes = sla::find_trapped_volumes(po.m_model_slices, heights, sealed_below, MinVolume);
+
+    // A second round drains a pocket that a hole of the first opened into.
+    const bool auto_holes = cfg.hollowing_drain_holes.getBool();
+    for (int round = 0; auto_holes && round < 2 && !volumes.empty(); ++round) {
+        const sla::DrainHoles holes = sla::place_drain_holes(volumes, po.m_model_slices, heights, sealed_below,
+                                                             float(cfg.hollowing_hole_diameter.getFloat() / 2.), MaxWall);
+        if (holes.empty())
+            break;
+        sla::cut_drainholes(po.m_model_slices, heights, closing, holes, thr);
+        append(po.m_drain_holes, holes);
+        volumes = sla::find_trapped_volumes(po.m_model_slices, heights, sealed_below, MinVolume);
+    }
+    throw_if_canceled();
+
+    const std::string &name = po.model_object()->name;
+    double sealed_ml = 0., cup_ml = 0.;
+    for (const sla::TrappedVolume &v : volumes) {
+        (v.sealed ? sealed_ml : cup_ml) += v.volume / 1000.;
+        for (size_t i = 0; i < v.layers.size(); ++i)
+            append(po.m_trapped_slices[v.first_layer + i], v.layers[i]);
+    }
+    if (sealed_ml > 0.)
+        po.active_step_add_warning(PrintStateBase::WarningLevel::NON_CRITICAL,
+            Slic3r::format(auto_holes ?
+                // TRN %1% is the object's name, %2% a volume in milliliters.
+                L("%1% traps about %2% ml of liquid resin in sealed hollows that no drain hole could be added to. "
+                  "Add drain holes to the model, or reorient it.") :
+                // TRN %1% is the object's name, %2% a volume in milliliters.
+                L("%1% traps about %2% ml of liquid resin in sealed hollows. Turn on \"Add drain holes automatically\" "
+                  "under Hollowing, or add drain holes to the model."),
+                name, float_to_string_decimal_point(sealed_ml, 2)));
+    if (cup_ml > 0.)
+        po.active_step_add_warning(PrintStateBase::WarningLevel::NON_CRITICAL,
+            Slic3r::format(auto_holes ?
+                // TRN %1% is the object's name, %2% a volume in milliliters.
+                L("%1% has suction cups that no drain hole could be added to: about %2% ml of resin is closed in against "
+                  "the screen while it prints, so every lift pulls hard on the print. Reorient the model, or add drain holes to it.") :
+                // TRN %1% is the object's name, %2% a volume in milliliters.
+                L("%1% has suction cups: about %2% ml of resin is closed in against the screen while it prints, so every "
+                  "lift pulls hard on the print. Turn on \"Add drain holes automatically\" under Hollowing, or reorient the model."),
+                name, float_to_string_decimal_point(cup_ml, 2)));
+    po.m_trapped_volumes = std::move(volumes);
+
+    if (!cfg.supports_enable.getBool()) {
+        po.m_island_slices = sla::find_islands(po.m_model_slices);
+        auto first = std::find_if(po.m_island_slices.begin(), po.m_island_slices.end(),
+                                  [](const ExPolygons &islands) { return !islands.empty(); });
+        if (first != po.m_island_slices.end()) {
+            const double height = heights[size_t(first - po.m_island_slices.begin())] - heights.front();
+            po.active_step_add_warning(PrintStateBase::WarningLevel::CRITICAL,
+                // TRN %1% is the object's name, %2% a height in millimeters.
+                Slic3r::format(L("Parts of %1% start in mid-air, the lowest %2% mm above its bottom, and supports are off. "
+                         "They will not print. Turn on supports."),
+                       name, float_to_string_decimal_point(height, 2)));
+        }
     }
 }
 
@@ -654,6 +626,18 @@ void SLAPrint::Steps::support_points(SLAPrintObject &po)
         const std::vector<sla::SupportPoint>& points = auto_supports.output();
         throw_if_canceled();
         po.m_supportdata->pts = points;
+
+        // Keep the supports out of the mouths of the drain holes that go
+        // down through the model's bottom.
+        constexpr float HoleClearance = 1.f; // mm
+        auto in_hole_mouth = [&po](const sla::SupportPoint &sp) {
+            return std::any_of(po.m_drain_holes.begin(), po.m_drain_holes.end(), [&sp](const sla::DrainHole &h) {
+                return h.normal.z() > 0.9f && sp.pos.z() < h.pos.z() + h.normal.z() * h.height &&
+                       (sp.pos.head<2>() - h.pos.head<2>()).norm() < h.radius + HoleClearance;
+            });
+        };
+        auto &pts = po.m_supportdata->pts;
+        pts.erase(std::remove_if(pts.begin(), pts.end(), in_hole_mouth), pts.end());
 
         BOOST_LOG_TRIVIAL(debug) << "Automatic support points: "
                                  << po.m_supportdata->pts.size();

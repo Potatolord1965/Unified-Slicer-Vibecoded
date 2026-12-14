@@ -11374,6 +11374,25 @@ void PrintConfigDef::init_sla_params()
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionFloat(2.0));
 
+    def = this->add("hollowing_drain_holes", coBool);
+    def->label = L("Add drain holes automatically");
+    def->category = L("Hollowing");
+    def->tooltip = L("Drill a hole into every pocket that would trap liquid resin: sealed hollows, including the "
+                     "inside of a hollowed model, and suction cups. The hole goes straight down when the model "
+                     "stands on supports, otherwise sideways through the thinnest wall near the pocket's bottom.");
+    def->mode = comSimple;
+    def->set_default_value(new ConfigOptionBool(false));
+
+    def = this->add("hollowing_hole_diameter", coFloat);
+    def->label = L("Drain hole diameter");
+    def->category = L("Hollowing");
+    def->tooltip = L("Diameter of the drain holes added automatically.");
+    def->sidetext = L("mm");
+    def->min = 1;
+    def->max = 10;
+    def->mode = comSimple;
+    def->set_default_value(new ConfigOptionFloat(3.));
+
     def = this->add("material_print_speed", coEnum);
     def->label = L("Print speed");
     def->tooltip = L(

@@ -59,6 +59,34 @@ A resin print has no G-code. `Preview::load_print_as_sla` loads the object, supp
 (`GLCanvas3D::load_sla_preview`) and feeds the layer slider the heights of the sliced layers. Moving the
 slider sets two clipping planes; the shells are cut there and `_render_sla_slices` draws the cut faces.
 The slider runs without extruder or color-change features.
+The top cut also shows resin that is still trapped at that layer in red and, with supports off, areas
+that rest on nothing in yellow (from `SLAPrintObject::get_trapped_slices` and `get_island_slices`).
+
+## Trapped resin, drain holes and islands
+
+A layer is cured against the screen, so liquid resin in a hole of the layer reaches the vat only
+through the layers already printed. `sla::find_trapped_volumes` (`SLA/TrappedVolumes.cpp`) walks the
+model slices from the build plate up: a hole is trapped when the layer below is solid or trapped all
+across it (on the first layer when it rests on the build plate or the pad). Trapped holes that overlap
+from layer to layer form one volume. A volume that resin can leave upwards is a suction cup: it pulls
+on the print at every lift while its open side faces the screen. One closed above too is a sealed
+hollow, which also keeps uncured resin inside. Volumes under 10 mm³ are ignored.
+
+The slice step (`SLAPrint::Steps::find_trapped_resin`) runs this after slicing and warns per object
+with the total volume of each kind. With `hollowing_drain_holes`, `sla::place_drain_holes` adds one
+hole of `hollowing_hole_diameter` per volume at its lowest layer: straight down through the floor when
+supports lift the model, otherwise sideways through the thinnest wall (at most 10 mm) that opens to
+the outside, just above the volume's floor. A second round drains volumes that a first-round hole
+opened into. The holes, and any drain holes stored on the model object (PrusaSlicer 3MF files), are
+cut from the slices with `sla::cut_drainholes`; the meshes keep no holes. Support points within 1 mm of
+a downward hole are removed so supports do not plug it. Only what stays trapped is warned about and
+shown.
+
+Hollowing subtracts the interior's slices from the model's slices. `drill_holes` only prepares the
+meshes: the solid mesh to slice, and for the view and supports the mesh with the interior's surface.
+
+With supports off, `sla::find_islands` marks the areas of a layer that share no area with the layer
+below; they would print in mid-air, and the slice step warns about them.
 
 ## Slicing and export
 
