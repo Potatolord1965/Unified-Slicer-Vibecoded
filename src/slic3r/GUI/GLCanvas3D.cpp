@@ -9474,7 +9474,19 @@ bool GLCanvas3D::_on_support_edit_mouse(const wxMouseEvent& evt, const Point& po
     const SupportPreview::EditMode mode = m_support_preview.edit_mode();
     if (mode == SupportPreview::EditMode::Remove && (evt.Moving() || evt.Leaving())) {
         int hovered = -1;
-        if (!evt.Leaving()) {
+        if (!evt.Leaving() && m_support_preview.is_sla()) {
+            // Resin: the support tree under the cursor, as the 3D scene picked it, and the tip it holds up.
+            if (!m_hover_volume_idxs.empty()) {
+                const GLVolume *volume = m_volumes.volumes[m_hover_volume_idxs.front()];
+                Vec3f           hit, normal;
+                if (volume->volume_idx() == -int(slaposSupportTree) && volume->mesh_raycaster != nullptr && volume->object_idx() >= 0 &&
+                    size_t(volume->object_idx()) < m_model->objects.size() &&
+                    volume->mesh_raycaster->unproject_on_mesh(pos.cast<double>(), volume->world_matrix(), wxGetApp().plater()->get_camera(), hit,
+                                                              normal))
+                    hovered = m_support_preview.hit_tip(m_model->objects[size_t(volume->object_idx())]->id(),
+                                                        volume->world_matrix() * hit.cast<double>());
+            }
+        } else if (!evt.Leaving()) {
             Vec3d origin, direction;
             CameraUtils::ray_from_screen_pos(wxGetApp().plater()->get_camera(), pos.cast<double>(), origin, direction);
             hovered = m_support_preview.hit(origin, direction);
@@ -9491,8 +9503,13 @@ bool GLCanvas3D::_on_support_edit_mouse(const wxMouseEvent& evt, const Point& po
         const int segment = m_support_preview.hovered();
         if (segment < 0)
             return false;
-        const SupportPreview::Removal removal = m_support_preview.removal_of(segment);
-        wxGetApp().plater()->remove_support_segment(removal.model_object_id, removal.trafo, removal.seed);
+        if (m_support_preview.is_sla()) {
+            const SupportPreview::Tip &tip = m_support_preview.tip(segment);
+            wxGetApp().plater()->remove_sla_support_point(tip.model_object_id, tip.point);
+        } else {
+            const SupportPreview::Removal removal = m_support_preview.removal_of(segment);
+            wxGetApp().plater()->remove_support_segment(removal.model_object_id, removal.trafo, removal.seed);
+        }
     } else {
         // Add: only on the model, where the cursor meets its surface.
         if (m_hover_volume_idxs.empty())
@@ -9500,8 +9517,8 @@ bool GLCanvas3D::_on_support_edit_mouse(const wxMouseEvent& evt, const Point& po
         const GLVolume* volume = m_volumes.volumes[m_hover_volume_idxs.front()];
         if (volume->is_modifier || volume->is_wipe_tower || volume->object_idx() < 0 || volume->volume_idx() < 0)
             return false;
-        wxGetApp().plater()->add_support_at(volume->object_idx(), volume->volume_idx(), volume->instance_idx(), pos.cast<double>(),
-                                            m_support_preview.add_size());
+        wxGetApp().plater()->add_support_at(volume->object_idx(), volume->volume_idx(), volume->instance_idx(), volume->world_matrix(),
+                                            pos.cast<double>(), m_support_preview.add_size());
     }
     m_mouse.ignore_left_up = true;
     m_dirty                = true;
@@ -9543,18 +9560,24 @@ void GLCanvas3D::_render_support_edit_panel()
         imgui.text(_u8L("The supports changed."));
         ImGui::SameLine();
         refresh = imgui.button(_L("Preview again"));
-    } else if (mode == Mode::Remove)
-        imgui.text(_u8L("Click a support to remove it."));
+    } else if (mode == Mode::Remove && m_support_preview.is_sla())
+        imgui.text(_u8L("Click a support to remove it. The supports are rebuilt from the tips left."));
+    else if (mode == Mode::Remove)
+        imgui.text(_u8L("Click a branch or column to remove it and everything it holds up. Click a trunk to remove its whole tree."));
+    else if (mode == Mode::Add && m_support_preview.is_sla())
+        imgui.text(_u8L("Click the model to add a support tip there. It joins a nearby support or gets its own."));
     else if (mode == Mode::Add) {
         imgui.text(_u8L("Click the model where it needs support. It joins nearby supports where it can."));
         float size = m_support_preview.add_size();
         if (imgui.slider_float(_u8L("Size") + "##support_add_size", &size, 1.f, 30.f, "%.0f mm"))
             m_support_preview.set_add_size(size);
-    } else
+    } else if (m_support_preview.is_sla())
+        imgui.text(_u8L("Slice the plate to finish the print file; it continues from these supports. Changing the model in Prepare drops the edits."));
+    else
         imgui.text(_u8L("Slice the plate to finish the G-code; it continues from these supports. Changing the model in Prepare drops the edits."));
     bool restore = false;
     if (!plater->is_previewing_supports() && plater->has_support_removals())
-        restore = imgui.button(_L("Restore removed supports"));
+        restore = imgui.button(m_support_preview.is_sla() ? _L("Restore generated supports") : _L("Restore removed supports"));
     imgui.end();
 
     if (next != mode) {

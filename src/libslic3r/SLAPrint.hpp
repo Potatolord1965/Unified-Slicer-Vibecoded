@@ -9,6 +9,7 @@
 #include <memory>
 #include <functional>
 #include <mutex>
+#include <atomic>
 #include "ObjectID.hpp"
 #include <vector>
 #include "ExPolygon.hpp"
@@ -498,6 +499,9 @@ public:
     ApplyStatus         apply(const Model &model, DynamicPrintConfig config, bool extruder_applied = false) override;
     void                set_task(const TaskParams &params) override;
     void                process(long long *time_cost_with_cache = nullptr, bool use_cache = false) override;
+    // The last (or running) process() was a support preview: a task with to_object_step == slaposPad and no
+    // single object, which stops after the supports for the support editor.
+    bool                support_preview_run() const { return m_support_preview_run; }
     void                finalize() override;
     // Returns true if an object step is done on all objects and there's at least one object.
     bool                is_step_done(SLAPrintObjectStep step) const;
@@ -598,6 +602,8 @@ private:
     SLAPrintObjectConfig            m_default_object_config;
 
     PrintObjects                    m_objects;
+    std::atomic<bool>               m_support_preview_requested { false };
+    std::atomic<bool>               m_support_preview_run { false };
     std::vector<bool>               m_stepmask;
 
     // Ready-made data for rasterization.

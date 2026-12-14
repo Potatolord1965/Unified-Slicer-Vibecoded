@@ -354,6 +354,11 @@ void BackgroundSlicingProcess::process_sla()
 {
     assert(m_print == m_sla_print);
     m_print->process();
+    if (m_sla_print->support_preview_run()) {
+        // Support preview: the print stopped after the supports; there is nothing to export.
+        m_print->set_status(100, _utf8(L("Support preview ready")));
+        return;
+    }
     if (this->set_step_started(bspsGCodeFinalize)) {
         if (!m_export_path.empty()) {
             wxQueueEvent(GUI::wxGetApp().mainframe->m_plater, new wxCommandEvent(m_event_export_began_id));
@@ -426,7 +431,8 @@ void BackgroundSlicingProcess::thread_proc()
                                              exception                   ? SlicingProcessCompletedEvent::Error :
                                                                            SlicingProcessCompletedEvent::Finished,
                                              exception);
-            evt.set_support_preview(m_print == m_fff_print && m_fff_print->support_preview_run());
+            evt.set_support_preview((m_print == m_fff_print && m_fff_print->support_preview_run()) ||
+                                    (m_print == m_sla_print && m_sla_print->support_preview_run()));
             BOOST_LOG_TRIVIAL(info) << __FUNCTION__
                                     << boost::format(": send SlicingProcessCompletedEvent to main, status %1%") % evt.status();
             wxQueueEvent(GUI::wxGetApp().mainframe->m_plater, evt.Clone());

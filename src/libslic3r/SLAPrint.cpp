@@ -544,6 +544,7 @@ SLAPrint::ApplyStatus SLAPrint::apply(const Model &model, DynamicPrintConfig con
 // After calling the apply() function, set_task() may be called to limit the task to be processed by process().
 void SLAPrint::set_task(const TaskParams &params)
 {
+    m_support_preview_requested = params.to_object_step == int(slaposPad) && !params.single_model_object.valid();
     // Grab the lock for the Print / PrintObject milestones.
     std::scoped_lock<std::mutex> lock(this->state_mutex());
 
@@ -734,6 +735,8 @@ bool SLAPrint::invalidate_step(SLAPrintStep step)
 
 void SLAPrint::process(long long *time_cost_with_cache, bool use_cache)
 {
+    // Consume a support preview request (see set_task()) even if this run returns early.
+    m_support_preview_run = m_support_preview_requested.exchange(false);
     if (m_objects.empty())
         return;
 

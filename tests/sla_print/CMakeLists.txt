@@ -5,6 +5,7 @@ add_executable(${_TEST_NAME}_tests ${_TEST_NAME}_tests_main.cpp
     sla_supptgen_tests.cpp
     sla_raycast_tests.cpp
     sla_archive_tests.cpp
+    sla_support_editor_tests.cpp
     sla_trapped_tests.cpp)
 target_link_libraries(${_TEST_NAME}_tests test_common libslic3r Catch2::Catch2WithMain)
 if (SLIC3R_PCH AND NOT SLIC3R_SYNTAXONLY)
