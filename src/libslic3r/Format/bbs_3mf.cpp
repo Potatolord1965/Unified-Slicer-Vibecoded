@@ -3,6 +3,8 @@
 #include "../IMEXHelpers.hpp"
 #include "../Model.hpp"
 #include "../Preset.hpp"
+#include "../SLA/Hollowing.hpp"
+#include "../SLA/SupportPoint.hpp"
 #include "../Utils.hpp"
 #include "../LocalesUtils.hpp"
 #include "../FilamentMixer.hpp"
@@ -242,8 +244,9 @@ const std::string LEGACY_CAD_RECIPE_FILE = "Metadata/SnapOrca_cad.bin";
 const std::string LAYER_CONFIG_RANGES_FILE = "Metadata/layer_config_ranges.xml";
 const std::string CUT_PLANES_FILE = "Metadata/cut_planes.xml";
 const std::string BRIM_EAR_POINTS_FILE = "Metadata/brim_ear_points.txt";
-/*const std::string SLA_SUPPORT_POINTS_FILE = "Metadata/Slic3r_PE_sla_support_points.txt";
-const std::string SLA_DRAIN_HOLES_FILE = "Metadata/Slic3r_PE_sla_drain_holes.txt";*/
+// Unified: resin support points and drain holes, under PrusaSlicer's file names.
+const std::string SLA_SUPPORT_POINTS_FILE = "Metadata/Slic3r_PE_sla_support_points.txt";
+const std::string SLA_DRAIN_HOLES_FILE = "Metadata/Slic3r_PE_sla_drain_holes.txt";
 const std::string CUSTOM_GCODE_PER_PRINT_Z_FILE = "Metadata/custom_gcode_per_layer.xml";
 const std::string AUXILIARY_DIR = "Auxiliaries/";
 const std::string PROJECT_EMBEDDED_PRINT_PRESETS_FILE = "Metadata/print_setting_";
@@ -1021,8 +1024,8 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
         typedef std::map<int, t_layer_config_ranges> IdToLayerConfigRangesMap;
         typedef std::map<int, CutPlaneStack>          IdToCutPlanesMap;
         typedef std::map<int, BrimPoints>             IdToBrimPointsMap;
-        /*typedef std::map<int, std::vector<sla::SupportPoint>> IdToSlaSupportPointsMap;
-        typedef std::map<int, std::vector<sla::DrainHole>> IdToSlaDrainHolesMap;*/
+        typedef std::map<int, std::vector<sla::SupportPoint>> IdToSlaSupportPointsMap;
+        typedef std::map<int, std::vector<sla::DrainHole>> IdToSlaDrainHolesMap;
         using PathToEmbossShapeFileMap = std::map<std::string, std::shared_ptr<std::string>>;
 
         struct ObjectImporter
@@ -1218,8 +1221,8 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
         IdToLayerConfigRangesMap m_layer_config_ranges;
         IdToCutPlanesMap m_cut_planes;
         IdToBrimPointsMap m_brim_ear_points;
-        /*IdToSlaSupportPointsMap m_sla_support_points;
-        IdToSlaDrainHolesMap    m_sla_drain_holes;*/
+        IdToSlaSupportPointsMap m_sla_support_points;
+        IdToSlaDrainHolesMap    m_sla_drain_holes;
         PathToEmbossShapeFileMap m_path_to_emboss_shape_files;
         // Texture displacement: every file under Metadata/texture_displacement/, by archive path. Volumes
         // are built only after the whole archive has been walked, so by the time a volume names its JSON
@@ -1515,7 +1518,8 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
         m_layer_config_ranges.clear();
         m_cut_planes.clear();
         m_brim_ear_points.clear();
-        //m_sla_support_points.clear();
+        m_sla_support_points.clear();
+        m_sla_drain_holes.clear();
         m_curr_metadata_name.clear();
         m_curr_characters.clear();
         //BBS: plater data init
@@ -2036,15 +2040,14 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                     // extract slic3r config file
                     _extract_brim_ear_points_from_archive(archive, stat);
                 }
-                //BBS: disable SLA related files currently
-                /*else if (boost::algorithm::iequals(name, SLA_SUPPORT_POINTS_FILE)) {
-                    // extract sla support points file
+                else if (boost::algorithm::iequals(name, SLA_SUPPORT_POINTS_FILE)) {
+                    // Unified: hand-edited resin support points
                     _extract_sla_support_points_from_archive(archive, stat);
                 }
                 else if (boost::algorithm::iequals(name, SLA_DRAIN_HOLES_FILE)) {
-                    // extract sla support points file
+                    // Unified: resin drain holes
                     _extract_sla_drain_holes_from_archive(archive, stat);
-                }*/
+                }
                 //BBS: project setting file
                 //if (!dont_load_config && boost::algorithm::iequals(name, BBS_PRINT_CONFIG_FILE)) {
                     // extract slic3r print config file
@@ -2258,7 +2261,7 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                 model_object->brim_points = std::move(obj_brim_points->second);
 
             // m_sla_support_points are indexed by a 1 based model object index.
-            /*IdToSlaSupportPointsMap::iterator obj_sla_support_points = m_sla_support_points.find(object.second + 1);
+            IdToSlaSupportPointsMap::iterator obj_sla_support_points = m_sla_support_points.find(object.second + 1);
             if (obj_sla_support_points != m_sla_support_points.end() && !obj_sla_support_points->second.empty()) {
                 model_object->sla_support_points = std::move(obj_sla_support_points->second);
                 model_object->sla_points_status = sla::PointsStatus::UserModified;
@@ -2267,7 +2270,7 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
             IdToSlaDrainHolesMap::iterator obj_drain_holes = m_sla_drain_holes.find(object.second + 1);
             if (obj_drain_holes != m_sla_drain_holes.end() && !obj_drain_holes->second.empty()) {
                 model_object->sla_drain_holes = std::move(obj_drain_holes->second);
-            }*/
+            }
 
             std::vector<Component> object_id_list;
             if (!_generate_current_object_list(object_id_list, object.first, m_current_objects))
@@ -3255,7 +3258,6 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
             }
         }
     }
-    /*
     void _BBS_3MF_Importer::_extract_sla_support_points_from_archive(mz_zip_archive& archive, const mz_zip_archive_file_stat& stat)
     {
         if (stat.m_uncomp_size > 0) {
@@ -3421,7 +3423,7 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                     m_sla_drain_holes.insert({ object_id, sla_drain_holes });
             }
         }
-    }*/
+    }
 
     // Restores one volume's texture displacement stack from the JSON it named. Called while the volume is
     // being built, which is after the whole archive has been walked - so every file it can refer to is
@@ -6806,24 +6808,12 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                 return false;
             }
 
-            // BBS progress point
-            /*BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ":" <<__LINE__ << boost::format("export 3mf EXPORT_STAGE_ADD_SUPPORT\n");
-            if (proFn) {
-                proFn(EXPORT_STAGE_ADD_SUPPORT, 0, 1, cb_cancel);
-                if (cb_cancel)
-                    return false;
-            }
-
-            // Adds sla support points file ("Metadata/Slic3r_PE_sla_support_points.txt").
-            // All  sla support points of all ModelObjects are stored here, indexed by 1 based index of the ModelObject in Model.
-            // The index differes from the index of an object ID of an object instance of a 3MF file!
-            if (!_add_sla_support_points_file_to_archive(archive, model)) {
+            // Unified: hand-edited resin support points ("Metadata/Slic3r_PE_sla_support_points.txt") and drain holes
+            // ("Metadata/Slic3r_PE_sla_drain_holes.txt"), indexed by the 1 based index of the ModelObject in Model.
+            if (!_add_sla_support_points_file_to_archive(archive, model) || !_add_sla_drain_holes_file_to_archive(archive, model)) {
+                close_zip_writer(&archive);
                 return false;
             }
-
-            if (!_add_sla_drain_holes_file_to_archive(archive, model)) {
-                return false;
-            }*/
 
             // BBS progress point
             BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << ":" << __LINE__ << boost::format(", before add custom gcodes\n");
@@ -8241,7 +8231,6 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
         return true;
     }
 
-    /*
     bool _BBS_3MF_Exporter::_add_sla_support_points_file_to_archive(mz_zip_archive& archive, Model& model)
     {
         assert(is_decimal_separator_point());
@@ -8251,6 +8240,9 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
         unsigned int count = 0;
         for (const ModelObject* object : model.objects) {
             ++count;
+            // Generated points are generated again on slicing; only the user's edits need keeping.
+            if (object->sla_points_status != sla::PointsStatus::UserModified)
+                continue;
             const std::vector<sla::SupportPoint>& sla_support_points = object->sla_support_points;
             if (!sla_support_points.empty()) {
                 sprintf(buffer, "object_id=%d|", count);
@@ -8267,7 +8259,7 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
 
         if (!out.empty()) {
             // Adds version header at the beginning:
-            //out = std::string("support_points_format_version=") + std::to_string(support_points_format_version) + std::string("\n") + out;
+            out = std::string("support_points_format_version=") + std::to_string(sla_support_points_format_version) + std::string("\n") + out;
 
             if (!mz_zip_writer_add_mem(&archive, SLA_SUPPORT_POINTS_FILE.c_str(), (const void*)out.data(), out.length(), MZ_DEFAULT_COMPRESSION)) {
                 add_error("Unable to add sla support points file to archive");
@@ -8319,7 +8311,7 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
 
         if (!out.empty()) {
             // Adds version header at the beginning:
-            //out = std::string("drain_holes_format_version=") + std::to_string(drain_holes_format_version) + std::string("\n") + out;
+            out = std::string("drain_holes_format_version=") + std::to_string(sla_drain_holes_format_version) + std::string("\n") + out;
 
             if (!mz_zip_writer_add_mem(&archive, SLA_DRAIN_HOLES_FILE.c_str(), static_cast<const void*>(out.data()), out.length(), mz_uint(MZ_DEFAULT_COMPRESSION))) {
                 add_error("Unable to add sla support points file to archive");
@@ -8328,7 +8320,7 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
             }
         }
         return true;
-    }*/
+    }
 
     bool _BBS_3MF_Exporter::_add_print_config_file_to_archive(mz_zip_archive& archive, const DynamicPrintConfig &config)
     {

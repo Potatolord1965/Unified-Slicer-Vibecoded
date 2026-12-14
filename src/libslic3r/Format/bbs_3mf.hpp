@@ -172,7 +172,10 @@ inline constexpr const char *ORCA_PUBLISHED_LAYOUT_TAG   = "orca_published_extru
 bool is_published_3mf_flag(const std::string &value);
 
 enum {
-    brim_points_format_version = 0
+    brim_points_format_version = 0,
+    // Resin support points and drain holes, in PrusaSlicer's files and formats.
+    sla_support_points_format_version = 1,
+    sla_drain_holes_format_version    = 1
 };
 
 const int EXPORT_STAGE_OPEN_3MF         = 0;

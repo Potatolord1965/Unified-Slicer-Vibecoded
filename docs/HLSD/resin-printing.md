@@ -150,6 +150,13 @@ Encrypted formats (Chitubox `.ctb` v4+, newer Elegoo and Anycubic Ultra printers
 Anycubic formats newer than file version 518 (Photon Mono 4, M7, P1) or Creality's version-4 `.cxdlp`
 (Halot Mage, X1).
 
+## Projects
+
+A project keeps a resin object's hand-edited support points (`sla_points_status` `UserModified`) and its
+drain holes in PrusaSlicer's files and formats (`Metadata/Slic3r_PE_sla_support_points.txt` and
+`Metadata/Slic3r_PE_sla_drain_holes.txt`), so PrusaSlicer projects keep theirs too. Generated support
+points are not stored: slicing generates them again. Loaded support points count as the user's edits.
+
 ## Sending and the Device tab
 
 A resin printer with a connection (`print_host`) gets the Print action next to export. Send writes the
