@@ -249,6 +249,7 @@ TEST_CASE("Resin print files get their format's extension", "[sla_archive]")
     CHECK(sla_archive_fix_extension("cube.sl1", slafM5SP) == "cube.m5sp");
     CHECK(sla_archive_fix_extension("cube.cxdlp", slafCXDLPV4) == "cube.cxdlpv4");
     CHECK(sla_archive_fix_extension("cube.sl1", slafGOO5) == "cube.goo");
+    CHECK(sla_archive_fix_extension("cube.pm5s", slafPM4N) == "cube.pm4n");
 }
 
 TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
@@ -273,7 +274,7 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
     const auto dir = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path();
     boost::filesystem::create_directories(dir);
 
-    for (SLAArchiveFormat format : {slafSL1, slafPWMX, slafPMSQ, slafPWMB, slafPM3N, slafPM5S, slafGOO, slafCXDLP, slafCXDLPV4, slafCTB, slafGOO5}) {
+    for (SLAArchiveFormat format : {slafSL1, slafPWMX, slafPMSQ, slafPWMB, slafPM3N, slafPM5S, slafGOO, slafCXDLP, slafCXDLPV4, slafCTB, slafGOO5, slafPM4N}) {
         config.set_key_value("sla_archive_format", new ConfigOptionEnum<SLAArchiveFormat>(format));
         SLAPrint print;
         print.apply(model, config);
@@ -301,10 +302,10 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
             const size_t last = layers + 20 + 32 * (count - 1);
             CHECK(u32(last) + u32(last + 4) == data.size());
         }
-        else if (format == slafPWMB || format == slafPM3N || format == slafPM5S) {
+        else if (format == slafPWMB || format == slafPM3N || format == slafPM5S || format == slafPM4N) {
             auto u32 = [&data](size_t at) { return uint32_t(data[at]) | uint32_t(data[at + 1]) << 8 | uint32_t(data[at + 2]) << 16 | uint32_t(data[at + 3]) << 24; };
             auto tag = [&data](uint32_t at, const std::string &name) { return std::string(data.begin() + at, data.begin() + at + name.size()) == name; };
-            const uint32_t version = format == slafPWMB ? 516 : format == slafPM3N ? 517 : 518;
+            const uint32_t version = format == slafPWMB ? 516 : format == slafPM3N ? 517 : 518; // PM5S, PM4N
             CHECK(tag(0, "ANYCUBIC"));
             CHECK(u32(12) == version);
             CHECK(u32(16) == (version == 516 ? 8u : version == 517 ? 9u : 11u));

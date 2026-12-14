@@ -51,6 +51,7 @@ std::unique_ptr<SLAArchive> create_sla_archive(SLAArchiveFormat format, const SL
     case slafPM5: return std::make_unique<AnycubicSLAArchive>(cfg, 517, 517);
     case slafPM5S: return std::make_unique<AnycubicSLAArchive>(cfg, 518, 518);
     case slafM5SP: return std::make_unique<AnycubicSLAArchive>(cfg, 518, 518);
+    case slafPM4N: return std::make_unique<AnycubicSLAArchive>(cfg, 518, 518);
     case slafGOO: return std::make_unique<ElegooGOOArchive>(cfg);
     case slafGOO5: return std::make_unique<ElegooGOO5Archive>(cfg);
     case slafCXDLP: return std::make_unique<CrealityCXDLPArchive>(cfg);
@@ -83,6 +84,7 @@ std::string sla_archive_extension(SLAArchiveFormat format)
     case slafPM5: return ".pm5";
     case slafPM5S: return ".pm5s";
     case slafM5SP: return ".m5sp";
+    case slafPM4N: return ".pm4n";
     case slafCXDLPV4: return ".cxdlpv4";
     case slafSL1:
     default: return ".sl1";

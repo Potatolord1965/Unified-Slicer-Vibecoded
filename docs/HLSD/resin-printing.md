@@ -120,7 +120,7 @@ rasterized layers and writes the file:
 | --- | --- | --- |
 | `SL1` (`.sl1`, `.sl1s`) | Prusa SL1/SL1S | `SL1Archive`, a zip of PNG layers |
 | `pwmo`, `pwms`, `pwmx`, `pmsq` | Anycubic Photon Mono, Mono SE, Mono X, Mono SQ | `AnycubicSLAArchive` (format version 1), ported from PrusaSlicer |
-| `pwma`, `pm3`, `pm3m`, `pwmb`, `pmx2`, `pm3r`, `pm3n`, `px6s`, `pm5`, `pm5s`, `m5sp` | Anycubic Photon Mono 4K, M3, M3 Max, Mono X 6K and M3 Plus, Mono X2, M3 Premium, Mono 2, Mono X 6Ks, Mono M5, M5s, M5s Pro | `AnycubicSLAArchive` in file version 516, 517 or 518 (the version UVtools writes for each), after UVtools: adds a gray level table, two-stage lift settings and a machine table, from 517 software and model bounds, and in 518 a sub-layer table and a second preview |
+| `pwma`, `pm3`, `pm3m`, `pwmb`, `pmx2`, `pm3r`, `pm3n`, `px6s`, `pm5`, `pm5s`, `m5sp`, `pm4n` | Anycubic Photon Mono 4K, M3, M3 Max, Mono X 6K and M3 Plus, Mono X2, M3 Premium, Mono 2, Mono X 6Ks, Mono M5, M5s, M5s Pro, Mono 4 | `AnycubicSLAArchive` in file version 516, 517 or 518 (the version UVtools writes for each), after UVtools: adds a gray level table, two-stage lift settings and a machine table, from 517 software and model bounds, and in 518 a sub-layer table and a second preview. The Mono 4 gets 518, the newest version of this layout; UVtools gives it no version of its own |
 | `goo` | Elegoo Mars 4/5, Saturn 3/4 and their Ultra models, Phrozen Sonic Mini 8K S | `ElegooGOOArchive`, from Elegoo's GOO spec (version 3) |
 | `cxdlp` | Creality Halot One, Sky, Lite, Sky Plus, Ray, Max | `CrealityCXDLPArchive` (version 3), after UVtools' implementation: big endian, each layer as vertical lines of one gray value, CRC-32 at the end |
 | `goo5` | Elegoo Jupiter 2 | `ElegooGOO5Archive`, after UVtools' GooV5File (version 5.1): little endian, the V3 header followed by index tables for layer records, layer images and the resin, each layer cut into two vertical halves of 3-bit gray VUF runs, an MD5 of the file at the end |
@@ -149,7 +149,7 @@ Tilting-vat printers (Elegoo Saturn 4 Ultra, Mars 5 Ultra) peel by tilting the v
 stores only a token lift of 0.05 mm.
 
 Encrypted formats (Chitubox `.ctb` v4+, newer Elegoo and Anycubic Ultra printers) are not written, nor are
-Anycubic formats newer than file version 518 (Photon Mono 4, M7, P1) or the Halot X1's pixel-pair
+Anycubic's zip-based formats (Photon Mono 4 Ultra, M7, P1) or the Halot X1's pixel-pair
 layer encoding.
 
 ## Projects
