@@ -1669,6 +1669,7 @@ private:
     void _render_assemble_control();
     void _render_bed_mesh_legend();
     void _render_assemble_info() const;
+    void _render_sla_print_info() const;
 #if ENABLE_SHOW_CAMERA_TARGET
     void _render_camera_target();
 #endif // ENABLE_SHOW_CAMERA_TARGET

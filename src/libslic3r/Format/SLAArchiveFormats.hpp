@@ -66,6 +66,19 @@ struct MSLAPrintSettings
 
 MSLAPrintSettings msla_print_settings(const SLAPrint &print, size_t layer_count);
 
+// What a sliced resin print takes: time in seconds, resin in ml, its weight in grams and its cost.
+// The MSLA formats time each layer by its exposure, lift, retract and wait, as the print file tells the
+// printer; SL1 keeps the engine's tilt-based estimate.
+struct SLAPrintEstimate
+{
+    double time_s    = 0.;
+    double volume_ml = 0.;
+    double weight_g  = 0.;
+    double cost      = 0.;
+};
+
+SLAPrintEstimate sla_print_estimate(const SLAPrint &print);
+
 // A byte buffer for the binary MSLA formats, which differ in byte order.
 class MSLABuffer
 {

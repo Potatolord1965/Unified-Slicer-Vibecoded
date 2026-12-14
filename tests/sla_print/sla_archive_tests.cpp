@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <ios>
 #include "libslic3r/Config.hpp"
@@ -403,4 +404,59 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
         }
     }
     boost::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Resin print estimate times MSLA layers by their motion", "[sla_archive]")
+{
+    Model model;
+    model.add_object("cube", "", TriangleMesh(its_make_cube(10., 10., 2.)))->add_instance();
+    model.objects.front()->instances.front()->set_offset(Vec3d(20., 20., 0.));
+
+    DynamicPrintConfig config;
+    config.apply(SLAFullPrintConfig::defaults());
+    config.set_key_value("printer_technology", new ConfigOptionEnum<PrinterTechnology>(ptSLA));
+    config.set_key_value("supports_enable", new ConfigOptionBool(false));
+    config.set_key_value("pad_enable", new ConfigOptionBool(false));
+    config.set_key_value("layer_height", new ConfigOptionFloat(0.05));
+    config.set_key_value("display_orientation", new ConfigOptionEnum<SLADisplayOrientation>(sladoLandscape));
+    config.set_key_value("display_width", new ConfigOptionFloat(60.));
+    config.set_key_value("display_height", new ConfigOptionFloat(40.));
+    config.set_key_value("display_pixels_x", new ConfigOptionInt(240));
+    config.set_key_value("display_pixels_y", new ConfigOptionInt(160));
+    config.set_key_value("printable_area", new ConfigOptionPoints({Vec2d(0, 0), Vec2d(60, 0), Vec2d(60, 40), Vec2d(0, 40)}));
+    config.set_key_value("exposure_time", new ConfigOptionFloat(2.));
+    config.set_key_value("initial_exposure_time", new ConfigOptionFloat(30.));
+    config.set_key_value("bottom_layer_count", new ConfigOptionInt(4));
+    config.set_key_value("lift_distance", new ConfigOptionFloat(6.));
+    config.set_key_value("lift_speed", new ConfigOptionFloat(120.));
+    config.set_key_value("bottom_lift_distance", new ConfigOptionFloat(8.));
+    config.set_key_value("bottom_lift_speed", new ConfigOptionFloat(60.));
+    config.set_key_value("retract_speed", new ConfigOptionFloat(240.));
+    config.set_key_value("wait_before_exposure", new ConfigOptionFloat(1.));
+    config.set_key_value("bottle_volume", new ConfigOptionFloat(1000.));
+    config.set_key_value("bottle_weight", new ConfigOptionFloat(1.1));
+    config.set_key_value("bottle_cost", new ConfigOptionFloat(30.));
+
+    config.set_key_value("sla_archive_format", new ConfigOptionEnum<SLAArchiveFormat>(slafGOO));
+    SLAPrint print;
+    print.apply(model, config);
+    print.process();
+    const size_t layers = print.print_layers().size();
+    REQUIRE(layers > 4);
+
+    // Bottom layer: 30 s exposure + 1 s wait + 8 mm up at 60 mm/min + 8 mm down at 240 mm/min = 41 s.
+    // Normal layer: 2 s + 1 s + 6 mm at 120 mm/min + 6 mm at 240 mm/min = 7.5 s.
+    const SLAPrintEstimate goo = sla_print_estimate(print);
+    CHECK(std::abs(goo.time_s - (4 * 41. + double(layers - 4) * 7.5)) < 1.);
+    CHECK(goo.time_s == double(msla_print_settings(print, layers).print_time_s));
+    // A 10 x 10 x 2 mm cube is 0.2 ml, 1.1 g/ml and 0.03 per ml.
+    CHECK(std::abs(goo.volume_ml - 0.2) < 0.02);
+    CHECK(std::abs(goo.weight_g - goo.volume_ml * 1.1) < 1e-3);
+    CHECK(std::abs(goo.cost - goo.volume_ml * 0.03) < 1e-4);
+
+    // SL1 tilts instead of lifting, so it keeps the engine's own estimate.
+    config.set_key_value("sla_archive_format", new ConfigOptionEnum<SLAArchiveFormat>(slafSL1));
+    print.apply(model, config);
+    print.process();
+    CHECK(sla_print_estimate(print).time_s == print.print_statistics().estimated_print_time);
 }

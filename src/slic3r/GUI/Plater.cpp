@@ -14693,7 +14693,11 @@ void Plater::orient()
     auto &w = get_ui_job_worker();
     if (w.is_idle()) {
         p->take_snapshot(_u8L("Orient"));
-        replace_job(w, std::make_unique<OrientJob>());
+        // Resin prints want parts tilted, not laid flat: use the SLA orientation search.
+        if (printer_technology() == ptSLA)
+            replace_job(w, std::make_unique<RotoptimizeJob>());
+        else
+            replace_job(w, std::make_unique<OrientJob>());
     }
 }
 
@@ -23160,7 +23164,11 @@ void Plater::optimize_rotation()
     auto &w = get_ui_job_worker();
     if (w.is_idle()) {
         p->take_snapshot(_u8L("Optimize Rotation"));
-        replace_job(w, std::make_unique<OrientJob>());
+        // Resin prints want parts tilted, not laid flat: use the SLA orientation search.
+        if (printer_technology() == ptSLA)
+            replace_job(w, std::make_unique<RotoptimizeJob>());
+        else
+            replace_job(w, std::make_unique<OrientJob>());
     }
 }
 void Plater::update_menus()         { p->menus.update(); }

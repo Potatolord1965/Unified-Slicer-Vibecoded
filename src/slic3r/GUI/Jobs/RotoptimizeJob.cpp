@@ -5,6 +5,7 @@
 #include "libslic3r/Model.hpp"
 
 #include "slic3r/GUI/Plater.hpp"
+#include "slic3r/GUI/PartPlate.hpp"
 #include "libslic3r/PresetBundle.hpp"
 
 #include "slic3r/GUI/GUI_App.hpp"
@@ -52,6 +53,21 @@ void RotoptimizeJob::prepare()
         int obj_id;
         std::tie(obj_id, std::ignore) = s;
         m_selected_object_ids.emplace_back(obj_id);
+    }
+
+    // Like the FFF orient: with nothing selected, or from the plate's menu, orient the current plate.
+    if (m_selected_object_ids.empty() || m_plater->get_prepare_state() == Job::JobPrepareState::PREPARE_STATE_MENU) {
+        m_selected_object_ids.clear();
+        PartPlate *plate = m_plater->get_partplate_list().get_curr_plate();
+        if (plate == nullptr || plate->is_locked())
+            return;
+        const ModelObjectPtrs &objects = m_plater->model().objects;
+        for (size_t oidx = 0; oidx < objects.size(); ++oidx)
+            for (size_t iidx = 0; iidx < objects[oidx]->instances.size(); ++iidx)
+                if (plate->contain_instance(int(oidx), int(iidx))) {
+                    m_selected_object_ids.emplace_back(oidx);
+                    break;
+                }
     }
 }
 

@@ -141,6 +141,7 @@
 // Print now includes tbb, and tbb includes Windows. This breaks compilation of wxWidgets if included before wx.
 #include "libslic3r/Print.hpp"
 #include "libslic3r/SLAPrint.hpp"
+#include "libslic3r/Format/SLAArchiveFormats.hpp"
 
 #include "wxExtensions.hpp"
 
@@ -10898,6 +10899,7 @@ void GLCanvas3D::_render_overlays()
 
     _render_assemble_control();
     _render_assemble_info();
+    _render_sla_print_info();
 
     //BBS: GUI refactor: GLToolbar
     _render_imgui_select_plate_toolbar();
@@ -12571,6 +12573,46 @@ void GLCanvas3D::_render_assemble_info() const
         ImGui::Text("%.2f", size0 * size1 * size2);
         ImGui::Text("%s", _L("Size:").ToUTF8().data()); ImGui::SameLine(caption_max);
         ImGui::Text("%.2f x %.2f x %.2f", size0, size1, size2);
+    }
+    imgui->end();
+    ImGuiWrapper::pop_common_window_style();
+}
+
+// A resin print has no G-code legend: after slicing, the preview shows what the print takes instead.
+void GLCanvas3D::_render_sla_print_info() const
+{
+    if (m_canvas_type != ECanvasType::CanvasPreview || !m_render_preview || current_printer_technology() != ptSLA)
+        return;
+    const SLAPrint *print = sla_print();
+    if (print == nullptr || !print->is_step_done(slapsMergeSlicesAndEval) || print->print_layers().empty())
+        return;
+
+    const SLAPrintEstimate estimate = sla_print_estimate(*print);
+    ImGuiWrapper          *imgui    = wxGetApp().imgui();
+    const float            margin   = 10.0f * get_scale();
+    imgui->set_next_window_pos(margin, margin, ImGuiCond_Always, 0.0f, 0.0f);
+    ImGuiWrapper::push_common_window_style(get_scale());
+    imgui->begin(_L("Resin print"), ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                                        ImGuiWindowFlags_AlwaysAutoResize);
+
+    std::vector<std::pair<std::string, std::string>> rows;
+    if (std::isfinite(estimate.time_s))
+        rows.emplace_back(_u8L("Total time"), short_time(get_time_dhms(float(estimate.time_s))));
+    rows.emplace_back(_u8L("Resin"), GUI::format("%.1f ml", estimate.volume_ml));
+    if (estimate.weight_g > 0.)
+        rows.emplace_back(_u8L("Weight"), GUI::format("%.1f g", estimate.weight_g));
+    if (estimate.cost > 0.)
+        rows.emplace_back(_u8L("Cost"), GUI::format("%.2f", estimate.cost));
+    rows.emplace_back(_u8L("Layers"), std::to_string(print->print_layers().size()));
+
+    float caption_w = 0.f;
+    for (const auto &[caption, value] : rows)
+        caption_w = std::max(caption_w, imgui->calc_text_size(caption + ":").x);
+    caption_w += imgui->get_style_scaling() * 16.0f;
+    for (const auto &[caption, value] : rows) {
+        imgui->text(caption + ":");
+        ImGui::SameLine(caption_w);
+        imgui->text(value);
     }
     imgui->end();
     ImGuiWrapper::pop_common_window_style();

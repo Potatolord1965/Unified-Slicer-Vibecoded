@@ -60,6 +60,22 @@ A resin print has no G-code. `Preview::load_print_as_sla` loads the object, supp
 slider sets two clipping planes; the shells are cut there and `_render_sla_slices` draws the cut faces.
 The slider runs without extruder or color-change features.
 
+A resin print has no G-code legend either. After slicing, the preview shows a "Resin print" box with the
+print's time, resin volume, weight, cost and layer count (`GLCanvas3D::_render_sla_print_info`). The numbers
+come from `sla_print_estimate` (`Format/SLAArchiveFormats.cpp`), the same values the MSLA formats write into
+their headers: each layer takes its exposure, the wait before it, and the lift and retract at the profile's
+speeds, with the bottom layers using the bottom exposure and lift. Prusa SL1/SL1S printers tilt the vat
+instead, so for them the engine's tilt-based estimate is kept. Weight and cost come from the resin's bottle
+settings and are left out when those are empty. Motion and bottle settings don't invalidate any step, so
+changing them updates the box without slicing again.
+
+## Orientation
+
+Resin parts print best tilted, which lowers each layer's cross-section and the peel force, while the FFF
+orientation lays a part on its largest flat face. For a resin printer, Orient runs PrusaSlicer's SLA rotation
+search (`RotoptimizeJob`, method and accuracy from the `sla_auto_rotate` app config section) on the selected
+objects, or on the current plate's objects when nothing is selected or the plate menu asks.
+
 ## Slicing and export
 
 `BackgroundSlicingProcess` owns one `SLAPrint` for the plater. Plates still carry their FFF

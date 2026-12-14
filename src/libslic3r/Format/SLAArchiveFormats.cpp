@@ -166,6 +166,18 @@ MSLAPrintSettings msla_print_settings(const SLAPrint &print, size_t layer_count)
     return s;
 }
 
+SLAPrintEstimate sla_print_estimate(const SLAPrint &print)
+{
+    const MSLAPrintSettings s = msla_print_settings(print, print.print_layers().size());
+    SLAPrintEstimate        e;
+    e.time_s    = print.printer_config().sla_archive_format.value == slafSL1 ? print.print_statistics().estimated_print_time :
+                                                                               double(s.print_time_s);
+    e.volume_ml = s.volume_ml;
+    e.weight_g  = s.weight_g;
+    e.cost      = s.cost;
+    return e;
+}
+
 void MSLABuffer::save(const std::string &fname) const
 {
     boost::nowide::ofstream out(fname, std::ios::binary | std::ios::out | std::ios::trunc);
