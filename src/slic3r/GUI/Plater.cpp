@@ -22289,8 +22289,11 @@ bool Plater::update_filament_colors_in_full_config()
     ConfigOptionStrings* color_opt = project_config.option<ConfigOptionStrings>("filament_colour");
     const ConfigOptionStrings* type_opt = full_config.option<ConfigOptionStrings>("filament_type");
 
-    p->config->option<ConfigOptionStrings>("filament_colour")->values = color_opt->values;
-    p->config->option<ConfigOptionStrings>("filament_type")->values = type_opt->values;
+    // A resin (SLA) printer's full config has no filament keys.
+    if (color_opt != nullptr)
+        p->config->option<ConfigOptionStrings>("filament_colour")->values = color_opt->values;
+    if (type_opt != nullptr)
+        p->config->option<ConfigOptionStrings>("filament_type")->values = type_opt->values;
     return true;
 }
 

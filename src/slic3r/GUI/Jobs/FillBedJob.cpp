@@ -144,7 +144,9 @@ void FillBedJob::prepare()
 
     if (m_selected.empty()) return;
 
-    bool enable_wrapping = global_config.option<ConfigOptionBool>("enable_wrapping_detection")->value;
+    // Resin (SLA) configs have no enable_wrapping_detection.
+    const auto* wrapping_opt = global_config.option<ConfigOptionBool>("enable_wrapping_detection");
+    bool enable_wrapping = wrapping_opt != nullptr && wrapping_opt->value;
     //add the virtual object into unselect list if has
     double scaled_exclusion_gap = scale_(1);
     plate_list.preprocess_exclude_areas(params.excluded_regions, global_config, enable_wrapping, 1, scaled_exclusion_gap);
