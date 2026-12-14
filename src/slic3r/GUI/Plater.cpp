@@ -22043,7 +22043,10 @@ void Plater::send_gcode_legacy(int plate_idx, Export3mfProgressFn proFn)
                                           ff_code_opt != nullptr && !ff_code_opt->value.empty();
 
         std::unique_ptr<PrintHostSendDialog> pDlg;
-        if (sla) {
+        // Unified: PreForm asks for everything it needs itself, so a Formlabs printer skips the send dialog.
+        if (host_type == htPreForm) {
+            upload_job.upload_data.upload_path = default_output_file.filename();
+        } else if (sla) {
             pDlg = std::make_unique<PrintHostSendDialog>(default_output_file, upload_job.printhost->get_post_upload_actions(), groups,
                                                          storage_paths, storage_names, config->get_bool("open_device_tab_post_upload"));
         } else if (host_type == htElegooLink) {
@@ -22131,27 +22134,29 @@ void Plater::send_gcode_legacy(int plate_idx, Export3mfProgressFn proFn)
                                                          storage_paths, storage_names, config->get_bool("open_device_tab_post_upload"));
         }
 
-        pDlg->init();
-        if (pDlg->ShowModal() != wxID_OK) {
-            return;
-        }
-
-        config->set_bool("open_device_tab_post_upload", pDlg->switch_to_device_tab());
-        // PrintHostUpload upload_data;
-        upload_job.switch_to_device_tab    = pDlg->switch_to_device_tab();
-        upload_job.upload_data.upload_path = pDlg->filename();
-        upload_job.upload_data.post_action = pDlg->post_action();
-        upload_job.upload_data.group       = pDlg->group();
-        upload_job.upload_data.storage     = pDlg->storage();
-        upload_job.upload_data.extended_info = pDlg->extendedInfo();
-        // Orca: gcode inside a .gcode.3mf is index-coded (Metadata/plate_<N>.gcode) and a bundle may
-        // carry several of them, so the upload must name which plate to print via a 1-based plateindex.
-        // Even a single-plate bundle needs it, since its gcode entry is still indexed. The host upload
-        // forwards the field and servers that don't use it ignore it. "All plates" points at the
-        // current plate — the bundle still carries every plate's gcode.
-        if (use_3mf) {
-            const int plateindex = (plate_idx == PLATE_ALL_IDX ? get_partplate_list().get_curr_plate_index() : resolved_plate_idx) + 1;
-            upload_job.upload_data.extended_info["plateindex"] = std::to_string(plateindex);
+        if (pDlg) {
+            pDlg->init();
+            if (pDlg->ShowModal() != wxID_OK) {
+                return;
+            }
+    
+            config->set_bool("open_device_tab_post_upload", pDlg->switch_to_device_tab());
+            // PrintHostUpload upload_data;
+            upload_job.switch_to_device_tab    = pDlg->switch_to_device_tab();
+            upload_job.upload_data.upload_path = pDlg->filename();
+            upload_job.upload_data.post_action = pDlg->post_action();
+            upload_job.upload_data.group       = pDlg->group();
+            upload_job.upload_data.storage     = pDlg->storage();
+            upload_job.upload_data.extended_info = pDlg->extendedInfo();
+            // Orca: gcode inside a .gcode.3mf is index-coded (Metadata/plate_<N>.gcode) and a bundle may
+            // carry several of them, so the upload must name which plate to print via a 1-based plateindex.
+            // Even a single-plate bundle needs it, since its gcode entry is still indexed. The host upload
+            // forwards the field and servers that don't use it ignore it. "All plates" points at the
+            // current plate — the bundle still carries every plate's gcode.
+            if (use_3mf) {
+                const int plateindex = (plate_idx == PLATE_ALL_IDX ? get_partplate_list().get_curr_plate_index() : resolved_plate_idx) + 1;
+                upload_job.upload_data.extended_info["plateindex"] = std::to_string(plateindex);
+            }
         }
     }
 

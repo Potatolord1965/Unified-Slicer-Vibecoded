@@ -127,6 +127,7 @@ rasterized layers and writes the file:
 | `goo5` | Elegoo Jupiter 2 | `ElegooGOO5Archive`, after UVtools' GooV5File (version 5.1): little endian, the V3 header followed by index tables for layer records, layer images and the resin, each layer cut into two vertical halves of 3-bit gray VUF runs, an MD5 of the file at the end |
 | `cxdlpv4` | Creality Halot Mage, Mage Pro, X1 | `CrealityCXDLPv4Archive` (version 4), after UVtools: a CXDLP magic over a Chitubox-like little-endian layout with 7-bit run-length layers (on the X1, whose 15120 x 6230 display UVtools also keys on, rows of 3-bit gray pixel pairs), unencrypted, two-stage motion and waits per layer, CRC-32 (started at 0, not inverted) at the end |
 | `ctb` | Phrozen Sonic Mini 4K, Sonic 4K, Sonic Mighty 4K, Creality LD-002H, LD-006, Elegoo Saturn, QIDI I-Box Mono, Peopoly Phenom Noir | `ChituboxCTBArchive` (version 3), after UVtools: 7-bit run-length layers with a per-file XOR scramble key, not the encrypted v4+ format |
+| `preform` (`.preform.3mf`) | Formlabs Form 4 | `PreForm3MFArchive`: no layers; a 3MF of the plate's models (one object per instance, placed as on the plate, without supports) for PreForm |
 
 The output name always ends in the format's extension (`sla_archive_fix_extension`), because printers
 pick files by extension. The format also fixes the thumbnail sizes it stores.
@@ -149,6 +150,11 @@ export as before. The print time estimate uses the same reduced settings.
 
 Tilting-vat printers (Elegoo Saturn 4 Ultra, Mars 5 Ultra) peel by tilting the vat, so their resin profile
 stores only a token lift of 0.05 mm.
+
+Formlabs printers print only jobs PreForm prepares, and there is no public layer format for them. Their
+profile hands the models on instead: `PreForm3MFArchive::rasterizes()` is false, so the rasterize step
+draws nothing, and the Formlabs print profile turns supports, pad and hollowing off, since PreForm
+adds its own. The preview's time and resin estimate is hidden for them.
 
 Encrypted formats (Chitubox `.ctb` v4+, newer Elegoo and Anycubic Ultra printers) are not written.
 
@@ -184,6 +190,14 @@ Resin printers with a connection are listed under USB & LAN on the Device tab. S
 their state there (`sdcp_query_status`), and opening one shows `SdcpPrinterDialog`, its status with
 pause, resume and stop, since these printers have no web page. Other resin hosts are probed for a
 reachable port like any network printer.
+
+A Formlabs printer's profile sets the `preform` host type itself, so it needs no connection: its Print
+action reads "Open in PreForm", skips the send dialog, and `PreFormLink` copies the `.preform.3mf` out of
+the upload queue's temporary file and starts the installed PreForm with it (Windows
+`Program Files\Formlabs\PreForm\PreForm.exe`, macOS `/Applications/PreForm.app`, or the app config's
+`preform_path`). A physical printer of that host type with an address adds PreForm's `--printer` option,
+which makes that printer the upload target. Resin, layer height and supports are chosen in PreForm,
+which also starts the print. PreForm's Local API (a separate server program) is not used.
 
 ## Exposure calibration
 

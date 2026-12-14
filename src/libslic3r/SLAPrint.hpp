@@ -446,6 +446,9 @@ public:
     // The thumbnail sizes the format stores. Empty means the sizes the printer profile lists.
     virtual Vec2ds thumbnail_sizes() const { return {}; }
 
+    // False for a format that hands the models on instead of storing layer images: nothing is rasterized.
+    virtual bool rasterizes() const { return true; }
+
     // Fn have to be thread safe: void(sla::RasterBase& raster, size_t lyrid);
     template<class Fn, class CancelFn, class EP = ExecutionTBB>
     void draw_layers(

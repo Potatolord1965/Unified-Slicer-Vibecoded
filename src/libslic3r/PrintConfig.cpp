@@ -461,7 +461,8 @@ static t_config_enum_values s_keys_map_PrintHostType {
     { "elegoolink",     htElegooLink },
     { "halot",          htHalot },
     { "3dprinteros",    ht3DPrinterOS },
-    { "moonraker",      htMoonraker }
+    { "moonraker",      htMoonraker },
+    { "preform",        htPreForm }
 };
 CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(PrintHostType)
 
@@ -889,7 +890,8 @@ static const t_config_enum_values s_keys_map_SLAArchiveFormat = {
     { "pm7m", slafPM7M },
     { "pwsz", slafPWSZ },
     { "pp1", slafPP1 },
-    { "pp1m", slafPP1M }
+    { "pp1m", slafPP1M },
+    { "preform", slafPreForm }
 };
 CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(SLAArchiveFormat)
 
@@ -6781,6 +6783,7 @@ void PrintConfigDef::init_fff_params()
     def->enum_values.push_back("3dprinteros");
     def->enum_values.push_back("moonraker");
     def->enum_values.push_back("halot");
+    def->enum_values.push_back("preform");
     def->enum_labels.push_back("PrusaLink");
     def->enum_labels.push_back("PrusaConnect");
     def->enum_labels.push_back("Octo/Klipper");
@@ -6799,6 +6802,7 @@ void PrintConfigDef::init_fff_params()
     def->enum_labels.push_back("3DPrinterOS");
     def->enum_labels.push_back("Moonraker (Klipper)");
     def->enum_labels.push_back("Creality Halot");
+    def->enum_labels.push_back("Formlabs PreForm");
     def->mode = comAdvanced;
     def->cli = ConfigOptionDef::nocli;
     def->set_default_value(new ConfigOptionEnum<PrintHostType>(htOctoPrint));
@@ -10767,7 +10771,7 @@ void PrintConfigDef::init_sla_params()
     def->enum_keys_map = &ConfigOptionEnum<SLAArchiveFormat>::get_enum_values();
     def->enum_values = { "SL1", "pwmo", "pwms", "pwmx", "goo", "pmsq", "cxdlp", "ctb",
                          "pwma", "pm3", "pm3m", "pwmb", "pmx2", "pm3r", "pm3n", "px6s", "pm5", "pm5s", "m5sp", "cxdlpv4", "goo5", "pm4n",
-                         "pm4u", "pm7", "pm7m", "pwsz", "pp1", "pp1m" };
+                         "pm4u", "pm7", "pm7m", "pwsz", "pp1", "pp1m", "preform" };
     def->enum_labels = { "Prusa SL1/SL1S (.sl1)", "Anycubic Photon Mono (.pwmo)", "Anycubic Photon Mono SE (.pwms)",
                          "Anycubic Photon Mono X (.pwmx)", "Elegoo (.goo)", "Anycubic Photon Mono SQ (.pmsq)",
                          "Creality Halot (.cxdlp)", "Chitubox (.ctb)",
@@ -10790,7 +10794,8 @@ void PrintConfigDef::init_sla_params()
                          "Anycubic Photon Mono M7 Max (.pm7m)",
                          "Anycubic Photon Mono M7 Pro (.pwsz)",
                          "Anycubic Photon P1 (.pp1)",
-                         "Anycubic Photon P1 Max (.pp1m)" };
+                         "Anycubic Photon P1 Max (.pp1m)",
+                         "Formlabs PreForm (.3mf)" };
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionEnum<SLAArchiveFormat>(slafSL1));
 

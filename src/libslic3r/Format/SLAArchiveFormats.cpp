@@ -17,6 +17,7 @@
 #include <utility>
 
 #include <boost/algorithm/string/case_conv.hpp>
+#include <boost/algorithm/string/predicate.hpp>
 #include <boost/filesystem/path.hpp>
 #include <boost/nowide/fstream.hpp>
 
@@ -26,6 +27,7 @@
 #include "CrealityCXDLP.hpp"
 #include "CrealityCXDLPv4.hpp"
 #include "ElegooGOO.hpp"
+#include "PreForm3MF.hpp"
 #include "SL1.hpp"
 #include "libslic3r/Config.hpp"
 #include "libslic3r/Exception.hpp"
@@ -64,6 +66,7 @@ std::unique_ptr<SLAArchive> create_sla_archive(SLAArchiveFormat format, const SL
     case slafCXDLP: return std::make_unique<CrealityCXDLPArchive>(cfg);
     case slafCXDLPV4: return std::make_unique<CrealityCXDLPv4Archive>(cfg);
     case slafCTB: return std::make_unique<ChituboxCTBArchive>(cfg);
+    case slafPreForm: return std::make_unique<PreForm3MFArchive>(cfg);
     case slafSL1:
     default: return std::make_unique<SL1Archive>(cfg);
     }
@@ -99,6 +102,8 @@ std::string sla_archive_extension(SLAArchiveFormat format)
     case slafPP1: return ".pp1";
     case slafPP1M: return ".pp1m";
     case slafCXDLPV4: return ".cxdlpv4";
+    // Not ".3mf" alone, so that the file can't be taken for the project it was exported from.
+    case slafPreForm: return ".preform.3mf";
     case slafSL1:
     default: return ".sl1";
     }
@@ -109,7 +114,7 @@ std::string sla_archive_fix_extension(const std::string &path, SLAArchiveFormat 
     boost::filesystem::path p(path);
     const std::string       ext = boost::algorithm::to_lower_copy(p.extension().string());
     // SL1S printers read the same archive under their own extension.
-    if (ext == sla_archive_extension(format) || (format == slafSL1 && ext == ".sl1s"))
+    if (boost::algorithm::iends_with(p.filename().string(), sla_archive_extension(format)) || (format == slafSL1 && ext == ".sl1s"))
         return path;
     p.replace_extension(sla_archive_extension(format));
     return p.string();

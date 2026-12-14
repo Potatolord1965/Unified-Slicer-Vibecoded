@@ -258,6 +258,8 @@ set(lisbslic3r_sources
     Format/CrealityCXDLPv4.hpp
     Format/ElegooGOO.cpp
     Format/ElegooGOO.hpp
+    Format/PreForm3MF.cpp
+    Format/PreForm3MF.hpp
     Format/SL1.cpp
     Format/SL1.hpp
     Format/SLAArchiveFormats.cpp

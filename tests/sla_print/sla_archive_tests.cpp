@@ -27,6 +27,9 @@
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/SLAPrint.hpp"
 #include "libslic3r/TriangleMesh.hpp"
+#include "libslic3r/miniz_extension.hpp"
+
+#include <miniz.h>
 
 using namespace Slic3r;
 
@@ -299,6 +302,8 @@ TEST_CASE("Resin print files get their format's extension", "[sla_archive]")
     CHECK(sla_archive_fix_extension("cube.pm5s", slafPM4N) == "cube.pm4n");
     CHECK(sla_archive_fix_extension("cube.pm4n", slafPWSZ) == "cube.pwsz");
     CHECK(sla_archive_fix_extension("cube.sl1", slafPP1M) == "cube.pp1m");
+    CHECK(sla_archive_fix_extension("cube.3mf", slafPreForm) == "cube.preform.3mf");
+    CHECK(sla_archive_fix_extension("cube.preform.3mf", slafPreForm) == "cube.preform.3mf");
 }
 
 TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
@@ -739,4 +744,70 @@ TEST_CASE("Two-stage motion and waits reach the formats that store them", "[sla_
     const MSLAPrintSettings pwmx = settings(slafPWMX);
     CHECK(pwmx.lift1(true) == Catch::Approx(8.f));
     CHECK(pwmx.off_time_s(true) == Catch::Approx(1.f + 8.f + 2.f));
+}
+
+TEST_CASE("A Formlabs printer gets the plate's models as a 3MF for PreForm", "[sla_archive]")
+{
+    Model model;
+    ModelObject *object = model.add_object("cube", "", TriangleMesh(its_make_cube(10., 10., 2.)));
+    object->add_instance()->set_offset(Vec3d(20., 20., 0.));
+    object->add_instance()->set_offset(Vec3d(40., 20., 0.));
+
+    DynamicPrintConfig config;
+    config.apply(SLAFullPrintConfig::defaults());
+    config.set_key_value("printer_technology", new ConfigOptionEnum<PrinterTechnology>(ptSLA));
+    config.set_key_value("supports_enable", new ConfigOptionBool(false));
+    config.set_key_value("pad_enable", new ConfigOptionBool(false));
+    config.set_key_value("layer_height", new ConfigOptionFloat(0.05));
+    config.set_key_value("printable_area", new ConfigOptionPoints({Vec2d(0, 0), Vec2d(80, 0), Vec2d(80, 40), Vec2d(0, 40)}));
+    config.set_key_value("sla_archive_format", new ConfigOptionEnum<SLAArchiveFormat>(slafPreForm));
+
+    SLAPrint print;
+    print.apply(model, config);
+    print.process();
+    REQUIRE(!print.print_layers().empty());
+
+    const auto dir = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path();
+    boost::filesystem::create_directories(dir);
+    const std::string path = (dir / ("cube" + sla_archive_extension(slafPreForm))).string();
+    print.export_print(path, {});
+
+    mz_zip_archive zip;
+    mz_zip_zero_struct(&zip);
+    REQUIRE(open_zip_reader(&zip, path));
+    auto entry = [&zip](const char *name) {
+        size_t      size = 0;
+        void       *data = mz_zip_reader_extract_file_to_heap(&zip, name, &size, 0);
+        std::string out  = data != nullptr ? std::string(static_cast<const char *>(data), size) : std::string();
+        mz_free(data);
+        return out;
+    };
+    const std::string types = entry("[Content_Types].xml");
+    const std::string rels  = entry("_rels/.rels");
+    const std::string xml   = entry("3D/3dmodel.model");
+    close_zip_reader(&zip);
+    CHECK(types.find("Extension=\"model\"") != std::string::npos);
+    CHECK(rels.find("Target=\"/3D/3dmodel.model\"") != std::string::npos);
+
+    auto count = [&xml](const std::string &what) {
+        size_t n = 0;
+        for (size_t at = xml.find(what); at != std::string::npos; at = xml.find(what, at + 1))
+            ++n;
+        return n;
+    };
+    // One object per instance, each a closed cube of 8 vertices and 12 triangles, without supports.
+    CHECK(count("<object ") == 2);
+    CHECK(count("<item ") == 2);
+    CHECK(count("<vertex ") == 16);
+    CHECK(count("<triangle ") == 24);
+    CHECK(xml.find("unit=\"millimeter\"") != std::string::npos);
+
+    // The instances keep their places on the plate.
+    double min_x = 1e9, max_x = -1e9;
+    for (size_t at = xml.find(" x=\""); at != std::string::npos; at = xml.find(" x=\"", at + 1)) {
+        const double x = std::stod(xml.substr(at + 4));
+        min_x          = std::min(min_x, x);
+        max_x          = std::max(max_x, x);
+    }
+    CHECK(std::abs((max_x - min_x) - 30.) < 1e-3);
 }

@@ -1,0 +1,32 @@
+{
+	"name": "Formlabs",
+	"version": "02.04.00.00",
+	"force_update": "0",
+	"description": "Formlabs configurations",
+	"machine_model_list": [
+		{
+			"name": "Formlabs Form 4",
+			"sub_path": "machine/Formlabs Form 4.json"
+		}
+	],
+	"process_list": [],
+	"filament_list": [],
+	"machine_list": [
+		{
+			"name": "Formlabs Form 4 resin",
+			"sub_path": "machine/Formlabs Form 4 resin.json"
+		}
+	],
+	"sla_print_list": [
+		{
+			"name": "PreForm @FORMLABS",
+			"sub_path": "sla_print/PreForm @FORMLABS.json"
+		}
+	],
+	"sla_material_list": [
+		{
+			"name": "Formlabs Resin (choose in PreForm) @FORMLABS",
+			"sub_path": "sla_material/Formlabs Resin (choose in PreForm) @FORMLABS.json"
+		}
+	]
+}

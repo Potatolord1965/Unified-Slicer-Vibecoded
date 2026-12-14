@@ -12637,6 +12637,9 @@ void GLCanvas3D::_render_sla_print_info() const
     const SLAPrint *print = sla_print();
     if (print == nullptr || !static_cast<const PrintBaseWithState<SLAPrintStep, slapsCount> *>(print)->is_step_done(slapsMergeSlicesAndEval) || print->print_layers().empty())
         return;
+    // PreForm slices a Formlabs print and gives its own estimate; ours would not match.
+    if (print->printer_config().sla_archive_format.value == slafPreForm)
+        return;
 
     const SLAPrintEstimate estimate = sla_print_estimate(*print);
     ImGuiWrapper          *imgui    = wxGetApp().imgui();
