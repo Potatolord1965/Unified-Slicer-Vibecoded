@@ -10395,6 +10395,36 @@ void TabSLAPrint::build()
     optgroup->append_single_option_line("supports_enable");
     optgroup->append_single_option_line("support_buildplate_only");
     optgroup->append_single_option_line("support_object_elevation");
+    {
+        // One-click support sizes, like the light/medium/heavy presets of other resin slicers. Medium is the
+        // resin profiles' own default, heavy the support of Prusa's "0.1 Fast" profile, light the 0.3 mm tip
+        // and 0.8 mm pillar commonly used for miniatures. The head penetrates as deep as it is wide, as in
+        // those profiles.
+        Line line = { L("Support strength"),
+                      L("Sets the support head diameter, its penetration into the model and the pillar diameter. "
+                        "Light leaves the smallest marks, for miniatures and fine detail; heavy holds large or heavy parts.") };
+        line.widget = [this](wxWindow *parent) -> wxSizer * {
+            struct Strength { wxString label; double head; double pillar; };
+            const Strength strengths[] = { { _L("Light"), 0.3, 0.8 }, { _L("Medium"), 0.4, 1.0 }, { _L("Heavy"), 0.5, 1.3 } };
+            auto *sizer = new wxBoxSizer(wxHORIZONTAL);
+            for (const Strength &strength : strengths) {
+                auto *btn = new Button(parent, strength.label);
+                btn->SetStyle(ButtonStyle::Regular, ButtonType::Parameter);
+                btn->Bind(wxEVT_BUTTON, [this, head = strength.head, pillar = strength.pillar](wxCommandEvent &) {
+                    change_opt_value(*m_config, "support_head_front_diameter", boost::any(head));
+                    change_opt_value(*m_config, "support_head_penetration", boost::any(head));
+                    change_opt_value(*m_config, "support_pillar_diameter", boost::any(pillar));
+                    reload_config();
+                    update_dirty();
+                    on_value_change("support_pillar_diameter", boost::any(pillar));
+                    update();
+                });
+                sizer->Add(btn, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, parent->FromDIP(4));
+            }
+            return sizer;
+        };
+        optgroup->append_line(line);
+    }
 
     optgroup = page->new_optgroup(L("Support head"), L"param_support");
     optgroup->append_single_option_line("support_head_front_diameter");
