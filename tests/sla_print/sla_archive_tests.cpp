@@ -49,6 +49,37 @@ std::vector<uint8_t> goo_decode(const std::vector<uint8_t> &rle)
     return px;
 }
 
+// Decodes a GOO V5 partition block into 3-bit gray values, checking its magic and checksum.
+std::vector<uint8_t> goo5_decode(const std::vector<uint8_t> &block)
+{
+    std::vector<uint8_t> px;
+    if (block.size() < 2 || block.front() != 0x55)
+        return px;
+    uint8_t sum = 0;
+    for (size_t i = 1; i + 1 < block.size(); ++i)
+        sum = uint8_t(sum + block[i]);
+    if (uint8_t(~sum) != block.back())
+        return px;
+    uint8_t prev = 0;
+    for (size_t i = 1; i + 1 < block.size(); ++i) {
+        const uint8_t tag = block[i];
+        if (tag >> 6 == 1) {
+            uint32_t count = tag & 0xF;
+            for (int extra = (tag >> 4) & 0x3, shift = 4; extra > 0; --extra, shift += 8)
+                count |= uint32_t(block[++i]) << shift;
+            px.insert(px.end(), count + 1, prev);
+        } else if (tag >> 6 == 2) {
+            prev = uint8_t(prev + (tag == 0xA0 ? 32 : (tag & 0x3F) - 32));
+            px.push_back(prev);
+        } else {
+            const int count = (tag >> 3) & 0x7;
+            prev            = count != 0 ? uint8_t(tag & 0x7) : block[++i];
+            px.insert(px.end(), count != 0 ? count : (tag & 0x7) + 1, prev);
+        }
+    }
+    return px;
+}
+
 // Draws the lines cxdlp_encode_layer writes into a w x h image, and checks they come column by column.
 std::vector<uint8_t> cxdlp_decode(const std::vector<uint8_t> &lines, size_t w, size_t h)
 {
@@ -161,6 +192,26 @@ TEST_CASE("CTB layer encoding round-trips", "[sla_archive]")
     CHECK(data == rle);
 }
 
+TEST_CASE("GOO V5 layer partitions round-trip", "[sla_archive]")
+{
+    const size_t         w = 300, h = 200;
+    std::vector<uint8_t> px(w * h, 0);
+    std::fill(px.begin() + 1000, px.begin() + 30000, uint8_t(0xFF));
+    for (size_t i = 0; i < 40; ++i)
+        px[30000 + i] = uint8_t(i * 6); // a gray ramp: diff and gray chunks
+    px[50000]  = 0x80;
+    px.back()  = 0xFF;
+    for (size_t x0 : {size_t(0), w / 2}) {
+        const std::vector<uint8_t> block = goo5_encode_partition(px.data(), w, h, x0, w / 2);
+        std::vector<uint8_t>       expected;
+        for (size_t y = 0; y < h; ++y)
+            for (size_t x = x0; x < x0 + w / 2; ++x)
+                expected.push_back(uint8_t((px[y * w + x] * 7 + 127) / 255));
+        CHECK(goo5_decode(block) == expected);
+    }
+    CHECK(goo5_checksum({'a', 'b', 'c'}) == "900150983cd24fb0d6963f7d28e17f72");
+}
+
 TEST_CASE("CXDLPv4 checksum is CRC-32 started at 0 and not inverted", "[sla_archive]")
 {
     const std::string          text = "123456789";
@@ -197,6 +248,7 @@ TEST_CASE("Resin print files get their format's extension", "[sla_archive]")
     CHECK(sla_archive_fix_extension("cube.pwmx", slafPWMB) == "cube.pwmb");
     CHECK(sla_archive_fix_extension("cube.sl1", slafM5SP) == "cube.m5sp");
     CHECK(sla_archive_fix_extension("cube.cxdlp", slafCXDLPV4) == "cube.cxdlpv4");
+    CHECK(sla_archive_fix_extension("cube.sl1", slafGOO5) == "cube.goo");
 }
 
 TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
@@ -221,7 +273,7 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
     const auto dir = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path();
     boost::filesystem::create_directories(dir);
 
-    for (SLAArchiveFormat format : {slafSL1, slafPWMX, slafPMSQ, slafPWMB, slafPM3N, slafPM5S, slafGOO, slafCXDLP, slafCXDLPV4, slafCTB}) {
+    for (SLAArchiveFormat format : {slafSL1, slafPWMX, slafPMSQ, slafPWMB, slafPM3N, slafPM5S, slafGOO, slafCXDLP, slafCXDLPV4, slafCTB, slafGOO5}) {
         config.set_key_value("sla_archive_format", new ConfigOptionEnum<SLAArchiveFormat>(format));
         SLAPrint print;
         print.apply(model, config);
@@ -336,6 +388,49 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
                 if (i + 1 == layers)
                     CHECK(address + size == data.size());
             }
+        }
+        else if (format == slafGOO5) {
+            auto u32 = [&data](size_t at) { return uint32_t(data[at]) | uint32_t(data[at + 1]) << 8 | uint32_t(data[at + 2]) << 16 | uint32_t(data[at + 3]) << 24; };
+            CHECK(std::string(data.begin(), data.begin() + 4) == "V5.1");
+            // The V3 header, then the partition count, the three table addresses, anti-aliasing, the pixel
+            // width and the extension table address.
+            constexpr size_t v3 = 195477;
+            CHECK(u32(v3 - 7) == v3);
+            const uint8_t  parts       = data[v3];
+            const uint32_t layer_table = u32(v3 + 1), image_table = u32(v3 + 5), resin_table = u32(v3 + 9);
+            CHECK(parts == 2);
+            CHECK(data[v3 + 14] == 3);
+            CHECK(u32(v3 + 15) == 0);
+            CHECK(layer_table == v3 + 19);
+            const uint32_t layers = (image_table - layer_table - 1) / 8;
+            REQUIRE(layers == print.print_layers().size());
+            CHECK(u32(195310) == layers); // the header's layer count, after the previews
+            CHECK(data[layer_table] == 0xA1);
+            CHECK(data[image_table] == 0xA2);
+            CHECK(resin_table == image_table + 1 + 8 * layers * parts);
+            CHECK(data[resin_table] == 0xA3);
+            CHECK(u32(resin_table + 1) == 1);
+            const uint32_t content = resin_table + 13;
+            // Layer records follow the tables, then the partitions, each decoding to half the image.
+            for (uint32_t i = 0; i < layers; ++i) {
+                CHECK(u32(layer_table + 1 + 8 * i) == content + 66 * i);
+                CHECK(u32(layer_table + 5 + 8 * i) == 66);
+                CHECK(data[content + 66 * i + 64] == 0x0D);
+            }
+            uint32_t address = content + 66 * layers;
+            for (uint32_t k = 0; k < layers * parts; ++k) {
+                const uint32_t at = u32(image_table + 1 + 8 * k), size = u32(image_table + 5 + 8 * k);
+                CHECK(at == address);
+                REQUIRE(size > 2);
+                CHECK(goo5_decode(std::vector<uint8_t>(data.begin() + at, data.begin() + at + size - 2)).size() == 120 * 160);
+                address += size;
+            }
+            // The resin record, then the MD5 of everything before it.
+            CHECK(u32(resin_table + 5) == address);
+            CHECK(u32(resin_table + 9) == 270);
+            CHECK(data[address] == 0x66);
+            REQUIRE(address + 270 + 32 == data.size());
+            CHECK(std::string(data.end() - 32, data.end()) == goo5_checksum(std::vector<uint8_t>(data.begin(), data.end() - 32)));
         }
         else if (format == slafCXDLPV4) {
             auto u32  = [&data](size_t at) { return uint32_t(data[at]) | uint32_t(data[at + 1]) << 8 | uint32_t(data[at + 2]) << 16 | uint32_t(data[at + 3]) << 24; };

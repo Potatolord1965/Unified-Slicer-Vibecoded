@@ -52,6 +52,7 @@ std::unique_ptr<SLAArchive> create_sla_archive(SLAArchiveFormat format, const SL
     case slafPM5S: return std::make_unique<AnycubicSLAArchive>(cfg, 518, 518);
     case slafM5SP: return std::make_unique<AnycubicSLAArchive>(cfg, 518, 518);
     case slafGOO: return std::make_unique<ElegooGOOArchive>(cfg);
+    case slafGOO5: return std::make_unique<ElegooGOO5Archive>(cfg);
     case slafCXDLP: return std::make_unique<CrealityCXDLPArchive>(cfg);
     case slafCXDLPV4: return std::make_unique<CrealityCXDLPv4Archive>(cfg);
     case slafCTB: return std::make_unique<ChituboxCTBArchive>(cfg);
@@ -66,7 +67,8 @@ std::string sla_archive_extension(SLAArchiveFormat format)
     case slafPWMO: return ".pwmo";
     case slafPWMS: return ".pwms";
     case slafPWMX: return ".pwmx";
-    case slafGOO: return ".goo";
+    case slafGOO:
+    case slafGOO5: return ".goo";
     case slafPMSQ: return ".pmsq";
     case slafCXDLP: return ".cxdlp";
     case slafCTB: return ".ctb";
@@ -159,13 +161,13 @@ MSLAPrintSettings msla_print_settings(const SLAPrint &print, size_t layer_count)
     s.retract2_mm          = f("retract_distance2");
     s.retract2_speed       = std::max(f("retract_speed2"), 1.f);
     const SLAArchiveFormat format = print.printer_config().sla_archive_format.value;
-    if (format != slafGOO && format != slafCXDLPV4) {
+    if (format != slafGOO && format != slafGOO5 && format != slafCXDLPV4) {
         // Only GOO and CXDLPv4 store a second stage: the others lift the whole distance at the first stage's speed.
         s.lift_mm += s.lift2_mm;
         s.bottom_lift_mm += s.bottom_lift2_mm;
         s.lift2_mm = s.bottom_lift2_mm = s.retract2_mm = 0.f;
     }
-    if (format != slafGOO && format != slafCXDLPV4 && format != slafCTB)
+    if (format != slafGOO && format != slafGOO5 && format != slafCXDLPV4 && format != slafCTB)
         // GOO and CXDLPv4 store the waits after exposure and lift, CTB counts them in its light-off delay; the others
         // have no place for them, so the printer doesn't wait and the estimate leaves them out.
         s.wait_after_exposure = s.wait_after_lift = 0.f;

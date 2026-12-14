@@ -881,7 +881,8 @@ static const t_config_enum_values s_keys_map_SLAArchiveFormat = {
     { "pm5", slafPM5 },
     { "pm5s", slafPM5S },
     { "m5sp", slafM5SP },
-    { "cxdlpv4", slafCXDLPV4 }
+    { "cxdlpv4", slafCXDLPV4 },
+    { "goo5", slafGOO5 }
 };
 CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(SLAArchiveFormat)
 
@@ -10758,7 +10759,7 @@ void PrintConfigDef::init_sla_params()
     def->tooltip = L("The print file format this printer reads.");
     def->enum_keys_map = &ConfigOptionEnum<SLAArchiveFormat>::get_enum_values();
     def->enum_values = { "SL1", "pwmo", "pwms", "pwmx", "goo", "pmsq", "cxdlp", "ctb",
-                         "pwma", "pm3", "pm3m", "pwmb", "pmx2", "pm3r", "pm3n", "px6s", "pm5", "pm5s", "m5sp", "cxdlpv4" };
+                         "pwma", "pm3", "pm3m", "pwmb", "pmx2", "pm3r", "pm3n", "px6s", "pm5", "pm5s", "m5sp", "cxdlpv4", "goo5" };
     def->enum_labels = { "Prusa SL1/SL1S (.sl1)", "Anycubic Photon Mono (.pwmo)", "Anycubic Photon Mono SE (.pwms)",
                          "Anycubic Photon Mono X (.pwmx)", "Elegoo (.goo)", "Anycubic Photon Mono SQ (.pmsq)",
                          "Creality Halot (.cxdlp)", "Chitubox (.ctb)",
@@ -10773,7 +10774,8 @@ void PrintConfigDef::init_sla_params()
                          "Anycubic Photon Mono M5 (.pm5)",
                          "Anycubic Photon Mono M5s (.pm5s)",
                          "Anycubic Photon Mono M5s Pro (.m5sp)",
-                         "Creality Halot Mage (.cxdlpv4)" };
+                         "Creality Halot Mage (.cxdlpv4)",
+                         "Elegoo Jupiter 2 (.goo, version 5)" };
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionEnum<SLAArchiveFormat>(slafSL1));
 
