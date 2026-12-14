@@ -853,6 +853,8 @@ public:
     void split_object(int obj_idx, bool auto_drop = true);
     void split_volume();
     void optimize_rotation();
+    // Adds the resin exposure test object (sla::ExposureTest) to the plate.
+    void add_resin_exposure_test();
     // find all empty cells on the plate and won't overlap with exclusion areas
     static std::vector<Vec2f> get_empty_cells(const Vec2f step,
                                               const std::vector<BoundingBoxf> &local_exclude_boxes = {},

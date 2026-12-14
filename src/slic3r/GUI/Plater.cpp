@@ -175,6 +175,7 @@
 #include "libslic3r/GCode/ThumbnailData.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/SLA/SupportPoint.hpp"
+#include "libslic3r/SLA/ExposureTest.hpp"
 #include "libslic3r/SLA/ReprojectPointsOnMesh.hpp"
 #include "libslic3r/Polygon.hpp"
 #include "libslic3r/Print.hpp"
@@ -23370,6 +23371,26 @@ void Plater::drop_selection()               { p->drop_selection(); }
 void Plater::mirror(Axis axis)              { p->mirror(axis); }
 void Plater::split_object(bool auto_drop)   { p->split_object(auto_drop); }
 void Plater::split_volume()                 { p->split_volume(); }
+void Plater::add_resin_exposure_test()
+{
+    if (printer_technology() != ptSLA)
+        return;
+    Plater::TakeSnapshot snapshot(this, _u8L("Add resin exposure test"));
+    sidebar().obj_list()->load_mesh_object(TriangleMesh(sla::ExposureTest::mesh()), _L("Resin exposure test"));
+    // It prints straight on the build plate, as exposure tests do: supports and a pad would hide the result.
+    const int    obj_idx = int(model().objects.size()) - 1;
+    ModelObject *object  = model().objects[size_t(obj_idx)];
+    object->config.set_key_value("supports_enable", new ConfigOptionBool(false));
+    object->config.set_key_value("pad_enable", new ConfigOptionBool(false));
+    changed_object(obj_idx);
+    get_notification_manager()->push_notification(
+        NotificationType::CustomNotification, NotificationManager::NotificationLevel::HintNotificationLevel,
+        // TRN Shown after the resin exposure test is added to the plate.
+        _u8L("Print the test with your resin's exposure time. Features get smaller from left to right. If thin pins "
+             "and walls are missing, raise the exposure time; if the narrow gaps between the blocks are closed, lower "
+             "it. Change it by about 10% each time and print again until both look right."));
+}
+
 void Plater::optimize_rotation()
 {
     auto &w = get_ui_job_worker();

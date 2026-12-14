@@ -138,3 +138,12 @@ Resin printers with a connection are listed under USB & LAN on the Device tab. S
 their state there (`sdcp_query_status`), and opening one shows `SdcpPrinterDialog`, its status with
 pause, resume and stop, since these printers have no web page. Other resin hosts are probed for a
 reachable port like any network printer.
+
+## Exposure calibration
+
+Each resin needs its exposure time found by test prints. Calibration > Resin exposure adds
+`sla::ExposureTest`, a generated plate with rows of pins, thin walls and block pairs with narrow gaps, the
+features getting smaller from left to right. Too short an exposure loses the thin pins and walls; too long
+closes the gaps. The object prints on the build plate (its own `supports_enable` and `pad_enable` are off),
+one exposure per print, and the user adjusts the resin profile's exposure between prints. The FDM
+calibrations in that menu are disabled while a resin printer is selected.

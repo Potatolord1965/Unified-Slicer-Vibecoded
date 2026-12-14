@@ -3675,35 +3675,40 @@ void MainFrame::init_menubar_as_editor()
 
     // SoftFever calibrations
 
+    // Resin exposure, the only calibration for resin printers; the others make FDM test prints.
+    append_menu_item(m_topbar->GetCalibMenu(), wxID_ANY, _L("Resin exposure"), _L("Resin exposure test"),
+        [this](wxCommandEvent&) { run_calibration(CalibKind::ResinExposure); }, "", nullptr,
+        [this]() { return m_plater->is_view3D_shown() && m_plater->printer_technology() == ptSLA; }, this);
+
     // Temperature
     append_menu_item(m_topbar->GetCalibMenu(), wxID_ANY, _L("Temperature"), _L("Temperature Calibration"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::Temperature); }, "", nullptr,
-        [this]() {return m_plater->is_view3D_shown();; }, this);
+        [this]() { return m_plater->is_view3D_shown() && m_plater->printer_technology() == ptFFF; }, this);
 
     // Max Volumetric Speed
     append_menu_item(m_topbar->GetCalibMenu(), wxID_ANY, _L("Max flowrate"), _L("Max flowrate"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::MaxVolumetric); }, "", nullptr,
-        [this]() {return m_plater->is_view3D_shown();; }, this);
+        [this]() { return m_plater->is_view3D_shown() && m_plater->printer_technology() == ptFFF; }, this);
 
     // Pressure Advance
     append_menu_item(m_topbar->GetCalibMenu(), wxID_ANY, _L("Pressure advance"), _L("Pressure advance"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::PressureAdvance); }, "", nullptr,
-        [this]() {return m_plater->is_view3D_shown();; }, this);
+        [this]() { return m_plater->is_view3D_shown() && m_plater->printer_technology() == ptFFF; }, this);
 
     // Flow rate (Wizard Dialog)
     append_menu_item(m_topbar->GetCalibMenu(), wxID_ANY, _L("Flow ratio"), _L("Flow Rate Calibration"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::FlowRatio); }, "", nullptr,
-        [this]() {return m_plater->is_view3D_shown();; }, this);
+        [this]() { return m_plater->is_view3D_shown() && m_plater->printer_technology() == ptFFF; }, this);
 
     // Retraction
     append_menu_item(m_topbar->GetCalibMenu(), wxID_ANY, _L("Retraction"), _L("Retraction"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::Retraction); }, "", nullptr,
-        [this]() {return m_plater->is_view3D_shown();; }, this);
+        [this]() { return m_plater->is_view3D_shown() && m_plater->printer_technology() == ptFFF; }, this);
 
     // Cornering
     append_menu_item(m_topbar->GetCalibMenu(), wxID_ANY, _L("Cornering"), _L("Cornering calibration"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::Cornering); }, "", nullptr,
-        [this]() {return m_plater->is_view3D_shown();; }, this);
+        [this]() { return m_plater->is_view3D_shown() && m_plater->printer_technology() == ptFFF; }, this);
 
     // Input Shaping (with submenu)
     auto input_shaping_menu = new wxMenu();
@@ -3711,18 +3716,18 @@ void MainFrame::init_menubar_as_editor()
         input_shaping_menu, wxID_ANY, _L("Input Shaping Frequency"), _L("Input Shaping Frequency"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::InputShapingFreq); },
         "", nullptr,
-        [this]() {return m_plater->is_view3D_shown();; }, this);
+        [this]() { return m_plater->is_view3D_shown() && m_plater->printer_technology() == ptFFF; }, this);
     append_menu_item(
         input_shaping_menu, wxID_ANY, _L("Input Shaping Damping/zeta factor"), _L("Input Shaping Damping/zeta factor"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::InputShapingDamp); },
         "", nullptr,
-        [this]() {return m_plater->is_view3D_shown();; }, this);
+        [this]() { return m_plater->is_view3D_shown() && m_plater->printer_technology() == ptFFF; }, this);
     m_topbar->GetCalibMenu()->AppendSubMenu(input_shaping_menu, _L("Input Shaping"));
 
     // VFA
     append_menu_item(m_topbar->GetCalibMenu(), wxID_ANY, _L("VFA"), _L("VFA"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::VFA); }, "", nullptr,
-        [this]() {return m_plater->is_view3D_shown();; }, this);
+        [this]() { return m_plater->is_view3D_shown() && m_plater->printer_technology() == ptFFF; }, this);
 
     // help
     append_menu_item(m_topbar->GetCalibMenu(), wxID_ANY, _L("Calibration Guide"), _L("Calibration Guide"), [](wxCommandEvent &)
@@ -3783,36 +3788,41 @@ void MainFrame::init_menubar_as_editor()
     // SoftFever calibrations
     auto calib_menu = new wxMenu();
 
+    // Resin exposure, the only calibration for resin printers; the others make FDM test prints.
+    append_menu_item(calib_menu, wxID_ANY, _L("Resin exposure"), _L("Resin exposure test"),
+        [this](wxCommandEvent&) { run_calibration(CalibKind::ResinExposure); }, "", nullptr,
+        [this]() { return m_plater->is_view3D_shown() && m_plater->printer_technology() == ptSLA; }, this);
+
     // Temperature
     append_menu_item(calib_menu, wxID_ANY, _L("Temperature"), _L("Temperature"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::Temperature); }, "", nullptr,
-        [this]() {return m_plater->is_view3D_shown();; }, this);
+        [this]() { return m_plater->is_view3D_shown() && m_plater->printer_technology() == ptFFF; }, this);
 
     // Max Volumetric Speed
     append_menu_item(calib_menu, wxID_ANY, _L("Max flowrate"), _L("Max flowrate"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::MaxVolumetric); }, "", nullptr,
-        [this]() {return m_plater->is_view3D_shown();; }, this);
+        [this]() { return m_plater->is_view3D_shown() && m_plater->printer_technology() == ptFFF; }, this);
 
     // Pressure Advance
     append_menu_item(calib_menu, wxID_ANY, _L("Pressure advance"), _L("Pressure advance"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::PressureAdvance); }, "", nullptr,
-        [this]() {return m_plater->is_view3D_shown();; }, this);
+        [this]() { return m_plater->is_view3D_shown() && m_plater->printer_technology() == ptFFF; }, this);
 
     // Flowrate (with submenu)
     // ORCA: Flow rate (Wizard Dialog)
     append_menu_item(calib_menu, wxID_ANY, _L("Flow ratio"), _L("Flow Rate Calibration"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::FlowRatio); }, "", nullptr,
-        [this]() {return m_plater->is_view3D_shown();; }, this);
+        [this]() { return m_plater->is_view3D_shown() && m_plater->printer_technology() == ptFFF; }, this);
 
     // Retraction
     append_menu_item(calib_menu, wxID_ANY, _L("Retraction"), _L("Retraction"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::Retraction); }, "", nullptr,
-        [this]() {return m_plater->is_view3D_shown();; }, this);
+        [this]() { return m_plater->is_view3D_shown() && m_plater->printer_technology() == ptFFF; }, this);
 
     // Cornering
     append_menu_item(calib_menu, wxID_ANY, _L("Cornering"), _L("Cornering calibration"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::Cornering); }, "", nullptr,
-        [this]() {return m_plater->is_view3D_shown();; }, this);
+        [this]() { return m_plater->is_view3D_shown() && m_plater->printer_technology() == ptFFF; }, this);
 
     // Input Shaping (with submenu)
     auto input_shaping_menu = new wxMenu();
@@ -3820,18 +3830,18 @@ void MainFrame::init_menubar_as_editor()
         input_shaping_menu, wxID_ANY, _L("Input Shaping Frequency"), _L("Input Shaping Frequency"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::InputShapingFreq); },
         "", nullptr,
-        [this]() {return m_plater->is_view3D_shown();; }, this);
+        [this]() { return m_plater->is_view3D_shown() && m_plater->printer_technology() == ptFFF; }, this);
     append_menu_item(
         input_shaping_menu, wxID_ANY, _L("Input Shaping Damping/zeta factor"), _L("Input Shaping Damping/zeta factor"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::InputShapingDamp); },
         "", nullptr,
-        [this]() {return m_plater->is_view3D_shown();; }, this);
+        [this]() { return m_plater->is_view3D_shown() && m_plater->printer_technology() == ptFFF; }, this);
     calib_menu->AppendSubMenu(input_shaping_menu, _L("Input Shaping"));
 
     // VFA
     append_menu_item(calib_menu, wxID_ANY, _L("VFA"), _L("VFA"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::VFA); }, "", nullptr,
-        [this]() {return m_plater->is_view3D_shown();; }, this);
+        [this]() { return m_plater->is_view3D_shown() && m_plater->printer_technology() == ptFFF; }, this);
     // help
     append_menu_item(calib_menu, wxID_ANY, _L("Calibration Guide"), _L("Calibration Guide"),
         [](wxCommandEvent&) { wxLaunchDefaultBrowser("https://www.orcaslicer.com/wiki/calibration_guide", wxBROWSER_NEW_WINDOW); }, "", nullptr,
@@ -4761,6 +4771,11 @@ void MainFrame::technology_changed()
 void MainFrame::run_calibration(CalibKind calib_kind)
 {
     switch (calib_kind) {
+    case CalibKind::ResinExposure: {
+        if (m_plater)
+            m_plater->add_resin_exposure_test();
+        break;
+    }
     case CalibKind::Temperature: {
         if (!m_temp_calib_dlg)
             m_temp_calib_dlg = new Temp_Calibration_Dlg((wxWindow*) this, wxID_ANY, m_plater);
