@@ -54,12 +54,37 @@ struct MSLAPrintSettings
     float    bottom_lift_speed    = 0.f;
     float    retract_speed        = 0.f;
     float    wait_before_exposure = 0.f;
+    float    wait_after_exposure  = 0.f;
+    float    wait_after_lift      = 0.f;
+    // Two-stage motion: a second, faster lift stage after lift_mm, and the last retract2_mm of the way
+    // down at the slow retract speed. Zero distances move in one stage.
+    float    lift2_mm             = 0.f;
+    float    lift2_speed          = 0.f;
+    float    bottom_lift2_mm      = 0.f;
+    float    bottom_lift2_speed   = 0.f;
+    float    retract2_mm          = 0.f;
+    float    retract2_speed       = 0.f;
     float    volume_ml            = 0.f;
     float    weight_g             = 0.f;
     float    cost                 = 0.f;
     uint32_t print_time_s         = 0;
 
     bool  is_bottom(size_t layer) const { return layer < bottom_layers; }
+    // The first and second lift stage of the bottom or the other layers, and their speeds.
+    float lift1(bool bottom) const { return bottom ? bottom_lift_mm : lift_mm; }
+    float lift1_speed(bool bottom) const { return bottom ? bottom_lift_speed : lift_speed; }
+    float lift2(bool bottom) const { return bottom ? bottom_lift2_mm : lift2_mm; }
+    float lift2_speed_of(bool bottom) const { return bottom ? bottom_lift2_speed : lift2_speed; }
+    // The retract covers the whole lift: the slow last stage, as far as the lift allows, and the rest fast.
+    float retract2(bool bottom) const { return std::min(retract2_mm, lift1(bottom) + lift2(bottom)); }
+    float retract1(bool bottom) const { return lift1(bottom) + lift2(bottom) - retract2(bottom); }
+    // The second stage speeds as stored: 0 when the stage is unused.
+    float lift2_speed_stored(bool bottom) const { return lift2(bottom) > 0.f ? lift2_speed_of(bottom) : 0.f; }
+    float retract2_speed_stored(bool bottom) const { return retract2(bottom) > 0.f ? retract2_speed : 0.f; }
+    // The seconds the light is off between two exposures: the waits and the moves.
+    float off_time_s(bool bottom) const;
+    // The seconds the layer takes: its exposure and the time the light is off after it.
+    float layer_time_s(size_t layer) const { return (is_bottom(layer) ? bottom_exposure_s : exposure_s) + off_time_s(is_bottom(layer)); }
     // The height of the top of the layer above the build plate.
     float layer_z(size_t layer) const { return bottom_height_mm + float(layer) * layer_height_mm; }
 };

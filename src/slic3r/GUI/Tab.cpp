@@ -10309,6 +10309,8 @@ void TabSLAMaterial::build()
     optgroup->append_single_option_line("initial_exposure_time");
     optgroup->append_single_option_line("bottom_layer_count");
     optgroup->append_single_option_line("wait_before_exposure");
+    optgroup->append_single_option_line("wait_after_exposure");
+    optgroup->append_single_option_line("wait_after_lift");
 
     // Unified: the motion of MSLA printers, which read it from Anycubic and Elegoo print files.
     optgroup = page->new_optgroup(L("Lift and retract"), L"param_speed");
@@ -10317,6 +10319,14 @@ void TabSLAMaterial::build()
     optgroup->append_single_option_line("bottom_lift_distance");
     optgroup->append_single_option_line("bottom_lift_speed");
     optgroup->append_single_option_line("retract_speed");
+
+    optgroup = page->new_optgroup(L("Two-stage lift and retract"), L"param_speed");
+    optgroup->append_single_option_line("lift_distance2");
+    optgroup->append_single_option_line("lift_speed2");
+    optgroup->append_single_option_line("bottom_lift_distance2");
+    optgroup->append_single_option_line("bottom_lift_speed2");
+    optgroup->append_single_option_line("retract_distance2");
+    optgroup->append_single_option_line("retract_speed2");
 
     optgroup = page->new_optgroup(L("Corrections"), L"param_advanced");
     auto line = Line{ m_config->def()->get("material_correction")->full_label, "" };

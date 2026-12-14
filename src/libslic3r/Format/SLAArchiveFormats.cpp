@@ -147,6 +147,25 @@ MSLAPrintSettings msla_print_settings(const SLAPrint &print, size_t layer_count)
     s.bottom_lift_speed    = std::max(f("bottom_lift_speed"), 1.f);
     s.retract_speed        = std::max(f("retract_speed"), 1.f);
     s.wait_before_exposure = f("wait_before_exposure");
+    s.wait_after_exposure  = f("wait_after_exposure");
+    s.wait_after_lift      = f("wait_after_lift");
+    s.lift2_mm             = f("lift_distance2");
+    s.lift2_speed          = std::max(f("lift_speed2"), 1.f);
+    s.bottom_lift2_mm      = f("bottom_lift_distance2");
+    s.bottom_lift2_speed   = std::max(f("bottom_lift_speed2"), 1.f);
+    s.retract2_mm          = f("retract_distance2");
+    s.retract2_speed       = std::max(f("retract_speed2"), 1.f);
+    const SLAArchiveFormat format = print.printer_config().sla_archive_format.value;
+    if (format != slafGOO) {
+        // Only GOO stores a second stage: the others lift the whole distance at the first stage's speed.
+        s.lift_mm += s.lift2_mm;
+        s.bottom_lift_mm += s.bottom_lift2_mm;
+        s.lift2_mm = s.bottom_lift2_mm = s.retract2_mm = 0.f;
+    }
+    if (format != slafGOO && format != slafCTB)
+        // GOO stores the waits after exposure and lift, CTB counts them in its light-off delay; the others
+        // have no place for them, so the printer doesn't wait and the estimate leaves them out.
+        s.wait_after_exposure = s.wait_after_lift = 0.f;
 
     const SLAPrintStatistics &stats = print.print_statistics();
     s.volume_ml = float((stats.objects_used_material + stats.support_used_material) / 1000.);
@@ -156,12 +175,8 @@ MSLAPrintSettings msla_print_settings(const SLAPrint &print, size_t layer_count)
     s.cost      = bottle_ml > 0.f ? s.volume_ml * f("bottle_cost") / bottle_ml : 0.f;
 
     double seconds = 0.;
-    for (size_t layer = 0; layer < layer_count; ++layer) {
-        const bool  bottom = s.is_bottom(layer);
-        const float lift   = bottom ? s.bottom_lift_mm : s.lift_mm;
-        seconds += (bottom ? s.bottom_exposure_s : s.exposure_s) + s.wait_before_exposure +
-                   60. * (lift / (bottom ? s.bottom_lift_speed : s.lift_speed) + lift / s.retract_speed);
-    }
+    for (size_t layer = 0; layer < layer_count; ++layer)
+        seconds += s.layer_time_s(layer);
     s.print_time_s = uint32_t(std::lround(seconds));
     return s;
 }
@@ -176,6 +191,13 @@ SLAPrintEstimate sla_print_estimate(const SLAPrint &print)
     e.weight_g  = s.weight_g;
     e.cost      = s.cost;
     return e;
+}
+
+float MSLAPrintSettings::off_time_s(bool bottom) const
+{
+    const float moves_min = lift1(bottom) / lift1_speed(bottom) + lift2(bottom) / lift2_speed_of(bottom) +
+                            retract1(bottom) / retract_speed + retract2(bottom) / retract2_speed;
+    return wait_before_exposure + wait_after_exposure + wait_after_lift + 60.f * moves_min;
 }
 
 void MSLABuffer::save(const std::string &fname) const

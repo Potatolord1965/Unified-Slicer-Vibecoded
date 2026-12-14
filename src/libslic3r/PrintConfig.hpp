@@ -2620,6 +2620,14 @@ PRINT_CONFIG_CLASS_DEFINE(
     ((ConfigOptionFloat,                       bottom_lift_speed))
     ((ConfigOptionFloat,                       retract_speed))
     ((ConfigOptionFloat,                       wait_before_exposure))
+    ((ConfigOptionFloat,                       wait_after_exposure))
+    ((ConfigOptionFloat,                       wait_after_lift))
+    ((ConfigOptionFloat,                       lift_distance2))
+    ((ConfigOptionFloat,                       lift_speed2))
+    ((ConfigOptionFloat,                       bottom_lift_distance2))
+    ((ConfigOptionFloat,                       bottom_lift_speed2))
+    ((ConfigOptionFloat,                       retract_distance2))
+    ((ConfigOptionFloat,                       retract_speed2))
 )
 
 PRINT_CONFIG_CLASS_DEFINE(

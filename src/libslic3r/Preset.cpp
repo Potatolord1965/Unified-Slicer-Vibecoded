@@ -1818,7 +1818,8 @@ static std::vector<std::string> s_Preset_sla_material_options {
     "material_vendor",
     "material_print_speed",
     "bottom_layer_count", "lift_distance", "lift_speed", "bottom_lift_distance", "bottom_lift_speed",
-    "retract_speed", "wait_before_exposure",
+    "retract_speed", "wait_before_exposure", "wait_after_exposure", "wait_after_lift", "lift_distance2", "lift_speed2",
+    "bottom_lift_distance2", "bottom_lift_speed2", "retract_distance2", "retract_speed2",
     "default_sla_material_profile",
     "compatible_prints", "compatible_prints_condition",
     "compatible_printers", "compatible_printers_condition", "inherits"
