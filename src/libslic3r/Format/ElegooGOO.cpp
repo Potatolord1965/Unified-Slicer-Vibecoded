@@ -135,24 +135,30 @@ void ElegooGOOArchive::export_print(const std::string    &fname,
     out.f32(s.exposure_s);
     out.u8(1); // delay mode: wait times
     out.f32(0.f); // light-off delay
-    out.f32(0.f); // bottom wait after cure
-    out.f32(0.f); // bottom wait after lift
+    out.f32(s.wait_after_exposure); // bottom wait after cure
+    out.f32(s.wait_after_lift);     // bottom wait after lift
     out.f32(s.wait_before_exposure);
-    out.f32(0.f); // wait after cure
-    out.f32(0.f); // wait after lift
+    out.f32(s.wait_after_exposure);
+    out.f32(s.wait_after_lift);
     out.f32(s.wait_before_exposure);
     out.f32(s.bottom_exposure_s);
     out.u32(s.bottom_layers);
-    out.f32(s.bottom_lift_mm);
-    out.f32(s.bottom_lift_speed);
-    out.f32(s.lift_mm);
-    out.f32(s.lift_speed);
-    out.f32(s.bottom_lift_mm); // bottom retract distance
+    out.f32(s.lift1(true));
+    out.f32(s.lift1_speed(true));
+    out.f32(s.lift1(false));
+    out.f32(s.lift1_speed(false));
+    out.f32(s.retract1(true)); // first, fast retract stage
     out.f32(s.retract_speed);
-    out.f32(s.lift_mm); // retract distance
+    out.f32(s.retract1(false));
     out.f32(s.retract_speed);
-    for (int i = 0; i < 8; ++i)
-        out.f32(0.f); // second lift and retract stages, unused
+    out.f32(s.lift2(true));
+    out.f32(s.lift2_speed_stored(true));
+    out.f32(s.lift2(false));
+    out.f32(s.lift2_speed_stored(false));
+    out.f32(s.retract2(true)); // last, slow retract stage
+    out.f32(s.retract2_speed_stored(true));
+    out.f32(s.retract2(false));
+    out.f32(s.retract2_speed_stored(false));
     out.u16(255); // bottom light PWM
     out.u16(255); // light PWM
     out.u8(0);    // per-layer settings off
@@ -174,17 +180,17 @@ void ElegooGOOArchive::export_print(const std::string    &fname,
         out.f32(s.layer_z(i));
         out.f32(bottom ? s.bottom_exposure_s : s.exposure_s);
         out.f32(0.f); // light-off delay
-        out.f32(0.f); // wait after cure
-        out.f32(0.f); // wait after lift
+        out.f32(s.wait_after_exposure);
+        out.f32(s.wait_after_lift);
         out.f32(s.wait_before_exposure);
-        out.f32(bottom ? s.bottom_lift_mm : s.lift_mm);
-        out.f32(bottom ? s.bottom_lift_speed : s.lift_speed);
-        out.f32(0.f);
-        out.f32(0.f);
-        out.f32(bottom ? s.bottom_lift_mm : s.lift_mm);
+        out.f32(s.lift1(bottom));
+        out.f32(s.lift1_speed(bottom));
+        out.f32(s.lift2(bottom));
+        out.f32(s.lift2_speed_stored(bottom));
+        out.f32(s.retract1(bottom));
         out.f32(s.retract_speed);
-        out.f32(0.f);
-        out.f32(0.f);
+        out.f32(s.retract2(bottom));
+        out.f32(s.retract2_speed_stored(bottom));
         out.u16(255);
         out.bytes(DELIMITER, 2);
         out.u32(uint32_t(m_layers[i].size()));

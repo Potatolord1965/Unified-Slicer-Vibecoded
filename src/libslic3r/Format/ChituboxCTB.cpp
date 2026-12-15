@@ -125,16 +125,8 @@ std::vector<uint8_t> encode_preview(const ThumbnailsList &thumbnails, unsigned i
     return out;
 }
 
-// The time from the end of one exposure to the start of the next: lift, retract and the wait before exposure.
-float light_off_delay(float lift_mm, float lift_speed, float retract_speed, float wait)
-{
-    float t = wait;
-    if (lift_mm > 0.f && lift_speed > 0.f)
-        t += lift_mm / (lift_speed / 60.f);
-    if (lift_mm > 0.f && retract_speed > 0.f)
-        t += lift_mm / (retract_speed / 60.f);
-    return std::round(t * 100.f) / 100.f;
-}
+// The time from the end of one exposure to the start of the next: the lift, the retract and the waits.
+float light_off_delay(const MSLAPrintSettings &s, bool bottom) { return std::round(s.off_time_s(bottom) * 100.f) / 100.f; }
 
 } // namespace
 
@@ -202,8 +194,8 @@ void ChituboxCTBArchive::export_print(const std::string    &fname,
     const MSLAPrintSettings s           = msla_print_settings(print, layer_count);
     const auto             *model_opt   = print.full_print_config().option<ConfigOptionString>("printer_model");
     const std::string       machine     = model_opt != nullptr ? model_opt->value : std::string();
-    const float bottom_light_off = light_off_delay(s.bottom_lift_mm, s.bottom_lift_speed, s.retract_speed, s.wait_before_exposure);
-    const float light_off        = light_off_delay(s.lift_mm, s.lift_speed, s.retract_speed, s.wait_before_exposure);
+    const float bottom_light_off = light_off_delay(s, true);
+    const float light_off        = light_off_delay(s, false);
 
     std::mt19937   rng(std::random_device{}());
     const uint32_t key = std::uniform_int_distribution<uint32_t>(0xFF, 0x7FFFFFFE)(rng);

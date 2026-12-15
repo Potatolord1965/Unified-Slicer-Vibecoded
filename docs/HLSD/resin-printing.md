@@ -104,6 +104,16 @@ store lift, retract and wait settings, which live on the resin profile (`bottom_
 `lift_distance`, `lift_speed`, `bottom_lift_distance`, `bottom_lift_speed`, `retract_speed`,
 `wait_before_exposure`; speeds in mm/min) and only affect export, not slicing.
 
+The resin profile can also split the motion into two stages (TSMC), as Elegoo's resin charts do: the lift
+distance is the first, slow stage while the layer peels, `lift_distance2` (and `bottom_lift_distance2`)
+continues at its own speed, and the retract covers the same total distance, fast first and the last
+`retract_distance2` at `retract_speed2`. `wait_after_exposure` and `wait_after_lift` rest the plate after
+curing and at the top of the lift. `msla_print_settings` reduces these to what each format can store: only
+GOO stores a second stage, so the other formats lift the whole distance at the first stage's speed; GOO stores
+the two waits and CTB counts them in its light-off delay, while the Anycubic and Creality formats have no
+place for them and leave them out. Distances of zero move in one stage, so profiles without these keys
+export as before. The print time estimate uses the same reduced settings.
+
 Tilting-vat printers (Elegoo Saturn 4 Ultra, Mars 5 Ultra) peel by tilting the vat, so their resin profile
 stores only a token lift of 0.05 mm.
 

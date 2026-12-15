@@ -905,7 +905,15 @@ bool SLAPrint::invalidate_state_by_config_options(const std::vector<t_config_opt
         "bottom_lift_distance",
         "bottom_lift_speed",
         "retract_speed",
-        "wait_before_exposure"
+        "wait_before_exposure",
+        "wait_after_exposure",
+        "wait_after_lift",
+        "lift_distance2",
+        "lift_speed2",
+        "bottom_lift_distance2",
+        "bottom_lift_speed2",
+        "retract_distance2",
+        "retract_speed2"
     };
 
     std::vector<SLAPrintStep> steps;

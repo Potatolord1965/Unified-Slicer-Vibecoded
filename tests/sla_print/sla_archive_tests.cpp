@@ -1,3 +1,4 @@
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -459,4 +460,68 @@ TEST_CASE("Resin print estimate times MSLA layers by their motion", "[sla_archiv
     print.apply(model, config);
     print.process();
     CHECK(sla_print_estimate(print).time_s == print.print_statistics().estimated_print_time);
+}
+
+TEST_CASE("Two-stage motion and waits reach the formats that store them", "[sla_archive]")
+{
+    Model model;
+    model.add_object("cube", "", TriangleMesh(its_make_cube(10., 10., 2.)))->add_instance();
+    model.objects.front()->instances.front()->set_offset(Vec3d(20., 20., 0.));
+
+    DynamicPrintConfig config;
+    config.apply(SLAFullPrintConfig::defaults());
+    config.set_key_value("printer_technology", new ConfigOptionEnum<PrinterTechnology>(ptSLA));
+    config.set_key_value("supports_enable", new ConfigOptionBool(false));
+    config.set_key_value("pad_enable", new ConfigOptionBool(false));
+    config.set_key_value("display_width", new ConfigOptionFloat(60.));
+    config.set_key_value("display_height", new ConfigOptionFloat(40.));
+    config.set_key_value("display_pixels_x", new ConfigOptionInt(240));
+    config.set_key_value("display_pixels_y", new ConfigOptionInt(160));
+    config.set_key_value("printable_area", new ConfigOptionPoints({Vec2d(0, 0), Vec2d(60, 0), Vec2d(60, 40), Vec2d(0, 40)}));
+    config.set_key_value("bottom_layer_count", new ConfigOptionInt(2));
+    config.set_key_value("lift_distance", new ConfigOptionFloat(2.));
+    config.set_key_value("lift_speed", new ConfigOptionFloat(60.));
+    config.set_key_value("lift_distance2", new ConfigOptionFloat(4.));
+    config.set_key_value("lift_speed2", new ConfigOptionFloat(240.));
+    config.set_key_value("bottom_lift_distance", new ConfigOptionFloat(3.));
+    config.set_key_value("bottom_lift_speed", new ConfigOptionFloat(60.));
+    config.set_key_value("bottom_lift_distance2", new ConfigOptionFloat(5.));
+    config.set_key_value("bottom_lift_speed2", new ConfigOptionFloat(120.));
+    config.set_key_value("retract_speed", new ConfigOptionFloat(240.));
+    config.set_key_value("retract_distance2", new ConfigOptionFloat(1.));
+    config.set_key_value("retract_speed2", new ConfigOptionFloat(60.));
+    config.set_key_value("wait_before_exposure", new ConfigOptionFloat(1.));
+    config.set_key_value("wait_after_exposure", new ConfigOptionFloat(2.));
+    config.set_key_value("wait_after_lift", new ConfigOptionFloat(0.5));
+
+    SLAPrint print;
+    auto settings = [&](SLAArchiveFormat format) {
+        config.set_key_value("sla_archive_format", new ConfigOptionEnum<SLAArchiveFormat>(format));
+        print.apply(model, config);
+        print.process();
+        return msla_print_settings(print, print.print_layers().size());
+    };
+
+    const MSLAPrintSettings goo = settings(slafGOO);
+    CHECK(goo.lift1(false) == Catch::Approx(2.f));
+    CHECK(goo.lift2(false) == Catch::Approx(4.f));
+    CHECK(goo.retract2(false) == Catch::Approx(1.f));
+    CHECK(goo.retract1(false) == Catch::Approx(5.f));
+    // 1 + 2 + 0.5 s of waits; 2 mm at 60, 4 mm at 240, 5 mm at 240 and 1 mm at 60 mm/min.
+    CHECK(goo.off_time_s(false) == Catch::Approx(3.5f + 2.f + 1.f + 1.25f + 1.f));
+    // Bottom: 3 mm at 60, 5 mm at 120, 7 mm at 240 and 1 mm at 60 mm/min.
+    CHECK(goo.off_time_s(true) == Catch::Approx(3.5f + 3.f + 2.5f + 1.75f + 1.f));
+
+    // A format without a second stage lifts the whole way at the first speed, and CTB keeps the waits in its
+    // light-off delay.
+    const MSLAPrintSettings ctb = settings(slafCTB);
+    CHECK(ctb.lift1(false) == Catch::Approx(6.f));
+    CHECK(ctb.lift2(false) == 0.f);
+    CHECK(ctb.retract2(false) == 0.f);
+    CHECK(ctb.off_time_s(false) == Catch::Approx(3.5f + 6.f + 1.5f));
+
+    // Anycubic files have no place for the waits after exposure and lift.
+    const MSLAPrintSettings pwmx = settings(slafPWMX);
+    CHECK(pwmx.lift1(true) == Catch::Approx(8.f));
+    CHECK(pwmx.off_time_s(true) == Catch::Approx(1.f + 8.f + 2.f));
 }

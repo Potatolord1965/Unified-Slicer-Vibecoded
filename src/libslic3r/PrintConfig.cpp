@@ -11452,6 +11452,83 @@ void PrintConfigDef::init_sla_params()
     def->max = 120;
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionFloat(1.));
+
+    def = this->add("wait_after_exposure", coFloat);
+    def->label = L("Wait after exposure");
+    def->tooltip = L("Rest time after the layer is exposed and before the build plate lifts, so that the "
+                     "layer finishes curing.");
+    def->sidetext = L("s");
+    def->min = 0;
+    def->max = 120;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(0.));
+
+    def = this->add("wait_after_lift", coFloat);
+    def->label = L("Wait after lift");
+    def->tooltip = L("Rest time at the top of the lift, before the build plate returns to the vat.");
+    def->sidetext = L("s");
+    def->min = 0;
+    def->max = 120;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(0.));
+
+    // Two-stage (TSMC) motion: the lift and bottom lift distances above are the first, slow stage while the
+    // layer peels; the second stage continues faster. The retract covers the same total distance, fast first,
+    // then the last part slowly so the plate does not push the resin.
+    def = this->add("lift_distance2", coFloat);
+    def->label = L("Second lift distance");
+    def->tooltip = L("Distance of the second lift stage, after the lift distance. 0 lifts in one stage.");
+    def->sidetext = L("mm");
+    def->min = 0;
+    def->max = 100;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(0.));
+
+    def = this->add("lift_speed2", coFloat);
+    def->label = L("Second lift speed");
+    def->tooltip = L("Speed of the second lift stage.");
+    def->sidetext = L("mm/min");
+    def->min = 1;
+    def->max = 1200;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(180.));
+
+    def = this->add("bottom_lift_distance2", coFloat);
+    def->label = L("Second bottom lift distance");
+    def->tooltip = L("Distance of the second lift stage for the bottom layers. 0 lifts in one stage.");
+    def->sidetext = L("mm");
+    def->min = 0;
+    def->max = 100;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(0.));
+
+    def = this->add("bottom_lift_speed2", coFloat);
+    def->label = L("Second bottom lift speed");
+    def->tooltip = L("Speed of the second lift stage for the bottom layers.");
+    def->sidetext = L("mm/min");
+    def->min = 1;
+    def->max = 1200;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(180.));
+
+    def = this->add("retract_distance2", coFloat);
+    def->label = L("Slow retract distance");
+    def->tooltip = L("The last part of the retract, closest to the vat, made at the slow retract speed. "
+                     "The rest of the way down uses the retract speed. 0 retracts in one stage.");
+    def->sidetext = L("mm");
+    def->min = 0;
+    def->max = 100;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(0.));
+
+    def = this->add("retract_speed2", coFloat);
+    def->label = L("Slow retract speed");
+    def->tooltip = L("Speed of the last part of the retract.");
+    def->sidetext = L("mm/min");
+    def->min = 1;
+    def->max = 1200;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(60.));
 }
 
 void PrintConfigDef::handle_legacy(t_config_option_key &opt_key, std::string &value)
