@@ -1,0 +1,185 @@
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cstddef>
+#include <string>
+#include <vector>
+
+#include "libslic3r/Config.hpp"
+#include "libslic3r/ExPolygon.hpp"
+#include "libslic3r/Model.hpp"
+#include "libslic3r/Point.hpp"
+#include "libslic3r/Polygon.hpp"
+#include "libslic3r/PrintBase.hpp"
+#include "libslic3r/PrintConfig.hpp"
+#include "libslic3r/SLA/Hollowing.hpp"
+#include "libslic3r/SLA/TrappedVolumes.hpp"
+#include "libslic3r/SLAPrint.hpp"
+#include "libslic3r/TriangleMesh.hpp"
+
+using namespace Slic3r;
+
+namespace {
+
+Polygon square(double x, double y, double size)
+{
+    return Polygon({Point(scaled(x), scaled(y)), Point(scaled(x + size), scaled(y)), Point(scaled(x + size), scaled(y + size)),
+                    Point(scaled(x), scaled(y + size))});
+}
+
+// A 20 mm square block, 100 layers of 0.05 mm, with a 10 mm square hole
+// from layer `from` up to (not including) layer `to`.
+std::vector<ExPolygons> block(size_t from, size_t to)
+{
+    std::vector<ExPolygons> slices(100);
+    for (size_t i = 0; i < slices.size(); ++i) {
+        ExPolygon layer(square(0., 0., 20.));
+        if (i >= from && i < to) {
+            Polygon hole = square(5., 5., 10.);
+            hole.reverse();
+            layer.holes.push_back(hole);
+        }
+        slices[i] = {layer};
+    }
+    return slices;
+}
+
+std::vector<float> heights()
+{
+    std::vector<float> out;
+    for (size_t i = 0; i < 100; ++i)
+        out.push_back(0.025f + 0.05f * float(i));
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("A closed box traps resin", "[sla_trapped]")
+{
+    for (bool sealed_below : {true, false}) {
+        const std::vector<sla::TrappedVolume> volumes = sla::find_trapped_volumes(block(20, 80), heights(), sealed_below, 10.);
+        REQUIRE(volumes.size() == 1);
+        CHECK(volumes.front().sealed);
+        CHECK(volumes.front().first_layer == 20);
+        CHECK(volumes.front().layers.size() == 60);
+        CHECK(volumes.front().volume == Catch::Approx(300.).epsilon(0.01));
+    }
+}
+
+TEST_CASE("A cup open at the top is a suction cup", "[sla_trapped]")
+{
+    const std::vector<sla::TrappedVolume> volumes = sla::find_trapped_volumes(block(20, 100), heights(), true, 10.);
+    REQUIRE(volumes.size() == 1);
+    CHECK_FALSE(volumes.front().sealed);
+    CHECK(volumes.front().volume == Catch::Approx(400.).epsilon(0.01));
+}
+
+TEST_CASE("A hole open towards the vat traps nothing", "[sla_trapped]")
+{
+    // A tube on supports, and a cup upside down on supports.
+    CHECK(sla::find_trapped_volumes(block(0, 100), heights(), false, 10.).empty());
+    CHECK(sla::find_trapped_volumes(block(0, 80), heights(), false, 10.).empty());
+    // The same standing on the build plate.
+    CHECK(sla::find_trapped_volumes(block(0, 100), heights(), true, 10.).size() == 1);
+    CHECK(sla::find_trapped_volumes(block(0, 80), heights(), true, 10.).front().sealed);
+}
+
+TEST_CASE("Small pockets are left out", "[sla_trapped]")
+{
+    CHECK(sla::find_trapped_volumes(block(20, 80), heights(), true, 1000.).empty());
+}
+
+TEST_CASE("Drain holes open a closed box", "[sla_trapped]")
+{
+    for (bool sealed_below : {false, true}) {
+        std::vector<ExPolygons>               slices  = block(20, 80);
+        const std::vector<sla::TrappedVolume> volumes = sla::find_trapped_volumes(slices, heights(), sealed_below, 10.);
+        const sla::DrainHoles                 holes   = sla::place_drain_holes(volumes, slices, heights(), sealed_below, 1.5f, 10.f);
+        REQUIRE(holes.size() == 1);
+        // Straight down on supports, sideways on the build plate.
+        CHECK((holes.front().normal.z() == Catch::Approx(1.f)) != sealed_below);
+        sla::cut_drainholes(slices, heights(), 0.f, holes, [] {});
+        CHECK(sla::find_trapped_volumes(slices, heights(), sealed_below, 10.).empty());
+    }
+}
+
+TEST_CASE("No drain hole through a wall thicker than the limit", "[sla_trapped]")
+{
+    const std::vector<ExPolygons>         slices  = block(20, 80);
+    const std::vector<sla::TrappedVolume> volumes = sla::find_trapped_volumes(slices, heights(), true, 10.);
+    // The walls are 5 mm thick, the floor 1 mm on the build plate.
+    CHECK(sla::place_drain_holes(volumes, slices, heights(), true, 1.5f, 4.f).empty());
+}
+
+TEST_CASE("Areas resting on nothing are islands", "[sla_trapped]")
+{
+    std::vector<ExPolygons> slices(10);
+    for (size_t i = 0; i < slices.size(); ++i) {
+        slices[i] = {ExPolygon(square(0., 0., 5.))};
+        if (i >= 5)
+            slices[i].emplace_back(square(10., 0., 5.));
+    }
+    const std::vector<ExPolygons> islands = sla::find_islands(slices);
+    for (size_t i = 0; i < islands.size(); ++i)
+        CHECK(islands[i].size() == (i == 5 ? 1u : 0u));
+}
+
+TEST_CASE("A hollowed cube warns and drains", "[sla_trapped]")
+{
+    Model model;
+    model.add_object("cube", "", TriangleMesh(its_make_cube(20., 20., 20.)))->add_instance();
+    model.objects.front()->instances.front()->set_offset(Vec3d(20., 10., 0.));
+
+    DynamicPrintConfig config;
+    config.apply(SLAFullPrintConfig::defaults());
+    config.set_key_value("printer_technology", new ConfigOptionEnum<PrinterTechnology>(ptSLA));
+    config.set_key_value("supports_enable", new ConfigOptionBool(false));
+    config.set_key_value("pad_enable", new ConfigOptionBool(false));
+    config.set_key_value("hollowing_enable", new ConfigOptionBool(true));
+    config.set_key_value("layer_height", new ConfigOptionFloat(0.1));
+    config.set_key_value("display_orientation", new ConfigOptionEnum<SLADisplayOrientation>(sladoLandscape));
+    config.set_key_value("display_width", new ConfigOptionFloat(60.));
+    config.set_key_value("display_height", new ConfigOptionFloat(40.));
+    config.set_key_value("display_pixels_x", new ConfigOptionInt(240));
+    config.set_key_value("display_pixels_y", new ConfigOptionInt(160));
+    config.set_key_value("printable_area", new ConfigOptionPoints({Vec2d(0, 0), Vec2d(60, 0), Vec2d(60, 40), Vec2d(0, 40)}));
+
+    auto sealed_volume = [](const SLAPrintObject &po) {
+        double volume = 0.;
+        for (const sla::TrappedVolume &v : po.trapped_volumes())
+            if (v.sealed)
+                volume += v.volume;
+        return volume;
+    };
+    auto total_volume = [](const SLAPrintObject &po) {
+        double volume = 0.;
+        for (const sla::TrappedVolume &v : po.trapped_volumes())
+            volume += v.volume;
+        return volume;
+    };
+
+    SLAPrint print;
+    print.apply(model, config);
+    print.process();
+    REQUIRE(print.objects().size() == 1);
+    const SLAPrintObject &po = *print.objects().front();
+    REQUIRE(!po.get_slice_index().empty());
+    // The 3 mm walls leave a 14 mm cube inside, its edges rounded.
+    const double inside = sealed_volume(po);
+    CHECK(inside > 1500.);
+    CHECK(inside < 2800.);
+    const auto warnings = po.step_state_with_warnings(slaposObjectSlice).warnings;
+    CHECK(std::any_of(warnings.begin(), warnings.end(), [](const PrintStateBase::Warning &w) {
+        return w.message.find("sealed hollows") != std::string::npos;
+    }));
+    CHECK(po.drain_holes().empty());
+
+    config.set_key_value("hollowing_drain_holes", new ConfigOptionBool(true));
+    print.apply(model, config);
+    print.process();
+    const SLAPrintObject &drained = *print.objects().front();
+    CHECK_FALSE(drained.drain_holes().empty());
+    CHECK(sealed_volume(drained) == 0.);
+    CHECK(total_volume(drained) < 0.1 * inside);
+}

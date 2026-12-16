@@ -524,6 +524,8 @@ set(lisbslic3r_sources
     SLA/SupportTree.hpp
     SLA/SupportTreeMesher.cpp
     SLA/SupportTreeMesher.hpp
+    SLA/TrappedVolumes.cpp
+    SLA/TrappedVolumes.hpp
     SlicesToTriangleMesh.cpp
     SlicesToTriangleMesh.hpp
     SlicingAdaptive.cpp
