@@ -12763,12 +12763,16 @@ void GLCanvas3D::_render_sla_slices()
                 m_sla_caps[1].z = clip_max_z;
                 it_caps_top->second.object.reset();
                 it_caps_top->second.supports.reset();
+                it_caps_top->second.trapped.reset();
+                it_caps_top->second.islands.reset();
             }
         }
         GLModel& bottom_obj_triangles = it_caps_bottom->second.object;
         GLModel& bottom_sup_triangles = it_caps_bottom->second.supports;
         GLModel& top_obj_triangles = it_caps_top->second.object;
         GLModel& top_sup_triangles = it_caps_top->second.supports;
+        GLModel& top_trapped_triangles = it_caps_top->second.trapped;
+        GLModel& top_island_triangles = it_caps_top->second.islands;
 
         auto init_model = [](GLModel& model, const Pointf3s& triangles, const ColorRGBA& color) {
             GLModel::Geometry init_data;
@@ -12830,6 +12834,18 @@ void GLCanvas3D::_render_sla_slices()
                 // calculate support top cap
                 if (!top_sup_triangles.is_initialized() && !sup_top.empty())
                     init_model(top_sup_triangles, triangulate_expolygons_3d(sup_top, clip_max_z + plane_shift_z, left_handed), { 1.0f, 0.0f, 0.37f, 1.0f });
+                // Trapped resin in red, unsupported areas in yellow, just above the cap
+                const size_t model_idx = slice_high.get_slice_idx(soModel);
+                if (model_idx < obj->get_trapped_slices().size()) {
+                    const ExPolygons& trapped = obj->get_trapped_slices()[model_idx];
+                    if (!top_trapped_triangles.is_initialized() && !trapped.empty())
+                        init_model(top_trapped_triangles, triangulate_expolygons_3d(trapped, clip_max_z + 2. * plane_shift_z, left_handed), { 0.9f, 0.1f, 0.1f, 1.0f });
+                }
+                if (model_idx < obj->get_island_slices().size()) {
+                    const ExPolygons& islands = obj->get_island_slices()[model_idx];
+                    if (!top_island_triangles.is_initialized() && !islands.empty())
+                        init_model(top_island_triangles, triangulate_expolygons_3d(islands, clip_max_z + 2. * plane_shift_z, left_handed), { 1.0f, 0.85f, 0.0f, 1.0f });
+                }
             }
         }
 
@@ -12851,6 +12867,8 @@ void GLCanvas3D::_render_sla_slices()
                 top_obj_triangles.render();
                 bottom_sup_triangles.render();
                 top_sup_triangles.render();
+                top_trapped_triangles.render();
+                top_island_triangles.render();
 
             }
 
