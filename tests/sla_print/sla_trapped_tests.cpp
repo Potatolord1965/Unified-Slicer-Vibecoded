@@ -17,6 +17,7 @@
 #include "libslic3r/SLA/TrappedVolumes.hpp"
 #include "libslic3r/SLAPrint.hpp"
 #include "libslic3r/TriangleMesh.hpp"
+#include "libslic3r/libslic3r.h"
 
 using namespace Slic3r;
 
