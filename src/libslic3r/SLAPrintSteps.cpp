@@ -522,6 +522,11 @@ void SLAPrint::Steps::find_trapped_resin(SLAPrintObject &po)
         append(po.m_drain_holes, holes);
         volumes = sla::find_trapped_volumes(po.m_model_slices, heights, sealed_below, MinVolume);
     }
+    // Filling cures what is left solid, the smallest pockets too.
+    if (cfg.hollowing_fill_pockets.getBool()) {
+        sla::fill_trapped_volumes(po.m_model_slices, sla::find_trapped_volumes(po.m_model_slices, heights, sealed_below, 0.));
+        volumes.clear();
+    }
     throw_if_canceled();
 
     const std::string &name = po.model_object()->name;

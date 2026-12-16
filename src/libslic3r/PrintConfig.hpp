@@ -2599,6 +2599,9 @@ PRINT_CONFIG_CLASS_DEFINE(
     ((ConfigOptionBool, hollowing_drain_holes))
 
     ((ConfigOptionFloat, hollowing_hole_diameter))
+
+    // Cure the pockets that still trap resin solid.
+    ((ConfigOptionBool, hollowing_fill_pockets))
 )
 
 enum SLAMaterialSpeed { slamsSlow, slamsFast };

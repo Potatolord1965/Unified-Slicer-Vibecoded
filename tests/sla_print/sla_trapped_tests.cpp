@@ -104,6 +104,18 @@ TEST_CASE("Drain holes open a closed box", "[sla_trapped]")
     }
 }
 
+TEST_CASE("Filled pockets print solid", "[sla_trapped]")
+{
+    for (size_t to : {80, 100}) {
+        std::vector<ExPolygons> slices = block(20, to);
+        sla::fill_trapped_volumes(slices, sla::find_trapped_volumes(slices, heights(), true, 0.));
+        CHECK(sla::find_trapped_volumes(slices, heights(), true, 0.).empty());
+        REQUIRE(slices[50].size() == 1);
+        CHECK(slices[50].front().holes.empty());
+        CHECK(slices[50].front().area() * SCALING_FACTOR * SCALING_FACTOR == Catch::Approx(400.).epsilon(0.001));
+    }
+}
+
 TEST_CASE("No drain hole through a wall thicker than the limit", "[sla_trapped]")
 {
     const std::vector<ExPolygons>         slices  = block(20, 80);
@@ -125,7 +137,7 @@ TEST_CASE("Areas resting on nothing are islands", "[sla_trapped]")
         CHECK(islands[i].size() == (i == 5 ? 1u : 0u));
 }
 
-TEST_CASE("A hollowed cube warns and drains", "[sla_trapped]")
+TEST_CASE("A hollowed cube warns, then drains or fills", "[sla_trapped]")
 {
     Model model;
     model.add_object("cube", "", TriangleMesh(its_make_cube(20., 20., 20.)))->add_instance();
@@ -182,4 +194,12 @@ TEST_CASE("A hollowed cube warns and drains", "[sla_trapped]")
     CHECK_FALSE(drained.drain_holes().empty());
     CHECK(sealed_volume(drained) == 0.);
     CHECK(total_volume(drained) < 0.1 * inside);
+
+    config.set_key_value("hollowing_drain_holes", new ConfigOptionBool(false));
+    config.set_key_value("hollowing_fill_pockets", new ConfigOptionBool(true));
+    print.apply(model, config);
+    print.process();
+    const SLAPrintObject &filled = *print.objects().front();
+    CHECK(filled.trapped_volumes().empty());
+    CHECK(filled.step_state_with_warnings(slaposObjectSlice).warnings.empty());
 }

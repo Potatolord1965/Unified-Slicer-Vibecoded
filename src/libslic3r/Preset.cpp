@@ -1796,6 +1796,7 @@ static std::vector<std::string> s_Preset_sla_print_options {
     "hollowing_closing_distance",
     "hollowing_drain_holes",
     "hollowing_hole_diameter",
+    "hollowing_fill_pockets",
     "filename_format",
     "default_sla_print_profile",
     "compatible_printers",

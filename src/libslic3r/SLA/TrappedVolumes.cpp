@@ -296,6 +296,18 @@ std::vector<TrappedVolume> find_trapped_volumes(const std::vector<ExPolygons> &s
     return out;
 }
 
+void fill_trapped_volumes(std::vector<ExPolygons> &slices, const std::vector<TrappedVolume> &volumes)
+{
+    for (const TrappedVolume &v : volumes)
+        for (size_t i = 0; i < v.layers.size() && v.first_layer + i < slices.size(); ++i)
+            if (!v.layers[i].empty()) {
+                // The volumes were found with noise taken off their edges.
+                // Grown back, they close the gap; around them is solid anyway.
+                ExPolygons &layer = slices[v.first_layer + i];
+                layer             = union_ex(layer, offset_ex(v.layers[i], 2.f * NoiseWidth));
+            }
+}
+
 std::vector<ExPolygons> find_islands(const std::vector<ExPolygons> &slices)
 {
     std::vector<ExPolygons> islands(slices.size());
