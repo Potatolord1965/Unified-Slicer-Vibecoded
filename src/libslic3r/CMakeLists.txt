@@ -509,6 +509,8 @@ set(lisbslic3r_sources
     SLA/RasterToPolygons.cpp
     SLA/RasterToPolygons.hpp
     SLA/ReprojectPointsOnMesh.hpp
+    SLA/ExposureTest.cpp
+    SLA/ExposureTest.hpp
     SLA/Rotfinder.cpp
     SLA/Rotfinder.hpp
     SLA/SpatIndex.cpp

@@ -155,7 +155,8 @@ enum class CalibKind : int
     Cornering, 
     InputShapingFreq, 
     InputShapingDamp,
-    VFA
+    VFA,
+    ResinExposure
 };
 
 class MainFrame : public DPIFrame
