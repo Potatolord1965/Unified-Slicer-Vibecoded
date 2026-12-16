@@ -79,8 +79,9 @@ supports lift the model, otherwise sideways through the thinnest wall (at most 1
 the outside, just above the volume's floor. A second round drains volumes that a first-round hole
 opened into. The holes, and any drain holes stored on the model object (PrusaSlicer 3MF files), are
 cut from the slices with `sla::cut_drainholes`; the meshes keep no holes. Support points within 1 mm of
-a downward hole are removed so supports do not plug it. Only what stays trapped is warned about and
-shown.
+a downward hole are removed so supports do not plug it. With `hollowing_fill_pockets`, what is still trapped after the holes, however small, is added to the
+slices (`sla::fill_trapped_volumes`) and cures solid; a suction cup then prints as a solid block. Only
+what stays trapped is warned about and shown.
 
 Hollowing subtracts the interior's slices from the model's slices. `drill_holes` only prepares the
 meshes: the solid mesh to slice, and for the view and supports the mesh with the interior's surface.

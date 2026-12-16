@@ -11393,6 +11393,15 @@ void PrintConfigDef::init_sla_params()
     def->mode = comSimple;
     def->set_default_value(new ConfigOptionFloat(3.));
 
+    def = this->add("hollowing_fill_pockets", coBool);
+    def->label = L("Fill air pockets");
+    def->category = L("Hollowing");
+    def->tooltip = L("Cure every pocket that would trap liquid resin solid: sealed hollows, including the inside of a "
+                     "hollowed model, and suction cups, so a cup prints as a solid block. With drain holes on, only "
+                     "the pockets no hole could drain are filled.");
+    def->mode = comSimple;
+    def->set_default_value(new ConfigOptionBool(false));
+
     def = this->add("material_print_speed", coEnum);
     def->label = L("Print speed");
     def->tooltip = L(

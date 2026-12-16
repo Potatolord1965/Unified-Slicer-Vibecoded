@@ -10480,9 +10480,10 @@ void TabSLAPrint::build()
     optgroup->append_single_option_line("hollowing_min_thickness");
     optgroup->append_single_option_line("hollowing_quality");
     optgroup->append_single_option_line("hollowing_closing_distance");
-    optgroup = page->new_optgroup(L("Drain holes"), L"param_advanced");
+    optgroup = page->new_optgroup(L("Air pockets"), L"param_advanced");
     optgroup->append_single_option_line("hollowing_drain_holes");
     optgroup->append_single_option_line("hollowing_hole_diameter");
+    optgroup->append_single_option_line("hollowing_fill_pockets");
 
     page = add_options_page(L("Others"), "custom-gcode_other");
     optgroup = page->new_optgroup(L("Slicing"), L"param_advanced");

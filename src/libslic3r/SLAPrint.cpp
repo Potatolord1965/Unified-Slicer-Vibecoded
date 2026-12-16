@@ -999,7 +999,8 @@ bool SLAPrintObject::invalidate_state_by_config_options(const std::vector<t_conf
             || opt_key == "pad_around_object_everywhere"
             || opt_key == "slice_closing_radius"
             || opt_key == "hollowing_drain_holes"
-            || opt_key == "hollowing_hole_diameter") {
+            || opt_key == "hollowing_hole_diameter"
+            || opt_key == "hollowing_fill_pockets") {
             steps.emplace_back(slaposObjectSlice);
         } else if (
                opt_key == "support_points_density_relative"
