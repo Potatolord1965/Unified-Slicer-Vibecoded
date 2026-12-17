@@ -20,6 +20,7 @@
 #include <openssl/evp.h>
 #include <openssl/ossl_typ.h> // IWYU pragma: keep
 #include <wx/app.h>
+#include <wx/stdpaths.h>
 
 #include "libslic3r/AppConfig.hpp"
 #include "libslic3r/Semver.hpp"
@@ -37,7 +38,6 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <shellapi.h>
-#include <wx/stdpaths.h>
 #endif
 
 namespace fs = boost::filesystem;
@@ -464,29 +464,51 @@ void UnifiedUpdater::restart_and_install()
     });
 }
 
+void UnifiedUpdater::prepare_exit_install()
+{
+    const bool        auto_install = auto_install_enabled();
+    const std::string script       = (fs::path(resources_dir()) / "updater" / "apply_update.ps1").string();
+    const std::string exe          = into_u8(wxStandardPaths::Get().GetExecutablePath());
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_exit_prepared     = true;
+    m_exit_auto_install = auto_install;
+    m_exit_script       = script;
+    m_exit_exe          = exe;
+}
+
 void UnifiedUpdater::install_pending()
 {
+    bool prepared;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         if (m_install_started)
             return;
         m_install_started = true;
+        prepared          = m_exit_prepared;
     }
+    // From OnExit without a watchdog: the app is still whole, so ask it now.
+    if (!prepared)
+        prepare_exit_install();
 #ifdef _WIN32
     bool        restart;
     std::string digest, zip_name;
     bool        declined;
+    bool        auto_install;
+    std::string script_path, exe_path;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         if (m_state != State::Ready)
             return;
-        restart  = m_restart_after_install;
-        digest   = m_sha256;
-        zip_name = m_release.zip_name;
-        declined = !m_declined_package.empty() && m_declined_package == zip_name;
+        restart      = m_restart_after_install;
+        digest       = m_sha256;
+        zip_name     = m_release.zip_name;
+        declined     = !m_declined_package.empty() && m_declined_package == zip_name;
+        auto_install = m_exit_auto_install;
+        script_path  = m_exit_script;
+        exe_path     = m_exit_exe;
     }
     // Refused administrator rights once: only "Restart and update" asks again, not every exit.
-    if (!restart && (!auto_install_enabled() || declined))
+    if (!restart && (!auto_install || declined))
         return;
     try {
         const fs::path zip = package_path();
@@ -496,12 +518,12 @@ void UnifiedUpdater::install_pending()
             BOOST_LOG_TRIVIAL(error) << "Updater: package missing or changed, not installing";
             return;
         }
-        const fs::path script = fs::path(resources_dir()) / "updater" / "apply_update.ps1";
+        const fs::path script(script_path);
         if (!fs::exists(script)) {
             BOOST_LOG_TRIVIAL(error) << "Updater: " << script.string() << " is missing, not installing";
             return;
         }
-        const fs::path exe  = fs::path(into_u8(wxStandardPaths::Get().GetExecutablePath()));
+        const fs::path exe(exe_path);
         const fs::path dest = exe.parent_path();
 
         // An install under Program Files needs administrator rights for the copy.

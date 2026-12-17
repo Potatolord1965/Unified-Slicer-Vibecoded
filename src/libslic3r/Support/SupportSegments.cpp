@@ -6,6 +6,7 @@
 #include "../ExtrusionEntity.hpp"
 #include "../ExtrusionEntityCollection.hpp"
 #include "../Layer.hpp"
+#include "../LocalesUtils.hpp"
 #include "../Point.hpp"
 #include "../Print.hpp"
 #include "../PrintConfig.hpp"
@@ -165,8 +166,11 @@ bool same_linear(const double (&a)[9], const double (&b)[9])
     return true;
 }
 
+// The value is stored in projects and read on other threads and machines, so numbers always use '.'
+// (',' also separates them): sscanf and snprintf follow the C locale, which the GUI sets to the user's.
 std::vector<RemovalGroup> parse(const std::string &value)
 {
+    CNumericLocalesSetter     locales_setter;
     std::vector<RemovalGroup> groups;
     std::stringstream         groups_in(value);
     std::string               group_text;
@@ -192,7 +196,8 @@ std::vector<RemovalGroup> parse(const std::string &value)
 
 std::string format(const std::vector<RemovalGroup> &groups)
 {
-    std::string out;
+    CNumericLocalesSetter locales_setter;
+    std::string           out;
     char        buf[256];
     for (const RemovalGroup &group : groups) {
         if (group.seeds.empty())

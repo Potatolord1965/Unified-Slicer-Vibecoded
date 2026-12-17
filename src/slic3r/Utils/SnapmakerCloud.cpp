@@ -37,10 +37,6 @@
 
 #include <openssl/evp.h>
 
-#ifndef _WIN32
-#include <sys/stat.h>
-#endif
-
 namespace Slic3r { namespace SnapmakerCloud {
 
 using nlohmann::json;
@@ -173,14 +169,7 @@ void save_locked()
                  {"account", s_session.account}, {"avatar", s_session.avatar},   {"region", region_to_string(s_session.region)}};
     try {
         const std::string data = SecretBox::seal(j.dump(), "snapmaker");
-        const std::string file = session_file_locked();
-        {
-            boost::nowide::ofstream out(file, std::ios::out | std::ios::binary | std::ios::trunc);
-            out.write(data.data(), data.size());
-        }
-#ifndef _WIN32
-        ::chmod(file.c_str(), 0600);
-#endif
+        SecretBox::write_private_file(session_file_locked(), data);
     } catch (const std::exception& e) {
         BOOST_LOG_TRIVIAL(warning) << "SnapmakerCloud: could not save the session: " << e.what();
     }

@@ -16,6 +16,7 @@
 #include <utility>
 
 #include <boost/filesystem.hpp>
+#include <boost/filesystem/file_status.hpp>
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
 #include <boost/log/trivial.hpp>
@@ -140,6 +141,9 @@ fs::path Eiger::settings_file()
         if (!fs::exists(file, ec) && fs::exists(old, ec)) {
             fs::create_directories(file.parent_path(), ec);
             fs::copy_file(old, file, ec);
+            // The copy keeps the old file's mode, and it may hold the secret key in plain text.
+            if (!ec)
+                fs::permissions(file, fs::owner_read | fs::owner_write, ec);
             if (ec)
                 BOOST_LOG_TRIVIAL(warning) << "Markforged: could not move the saved settings: " << ec.message();
         }

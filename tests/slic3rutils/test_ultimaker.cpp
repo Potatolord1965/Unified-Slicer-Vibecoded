@@ -12,9 +12,11 @@
 #include <miniz.h>
 #include <nlohmann/json.hpp>
 
+#include "libslic3r/LocalesUtils.hpp"
 #include "libslic3r/miniz_extension.hpp"
 #include "slic3r/Utils/UltimakerCloud.hpp"
 #include "slic3r/Utils/UltimakerFormats.hpp"
+#include "test_utils.hpp"
 
 namespace UM = Slic3r::Ultimaker;
 namespace fs = boost::filesystem;
@@ -197,6 +199,24 @@ TEST_CASE("G-code converts to a MakerBot JSON toolpath", "[Ultimaker]")
     CHECK(stats.extrusion_mm[1] == 3.);
     CHECK(stats.z_transitions == 1);
     CHECK(stats.commands == int(tp.size()));
+}
+
+TEST_CASE("MakerBot toolpath keeps fractions in a locale whose decimal separator is a comma", "[Ultimaker]")
+{
+    CommaNumericLocale comma;
+    Slic3r::CNumericLocalesSetter outer;
+    if (!comma.apply())
+        SKIP("no locale with a comma decimal separator is installed");
+    std::istringstream in("G1 X12.5 Y-3.25 E0.75 F1200\n");
+    UM::ToolpathStats  stats;
+    const json         tp = UM::gcode_to_jsontoolpath(in, 1, stats);
+    REQUIRE(tp.is_array());
+    REQUIRE(!tp.empty());
+    const json& move = tp.back()["command"];
+    REQUIRE(move["function"] == "move");
+    CHECK(move["parameters"]["x"] == 12.5);
+    CHECK(move["parameters"]["y"] == -3.25);
+    CHECK(move["parameters"]["a"] == 0.75);
 }
 
 TEST_CASE("UltiMaker model names come from variants and cloud types", "[Ultimaker]")

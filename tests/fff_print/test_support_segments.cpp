@@ -4,6 +4,7 @@
 
 #include "libslic3r/Config.hpp"
 #include "libslic3r/Layer.hpp"
+#include "libslic3r/LocalesUtils.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/Point.hpp"
 #include "libslic3r/Print.hpp"
@@ -17,6 +18,7 @@
 #include <vector>
 
 #include "test_helpers.hpp"
+#include "test_utils.hpp"
 
 using namespace Slic3r;
 using namespace Slic3r::Test;
@@ -48,6 +50,26 @@ TEST_CASE("Removed support seeds are kept per object orientation", "[SupportSegm
     CHECK(support_removals_for(value, turned).size() == 1);
     // Unreadable text is skipped, not an error.
     CHECK(support_removals_for("garbage|m=1;x", upright).empty());
+}
+
+TEST_CASE("Removed support seeds use a decimal point in a locale whose decimal separator is a comma", "[SupportSegments]")
+{
+    const Transform3d upright = Transform3d::Identity();
+    std::string       value;
+    CommaNumericLocale comma;
+    {
+        CNumericLocalesSetter outer;
+        if (!comma.apply())
+            SKIP("no locale with a comma decimal separator is installed");
+        value = support_removals_append("", upright, SupportRemovalSeed{1.25, Vec2d(3.5, -4.75)});
+        const std::vector<SupportRemovalSeed> seeds = support_removals_for(value, upright);
+        REQUIRE(seeds.size() == 1);
+        CHECK(std::abs(seeds[0].print_z - 1.25) < 1e-6);
+        CHECK((seeds[0].pos - Vec2d(3.5, -4.75)).norm() < 1e-6);
+    }
+    // Read back the same in the C locale, as a project saved on another machine is.
+    CHECK(value.find("1.250,3.500,-4.750") != std::string::npos);
+    REQUIRE(support_removals_for(value, upright).size() == 1);
 }
 
 // A trunk (0, 1) that forks into two branches (2 and 3); branch 2 forks again (4, 5).

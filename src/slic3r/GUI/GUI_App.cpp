@@ -1528,6 +1528,7 @@ void GUI_App::start_exit_watchdog()
     // the process loses little; static destructors and atexit handlers are skipped too, as they may
     // be what is stuck.
     constexpr auto grace = std::chrono::seconds(30);
+    UnifiedUpdater::instance().prepare_exit_install();
     try {
         // Made now: by the time the watchdog fires, static destruction may be under way. The logger
         // holds its own reference, which keeps boost::log's core and sinks alive.
@@ -2811,6 +2812,7 @@ GUI_App::~GUI_App()
     if (app_config != nullptr) {
         BOOST_LOG_TRIVIAL(info) << __FUNCTION__<< boost::format(": destroy app_config");
         delete app_config;
+        app_config = nullptr;
     }
 
     if (preset_bundle != nullptr) {
