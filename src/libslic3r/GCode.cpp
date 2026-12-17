@@ -2898,10 +2898,13 @@ static std::optional<double> plan_multiplanar_base_c(const Print &print,
                 brim.brim.collect_points(points);
     }
     // Printer coordinates, the frame printable_area is given in: the writer frame minus the plate offset.
+    // The hull is held in a named local: MSVC 19.44 (VS 17.14) left the footprint empty when the loop
+    // ranged over the member of convex_hull()'s returned temporary, so every base "fit" at any C.
+    const Polygon      hull = Geometry::convex_hull(std::move(points));
     std::vector<Vec2d> footprint;
-    if (! points.empty())
-        for (const Point &pt : Geometry::convex_hull(std::move(points)).points)
-            footprint.emplace_back(unscale(pt) - plate_offset.cast<double>());
+    footprint.reserve(hull.points.size());
+    for (const Point &pt : hull.points)
+        footprint.emplace_back(unscale(pt) - plate_offset.cast<double>());
 
     const std::vector<Vec2d> &area  = config.printable_area.values;
     const Vec2d               pivot = BoundingBoxf(area).center();   // the C axis, as chunk_transition_gcode() has it
