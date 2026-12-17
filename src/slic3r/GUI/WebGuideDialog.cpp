@@ -87,6 +87,12 @@ using namespace nlohmann;
 
 namespace Slic3r { namespace GUI {
 
+// The card picture of a resin printer that has no cover picture of its own.
+static boost::filesystem::path resin_placeholder_path()
+{
+    return (boost::filesystem::path(resources_dir()) / "images" / "printer_placeholder_resin.svg").make_preferred();
+}
+
 // The strings of every setup wizard page (resources/web/guide), keyed by their data-i18n and T() ids.
 // The pages share one web view, so they share one table.
 static json guide_strings()
@@ -1399,9 +1405,10 @@ bool GuideFrame::BuildProfileJson(const PresetBundle& bundle, bool require_all_r
                     (boost::filesystem::path(resources_dir()) / "profiles" / vp.id / (model.id + "_cover.png"))
                         .make_preferred();
                 if (!boost::filesystem::exists(cover_path))
-                    cover_path =
-                        (boost::filesystem::path(resources_dir()) / "web/image/printer" / (model.id + "_cover.png"))
-                            .make_preferred();
+                    cover_path = model.technology == ptSLA ?
+                                     resin_placeholder_path() :
+                                     (boost::filesystem::path(resources_dir()) / "web/image/printer" / (model.id + "_cover.png"))
+                                         .make_preferred();
 
                 json entry;
                 entry["model"]           = model.id;
@@ -1844,6 +1851,8 @@ int GuideFrame::LoadProfileFamily(std::string strVendor, std::string strFilePath
                     cover_path = (boost::filesystem::absolute(boost::filesystem::path(resources_dir()) / "/web/image/printer/") / cover_file)
                                      .make_preferred();
             }
+            if (!boost::filesystem::exists(cover_path) && OneModel["technology"] == "SLA")
+                cover_path = resin_placeholder_path();
             OneModel["cover"]                  = into_u8(file_url_from_path(cover_path));
 
             OneModel["nozzle_selected"] = "";

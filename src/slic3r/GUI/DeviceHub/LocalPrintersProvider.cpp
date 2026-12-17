@@ -222,6 +222,8 @@ void LocalPrintersProvider::refresh_printers(PrintersCallback done)
             const wxString type   = host_type_label(preset.config);
             // TRN %1% is a print host type (e.g. "OctoPrint"), %2% its address.
             t.printer.model = type.empty() ? from_u8(t.host) : format_wxstr(_L("%1% at %2%"), type, from_u8(t.host));
+            if (Preset::printer_technology(preset.config) == ptSLA)
+                t.printer.image = "printer_placeholder_resin";
             targets.push_back(std::move(t));
         }
     }

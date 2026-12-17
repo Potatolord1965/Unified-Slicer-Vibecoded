@@ -7070,8 +7070,10 @@ void Sidebar::update_printer_thumbnail()
                 }
             }
         }
-        p->image_printer->SetBitmap(create_scaled_bitmap("printer_placeholder", this, PRINTER_THUMBNAIL_SIZE.GetHeight()));
-        printer_thumbnails[printer_type] = "printer_placeholder"; // Avoid unnecessary try
+        // Unified: a resin printer without a cover picture gets the generic resin printer, not the FDM one.
+        const std::string placeholder = selected_preset.printer_technology() == ptSLA ? "printer_placeholder_resin" : "printer_placeholder";
+        p->image_printer->SetBitmap(create_scaled_bitmap(placeholder, this, PRINTER_THUMBNAIL_SIZE.GetHeight()));
+        printer_thumbnails[printer_type] = placeholder; // Avoid unnecessary try
     }
 }
 
