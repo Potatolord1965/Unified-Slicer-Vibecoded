@@ -3098,6 +3098,9 @@ std::vector<int> PartPlate::get_extruders(bool conside_custom_gcode, const Dynam
 			plate_extruders.push_back(info.id + 1);
 		return plate_extruders;
 	}
+	// A resin (SLA) config has no filament keys, and opt_int would read a null option.
+	if (!glb_config.has("support_interface_filament"))
+		return plate_extruders;
 	int glb_support_intf_extr = glb_config.opt_int("support_interface_filament");
 	int glb_support_extr = glb_config.opt_int("support_filament");
 	int glb_outer_wall_extr = glb_config.opt_int("outer_wall_filament_id");
