@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstddef>
 #include <exception>
 #include <functional>
 #include <ios>
@@ -25,6 +26,7 @@
 #include <wx/dialog.h>
 #include <wx/event.h>
 #include <wx/gauge.h>
+#include <wx/gdicmn.h>
 #include <wx/hyperlink.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
@@ -32,6 +34,7 @@
 #include <wx/textctrl.h>
 #include <wx/textdlg.h>
 #include <wx/timer.h>
+#include <wx/toplevel.h>
 #include <wx/utils.h>
 #include <wx/webview.h>
 
@@ -46,6 +49,7 @@
 #include "DeviceHub/CloudPrinterProvider.hpp"
 #include "Widgets/WebView.hpp"
 #include "libslic3r/AppConfig.hpp"
+#include "slic3r/Utils/AnycubicCloud.hpp"
 #include "slic3r/Utils/AnycubicCloudHost.hpp"
 #include "slic3r/Utils/PrintHost.hpp"
 

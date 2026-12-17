@@ -1,5 +1,6 @@
 #include "AnycubicCloudHost.hpp"
 
+#include <cstddef>
 #include <string>
 
 #include <nlohmann/json.hpp>
@@ -7,6 +8,7 @@
 
 #include "AnycubicCloud.hpp"
 #include "Http.hpp"
+#include "PrintHost.hpp"
 #include "libslic3r/Config.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "slic3r/GUI/I18N.hpp"
