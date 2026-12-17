@@ -10422,21 +10422,31 @@ void TabSLAPrint::build()
         line.widget = [this](wxWindow *parent) -> wxSizer * {
             struct Strength { wxString label; double head; double pillar; };
             const Strength strengths[] = { { _L("Light"), 0.3, 0.8 }, { _L("Medium"), 0.4, 1.0 }, { _L("Heavy"), 0.5, 1.3 } };
+            // A dropdown rather than three buttons: three buttons do not fit beside the label in the sidebar.
+            // It names no current strength, since the three values can be edited one by one below.
+            const wxSize size(Field::def_width_wider() * wxGetApp().em_unit(), -1);
+            auto *combo = new ::ComboBox(parent, wxID_ANY, wxEmptyString, wxDefaultPosition, size, 0, nullptr, wxCB_READONLY);
+            // OG_CustomCtrl places widgets by their current size, as Field does for its own controls.
+            combo->SetSize(size);
+            combo->SetMinSize(size);
+            for (const Strength &strength : strengths)
+                combo->Append(strength.label);
+            combo->Bind(wxEVT_COMBOBOX, [this, combo, strengths](wxCommandEvent &) {
+                const int idx = combo->GetSelection();
+                if (idx < 0)
+                    return;
+                const double head = strengths[idx].head, pillar = strengths[idx].pillar;
+                combo->SetSelection(wxNOT_FOUND);
+                change_opt_value(*m_config, "support_head_front_diameter", boost::any(head));
+                change_opt_value(*m_config, "support_head_penetration", boost::any(head));
+                change_opt_value(*m_config, "support_pillar_diameter", boost::any(pillar));
+                reload_config();
+                update_dirty();
+                on_value_change("support_pillar_diameter", boost::any(pillar));
+                update();
+            });
             auto *sizer = new wxBoxSizer(wxHORIZONTAL);
-            for (const Strength &strength : strengths) {
-                auto *btn = new Button(parent, strength.label);
-                btn->SetStyle(ButtonStyle::Regular, ButtonType::Parameter);
-                btn->Bind(wxEVT_BUTTON, [this, head = strength.head, pillar = strength.pillar](wxCommandEvent &) {
-                    change_opt_value(*m_config, "support_head_front_diameter", boost::any(head));
-                    change_opt_value(*m_config, "support_head_penetration", boost::any(head));
-                    change_opt_value(*m_config, "support_pillar_diameter", boost::any(pillar));
-                    reload_config();
-                    update_dirty();
-                    on_value_change("support_pillar_diameter", boost::any(pillar));
-                    update();
-                });
-                sizer->Add(btn, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, parent->FromDIP(4));
-            }
+            sizer->Add(combo, 0, wxALIGN_CENTER_VERTICAL);
             return sizer;
         };
         optgroup->append_line(line);
