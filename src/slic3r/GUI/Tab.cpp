@@ -8332,7 +8332,12 @@ void Tab::clear_pages()
         p->clear();
     //BBS: clear page in Parent
     //m_page_sizer->Clear(true);
-    m_parent->clear_page();
+    // The page view is shared by every tab of the panel: clear it only while it shows this tab's
+    // page. A printer switch rebuilds the printer tab's pages while the process or material tab is
+    // shown; destroying that tab's controls here left it holding dangling fields, which crashed the
+    // app when the resin and FFF tabs were swapped right after (ParamsPanel::refresh_tabs).
+    if (m_parent->is_active_and_shown_tab(this))
+        m_parent->clear_page();
 
     // nulling pointers
     m_parent_preset_description_line = nullptr;
