@@ -251,6 +251,7 @@ src/libslic3r/PlaceholderParser.cpp
 src/libslic3r/Support/TreeSupport.cpp
 src/libslic3r/Model.cpp
 src/libslic3r/Format/OBJ.cpp
+src/libslic3r/Format/PreForm3MF.cpp
 src/slic3r/GUI/CalibrationWizardPage.cpp
 src/slic3r/GUI/CalibrationPanel.cpp
 src/slic3r/GUI/CalibrationWizard.cpp
@@ -285,6 +286,7 @@ src/slic3r/GUI/UltimakerDialogs.cpp
 src/slic3r/GUI/UltimakerSendBackend.cpp
 src/slic3r/GUI/DeviceHub/UltimakerProvider.cpp
 src/slic3r/Utils/FlashAir.cpp
+src/slic3r/Utils/HalotLink.cpp
 src/slic3r/Utils/MKS.cpp
 src/slic3r/Utils/Moonraker.cpp
 src/slic3r/Utils/OctoPrint.cpp
@@ -310,6 +312,7 @@ src/slic3r/Utils/CrealityCloudServiceAgent.cpp
 src/slic3r/Utils/SnapmakerCloudPrinterAgent.cpp
 src/slic3r/Utils/SnapmakerCloudServiceAgent.cpp
 src/slic3r/Utils/PrintHost.cpp
+src/slic3r/Utils/PreFormLink.cpp
 src/slic3r/GUI/Jobs/OAuthJob.cpp
 src/slic3r/GUI/Gizmos/GLGizmoBrimEars.cpp
 src/slic3r/GUI/Gizmos/GLGizmoBrimEars.hpp

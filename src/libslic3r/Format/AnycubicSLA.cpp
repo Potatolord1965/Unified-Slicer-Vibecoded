@@ -33,32 +33,11 @@ constexpr unsigned int PREVIEW_H = 168;
 constexpr unsigned int PREVIEW2_W = 330;
 constexpr unsigned int PREVIEW2_H = 190;
 
-// Run-length encoding of 4-bit gray: fully black or white runs take two bytes and up to 0xFFF
-// pixels, anti-aliased runs one byte and up to 15 pixels.
 struct AnycubicRasterEncoder
 {
     sla::EncodedRaster operator()(const void *ptr, size_t w, size_t h, size_t num_components)
     {
-        const size_t         size = w * h * num_components;
-        const auto          *src  = static_cast<const uint8_t *>(ptr);
-        const uint8_t       *end  = src + size;
-        std::vector<uint8_t> dst;
-        dst.reserve(size / 8);
-        while (src < end) {
-            const uint8_t pixel   = *src & 0xF0;
-            const size_t  max_len = (pixel == 0 || pixel == 0xF0) ? 0xFFF : 0xF;
-            size_t        len     = 0;
-            while (src < end && len < max_len && (*src & 0xF0) == pixel) {
-                ++len;
-                ++src;
-            }
-            if (pixel == 0 || pixel == 0xF0) {
-                dst.push_back(uint8_t(pixel | (len >> 8)));
-                dst.push_back(uint8_t(len & 0xFF));
-            } else
-                dst.push_back(uint8_t(pixel | len));
-        }
-        return sla::EncodedRaster(std::move(dst), "pwimg");
+        return sla::EncodedRaster(anycubic_encode_layer(static_cast<const uint8_t *>(ptr), w * h * num_components), "pwimg");
     }
 };
 
@@ -68,6 +47,29 @@ void write_tag(MSLABuffer &out, const char *tag)
 }
 
 } // namespace
+
+std::vector<uint8_t> anycubic_encode_layer(const uint8_t *pixels, size_t count)
+{
+    const uint8_t       *src = pixels;
+    const uint8_t       *end = src + count;
+    std::vector<uint8_t> dst;
+    dst.reserve(count / 8);
+    while (src < end) {
+        const uint8_t pixel   = *src & 0xF0;
+        const size_t  max_len = (pixel == 0 || pixel == 0xF0) ? 0xFFF : 0xF;
+        size_t        len     = 0;
+        while (src < end && len < max_len && (*src & 0xF0) == pixel) {
+            ++len;
+            ++src;
+        }
+        if (pixel == 0 || pixel == 0xF0) {
+            dst.push_back(uint8_t(pixel | (len >> 8)));
+            dst.push_back(uint8_t(len & 0xFF));
+        } else
+            dst.push_back(uint8_t(pixel | len));
+    }
+    return dst;
+}
 
 std::unique_ptr<sla::RasterBase> AnycubicSLAArchive::create_raster() const { return create_sla_display_raster(m_cfg); }
 

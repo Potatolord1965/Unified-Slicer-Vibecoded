@@ -1,0 +1,11 @@
+{
+	"type": "machine_model",
+	"name": "Formlabs Form 4",
+	"model_id": "FORM4",
+	"nozzle_diameter": "default",
+	"machine_tech": "SLA",
+	"family": "Formlabs",
+	"bed_model": "",
+	"bed_texture": "",
+	"default_materials": "Formlabs Resin (choose in PreForm) @FORMLABS"
+}

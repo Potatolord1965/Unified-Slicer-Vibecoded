@@ -1,0 +1,10 @@
+{
+	"type": "sla_material",
+	"name": "Formlabs Resin (choose in PreForm) @FORMLABS",
+	"from": "system",
+	"instantiation": "true",
+	"compatible_printers_condition": "printer_notes=~/.*VENDOR_FORMLABS.*/ and printer_notes=~/.*FILEFORMAT_PREFORM.*/",
+	"material_vendor": "Formlabs",
+	"material_type": "Standard",
+	"material_colour": "#808080"
+}

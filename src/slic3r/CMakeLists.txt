@@ -851,6 +851,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/FixModelByCgal.hpp
     Utils/FlashAir.cpp
     Utils/FlashAir.hpp
+    Utils/HalotLink.cpp
+    Utils/HalotLink.hpp
     Utils/Flashforge.cpp
     Utils/Flashforge.hpp
     Utils/FontConfigHelp.cpp
@@ -896,6 +898,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/Obico.hpp
     Utils/OctoPrint.cpp
     Utils/OctoPrint.hpp
+    Utils/PreFormLink.cpp
+    Utils/PreFormLink.hpp
     Utils/PresetUpdater.cpp
     Utils/PresetUpdater.hpp
     Utils/PrintHost.cpp

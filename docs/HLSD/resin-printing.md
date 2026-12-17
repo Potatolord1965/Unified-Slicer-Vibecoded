@@ -89,7 +89,7 @@ meshes: the solid mesh to slice, and for the view and supports the mesh with the
 With supports off, `sla::find_islands` marks the areas of a layer that share no area with the layer
 below; they would print in mid-air, and the slice step warns about them.
 
-A resin print has no G-code legend either. After slicing, the preview shows a "Resin print" box with the
+A resin print has no G-code legend either. After slicing, the preview shows a "Resin print" box, in the FDM legend's place at the top right, with the
 print's time, resin volume, weight, cost and layer count (`GLCanvas3D::_render_sla_print_info`). The numbers
 come from `sla_print_estimate` (`Format/SLAArchiveFormats.cpp`), the same values the MSLA formats write into
 their headers: each layer takes its exposure, the wait before it, and the lift and retract at the profile's
@@ -120,10 +120,14 @@ rasterized layers and writes the file:
 | --- | --- | --- |
 | `SL1` (`.sl1`, `.sl1s`) | Prusa SL1/SL1S | `SL1Archive`, a zip of PNG layers |
 | `pwmo`, `pwms`, `pwmx`, `pmsq` | Anycubic Photon Mono, Mono SE, Mono X, Mono SQ | `AnycubicSLAArchive` (format version 1), ported from PrusaSlicer |
-| `pwma`, `pm3`, `pm3m`, `pwmb`, `pmx2`, `pm3r`, `pm3n`, `px6s`, `pm5`, `pm5s`, `m5sp` | Anycubic Photon Mono 4K, M3, M3 Max, Mono X 6K and M3 Plus, Mono X2, M3 Premium, Mono 2, Mono X 6Ks, Mono M5, M5s, M5s Pro | `AnycubicSLAArchive` in file version 516, 517 or 518 (the version UVtools writes for each), after UVtools: adds a gray level table, two-stage lift settings and a machine table, from 517 software and model bounds, and in 518 a sub-layer table and a second preview |
+| `pwma`, `pm3`, `pm3m`, `pwmb`, `pmx2`, `pm3r`, `pm3n`, `px6s`, `pm5`, `pm5s`, `m5sp`, `pm4n` | Anycubic Photon Mono 4K, M3, M3 Max, Mono X 6K and M3 Plus, Mono X2, M3 Premium, Mono 2, Mono X 6Ks, Mono M5, M5s, M5s Pro, Mono 4 | `AnycubicSLAArchive` in file version 516, 517 or 518 (the version UVtools writes for each), after UVtools: adds a gray level table, two-stage lift settings and a machine table, from 517 software and model bounds, and in 518 a sub-layer table and a second preview. The Mono 4 gets 518, the newest version of this layout; UVtools gives it no version of its own |
+| `pm4u`, `pm7`, `pm7m`, `pwsz`, `pp1`, `pp1m` | Anycubic Photon Mono 4 Ultra, M7, M7 Max, M7 Pro, P1, P1 Max | `AnycubicZipArchive`, after UVtools' AnycubicZipFile: a zip of JSON machine and resin settings, per-layer settings, print estimates, binary scene and resin volume tables, PNG previews and one pw0Img run-length image per layer, with UVtools' defaults for the values the slicer has no setting for |
 | `goo` | Elegoo Mars 4/5, Saturn 3/4 and their Ultra models, Phrozen Sonic Mini 8K S | `ElegooGOOArchive`, from Elegoo's GOO spec (version 3) |
 | `cxdlp` | Creality Halot One, Sky, Lite, Sky Plus, Ray, Max | `CrealityCXDLPArchive` (version 3), after UVtools' implementation: big endian, each layer as vertical lines of one gray value, CRC-32 at the end |
+| `goo5` | Elegoo Jupiter 2 | `ElegooGOO5Archive`, after UVtools' GooV5File (version 5.1): little endian, the V3 header followed by index tables for layer records, layer images and the resin, each layer cut into two vertical halves of 3-bit gray VUF runs, an MD5 of the file at the end |
+| `cxdlpv4` | Creality Halot Mage, Mage Pro, X1 | `CrealityCXDLPv4Archive` (version 4), after UVtools: a CXDLP magic over a Chitubox-like little-endian layout with 7-bit run-length layers (on the X1, whose 15120 x 6230 display UVtools also keys on, rows of 3-bit gray pixel pairs), unencrypted, two-stage motion and waits per layer, CRC-32 (started at 0, not inverted) at the end |
 | `ctb` | Phrozen Sonic Mini 4K, Sonic 4K, Sonic Mighty 4K, Creality LD-002H, LD-006, Elegoo Saturn, QIDI I-Box Mono, Peopoly Phenom Noir | `ChituboxCTBArchive` (version 3), after UVtools: 7-bit run-length layers with a per-file XOR scramble key, not the encrypted v4+ format |
+| `preform` (`.preform.3mf`) | Formlabs Form 4 | `PreForm3MFArchive`: no layers; a 3MF of the plate's models (one object per instance, placed as on the plate, without supports) for PreForm |
 
 The output name always ends in the format's extension (`sla_archive_fix_extension`), because printers
 pick files by extension. The format also fixes the thumbnail sizes it stores.
@@ -138,17 +142,28 @@ distance is the first, slow stage while the layer peels, `lift_distance2` (and `
 continues at its own speed, and the retract covers the same total distance, fast first and the last
 `retract_distance2` at `retract_speed2`. `wait_after_exposure` and `wait_after_lift` rest the plate after
 curing and at the top of the lift. `msla_print_settings` reduces these to what each format can store: only
-GOO stores a second stage, so the other formats lift the whole distance at the first stage's speed; GOO stores
-the two waits and CTB counts them in its light-off delay, while the Anycubic and Creality formats have no
-place for them and leave them out. Distances of zero move in one stage, so profiles without these keys
+GOO, `goo5`, `cxdlpv4` and the Anycubic zip formats store a second stage and the two waits, so the other
+formats lift the whole distance at the first stage's speed. CTB counts the waits in its light-off delay,
+while the binary Anycubic and version-3 Creality formats have no place for them and leave them out.
+Distances of zero move in one stage, so profiles without these keys
 export as before. The print time estimate uses the same reduced settings.
 
 Tilting-vat printers (Elegoo Saturn 4 Ultra, Mars 5 Ultra) peel by tilting the vat, so their resin profile
 stores only a token lift of 0.05 mm.
 
-Encrypted formats (Chitubox `.ctb` v4+, newer Elegoo and Anycubic Ultra printers) are not written, nor are
-Anycubic formats newer than file version 518 (Photon Mono 4, M7, P1) or Creality's version-4 `.cxdlp`
-(Halot Mage, X1).
+Formlabs printers print only jobs PreForm prepares, and there is no public layer format for them. Their
+profile hands the models on instead: `PreForm3MFArchive::rasterizes()` is false, so the rasterize step
+draws nothing, and the Formlabs print profile turns supports, pad and hollowing off, since PreForm
+adds its own. The preview's time and resin estimate is hidden for them.
+
+Encrypted formats (Chitubox `.ctb` v4+, newer Elegoo and Anycubic Ultra printers) are not written.
+
+## Projects
+
+A project keeps a resin object's hand-edited support points (`sla_points_status` `UserModified`) and its
+drain holes in PrusaSlicer's files and formats (`Metadata/Slic3r_PE_sla_support_points.txt` and
+`Metadata/Slic3r_PE_sla_drain_holes.txt`), so PrusaSlicer projects keep theirs too. Generated support
+points are not stored: slicing generates them again. Loaded support points count as the user's edits.
 
 ## Sending and the Device tab
 
@@ -163,10 +178,26 @@ SL1/SL1S (`SL1Host`); the networked Elegoo Saturn and Mars printers use ElegooLi
 them on port 3030: chunked upload to `/uploadFile/upload`, then a start-print command on the
 `/websocket` socket with only the file name and the first layer.
 
+Creality Halot printers use the "Creality Halot" host type (`HalotLink`), the protocol HALOT BOX uses: a
+websocket on port 18188. The upload is a `START_FILE` command with the file's name and size followed by
+the file as one binary message; the printer answers with `START_FILE`/`START_DATA` progress and `CHECK_DATA`
+once it has checked the file, then `START_PRINT` starts it. Status and print commands carry a token made
+from the printer's HALOT BOX password (at most 8 characters): its first DES-CBC block under a fixed key,
+base64-encoded. Creality does not publish the protocol; it follows the MIT-licensed HalotMageProSharp
+library. The connection test asks for the print status, which also checks the password.
+
 Resin printers with a connection are listed under USB & LAN on the Device tab. SDCP printers report
 their state there (`sdcp_query_status`), and opening one shows `SdcpPrinterDialog`, its status with
 pause, resume and stop, since these printers have no web page. Other resin hosts are probed for a
 reachable port like any network printer.
+
+A Formlabs printer's profile sets the `preform` host type itself, so it needs no connection: its Print
+action reads "Open in PreForm", skips the send dialog, and `PreFormLink` copies the `.preform.3mf` out of
+the upload queue's temporary file and starts the installed PreForm with it (Windows
+`Program Files\Formlabs\PreForm\PreForm.exe`, macOS `/Applications/PreForm.app`, or the app config's
+`preform_path`). A physical printer of that host type with an address adds PreForm's `--printer` option,
+which makes that printer the upload target. Resin, layer height and supports are chosen in PreForm,
+which also starts the print. PreForm's Local API (a separate server program) is not used.
 
 ## Exposure calibration
 

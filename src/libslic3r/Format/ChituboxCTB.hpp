@@ -42,6 +42,9 @@ public:
 // The CTB run-length encoding of one 8-bit gray layer, before scrambling.
 std::vector<uint8_t> ctb_encode_layer(const uint8_t *pixels, size_t count);
 
+// The thumbnail of size w x h (black when there is none) as Chitubox's run-length encoded 15-bit color.
+std::vector<uint8_t> ctb_encode_preview(const ThumbnailsList &thumbnails, unsigned int w, unsigned int h);
+
 // Scrambles (or unscrambles) the encoded layer layer_index with the file's key. Key 0 leaves it as is.
 void ctb_crypt_layer(uint32_t key, uint32_t layer_index, std::vector<uint8_t> &data);
 

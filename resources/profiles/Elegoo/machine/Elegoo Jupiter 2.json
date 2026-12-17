@@ -1,0 +1,11 @@
+{
+	"type": "machine_model",
+	"name": "Elegoo Jupiter 2",
+	"model_id": "JUPITER2",
+	"nozzle_diameter": "default",
+	"machine_tech": "SLA",
+	"family": "Elegoo",
+	"bed_model": "",
+	"bed_texture": "",
+	"default_materials": "Generic Standard Resin @ELEGOO JUPITER"
+}

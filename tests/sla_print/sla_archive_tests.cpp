@@ -17,14 +17,19 @@
 #include <boost/filesystem/path.hpp>
 
 #include "libslic3r/Format/AnycubicSLA.hpp"
+#include "libslic3r/Format/AnycubicZip.hpp"
 #include "libslic3r/Format/ChituboxCTB.hpp"
 #include "libslic3r/Format/CrealityCXDLP.hpp"
+#include "libslic3r/Format/CrealityCXDLPv4.hpp"
 #include "libslic3r/Format/ElegooGOO.hpp"
 #include "libslic3r/Format/SLAArchiveFormats.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/SLAPrint.hpp"
 #include "libslic3r/TriangleMesh.hpp"
+#include "libslic3r/miniz_extension.hpp"
+
+#include <miniz.h>
 
 using namespace Slic3r;
 
@@ -44,6 +49,37 @@ std::vector<uint8_t> goo_decode(const std::vector<uint8_t> &rle)
         for (int extra = (b0 >> 4) & 0x3, shift = 4 + 8 * (extra - 1); extra > 0; --extra, shift -= 8)
             len |= uint32_t(rle[i++]) << shift;
         px.insert(px.end(), len, color);
+    }
+    return px;
+}
+
+// Decodes a GOO V5 partition block into 3-bit gray values, checking its magic and checksum.
+std::vector<uint8_t> goo5_decode(const std::vector<uint8_t> &block)
+{
+    std::vector<uint8_t> px;
+    if (block.size() < 2 || block.front() != 0x55)
+        return px;
+    uint8_t sum = 0;
+    for (size_t i = 1; i + 1 < block.size(); ++i)
+        sum = uint8_t(sum + block[i]);
+    if (uint8_t(~sum) != block.back())
+        return px;
+    uint8_t prev = 0;
+    for (size_t i = 1; i + 1 < block.size(); ++i) {
+        const uint8_t tag = block[i];
+        if (tag >> 6 == 1) {
+            uint32_t count = tag & 0xF;
+            for (int extra = (tag >> 4) & 0x3, shift = 4; extra > 0; --extra, shift += 8)
+                count |= uint32_t(block[++i]) << shift;
+            px.insert(px.end(), count + 1, prev);
+        } else if (tag >> 6 == 2) {
+            prev = uint8_t(prev + (tag == 0xA0 ? 32 : (tag & 0x3F) - 32));
+            px.push_back(prev);
+        } else {
+            const int count = (tag >> 3) & 0x7;
+            prev            = count != 0 ? uint8_t(tag & 0x7) : block[++i];
+            px.insert(px.end(), count != 0 ? count : (tag & 0x7) + 1, prev);
+        }
     }
     return px;
 }
@@ -160,6 +196,81 @@ TEST_CASE("CTB layer encoding round-trips", "[sla_archive]")
     CHECK(data == rle);
 }
 
+TEST_CASE("GOO V5 layer partitions round-trip", "[sla_archive]")
+{
+    const size_t         w = 300, h = 200;
+    std::vector<uint8_t> px(w * h, 0);
+    std::fill(px.begin() + 1000, px.begin() + 30000, uint8_t(0xFF));
+    for (size_t i = 0; i < 40; ++i)
+        px[30000 + i] = uint8_t(i * 6); // a gray ramp: diff and gray chunks
+    px[50000]  = 0x80;
+    px.back()  = 0xFF;
+    for (size_t x0 : {size_t(0), w / 2}) {
+        const std::vector<uint8_t> block = goo5_encode_partition(px.data(), w, h, x0, w / 2);
+        std::vector<uint8_t>       expected;
+        for (size_t y = 0; y < h; ++y)
+            for (size_t x = x0; x < x0 + w / 2; ++x)
+                expected.push_back(uint8_t((px[y * w + x] * 7 + 127) / 255));
+        CHECK(goo5_decode(block) == expected);
+    }
+    CHECK(goo5_checksum({'a', 'b', 'c'}) == "900150983cd24fb0d6963f7d28e17f72");
+}
+
+TEST_CASE("Anycubic layer bounds come from the encoded image", "[sla_archive]")
+{
+    const size_t         w = 50, h = 40;
+    std::vector<uint8_t> px(w * h, 0);
+    for (size_t y = 10; y <= 20; ++y)
+        for (size_t x = 5; x <= 30; ++x)
+            px[y * w + x] = 0xFF;
+    px[25 * w + 2] = 0x80; // an anti-aliased pixel
+    const std::vector<uint8_t> rle = anycubic_encode_layer(px.data(), px.size());
+    size_t x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+    REQUIRE(anycubic_layer_bounds(rle.data(), rle.size(), w, x0, y0, x1, y1));
+    CHECK(x0 == 2);
+    CHECK(y0 == 10);
+    CHECK(x1 == 30);
+    CHECK(y1 == 25);
+    const std::vector<uint8_t> empty = anycubic_encode_layer(std::vector<uint8_t>(w * h, 0).data(), w * h);
+    CHECK(!anycubic_layer_bounds(empty.data(), empty.size(), w, x0, y0, x1, y1));
+}
+
+TEST_CASE("Halot X1 pixel pairs round-trip", "[sla_archive]")
+{
+    const size_t         w = 400, h = 3;
+    std::vector<uint8_t> px(w * h, 0);
+    std::fill(px.begin() + 10, px.begin() + 390, uint8_t(0xFF)); // a run of 190 pairs: two repeat groups
+    px[w + 5] = 0x80;                                              // a pair of different grays
+    const std::vector<uint8_t> rle = cxdlpv4_encode_pixel_pairs(px.data(), w, h);
+    // Decode: a unit byte with the high bit, then its extra repeats in 7-bit groups.
+    std::vector<uint8_t> out;
+    for (size_t i = 0; i < rle.size();) {
+        const uint8_t unit = rle[i++];
+        REQUIRE((unit & 0xC0) == 0x80);
+        size_t repeat = 0;
+        while (i < rle.size() && (rle[i] & 0x80) == 0)
+            repeat = (repeat << 7) | rle[i++];
+        for (size_t k = 0; k <= repeat; ++k) {
+            out.push_back(uint8_t(unit & 0x7));
+            out.push_back(uint8_t((unit >> 3) & 0x7));
+        }
+    }
+    std::vector<uint8_t> expected(px.size());
+    std::transform(px.begin(), px.end(), expected.begin(), [](uint8_t v) { return uint8_t(v >> 5); });
+    CHECK(out == expected);
+    CHECK(rle[0] == 0x80); // the first row starts with 5 black pairs
+    CHECK(rle[1] == 4);
+}
+
+TEST_CASE("CXDLPv4 checksum is CRC-32 started at 0 and not inverted", "[sla_archive]")
+{
+    const std::string          text = "123456789";
+    const std::vector<uint8_t> data(text.begin(), text.end());
+    // Standard CRC-32 of this text is 0xCBF43926; starting at 0 and skipping the final inversion gives this.
+    CHECK(cxdlpv4_checksum(data) == 0x2DFD2D88u);
+    CHECK(cxdlpv4_checksum({}) == 0u);
+}
+
 TEST_CASE("CXDLP printer code comes from the model name", "[sla_archive]")
 {
     CHECK(cxdlp_printer_code("Creality Halot Sky CL-89") == "CL-89");
@@ -186,6 +297,13 @@ TEST_CASE("Resin print files get their format's extension", "[sla_archive]")
     CHECK(sla_archive_fix_extension("cube.sl1", slafCTB) == "cube.ctb");
     CHECK(sla_archive_fix_extension("cube.pwmx", slafPWMB) == "cube.pwmb");
     CHECK(sla_archive_fix_extension("cube.sl1", slafM5SP) == "cube.m5sp");
+    CHECK(sla_archive_fix_extension("cube.cxdlp", slafCXDLPV4) == "cube.cxdlpv4");
+    CHECK(sla_archive_fix_extension("cube.sl1", slafGOO5) == "cube.goo");
+    CHECK(sla_archive_fix_extension("cube.pm5s", slafPM4N) == "cube.pm4n");
+    CHECK(sla_archive_fix_extension("cube.pm4n", slafPWSZ) == "cube.pwsz");
+    CHECK(sla_archive_fix_extension("cube.sl1", slafPP1M) == "cube.pp1m");
+    CHECK(sla_archive_fix_extension("cube.3mf", slafPreForm) == "cube.preform.3mf");
+    CHECK(sla_archive_fix_extension("cube.preform.3mf", slafPreForm) == "cube.preform.3mf");
 }
 
 TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
@@ -210,7 +328,7 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
     const auto dir = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path();
     boost::filesystem::create_directories(dir);
 
-    for (SLAArchiveFormat format : {slafSL1, slafPWMX, slafPMSQ, slafPWMB, slafPM3N, slafPM5S, slafGOO, slafCXDLP, slafCTB}) {
+    for (SLAArchiveFormat format : {slafSL1, slafPWMX, slafPMSQ, slafPWMB, slafPM3N, slafPM5S, slafGOO, slafCXDLP, slafCXDLPV4, slafCTB, slafGOO5, slafPM4N, slafPM7, slafPWSZ}) {
         config.set_key_value("sla_archive_format", new ConfigOptionEnum<SLAArchiveFormat>(format));
         SLAPrint print;
         print.apply(model, config);
@@ -238,10 +356,10 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
             const size_t last = layers + 20 + 32 * (count - 1);
             CHECK(u32(last) + u32(last + 4) == data.size());
         }
-        else if (format == slafPWMB || format == slafPM3N || format == slafPM5S) {
+        else if (format == slafPWMB || format == slafPM3N || format == slafPM5S || format == slafPM4N) {
             auto u32 = [&data](size_t at) { return uint32_t(data[at]) | uint32_t(data[at + 1]) << 8 | uint32_t(data[at + 2]) << 16 | uint32_t(data[at + 3]) << 24; };
             auto tag = [&data](uint32_t at, const std::string &name) { return std::string(data.begin() + at, data.begin() + at + name.size()) == name; };
-            const uint32_t version = format == slafPWMB ? 516 : format == slafPM3N ? 517 : 518;
+            const uint32_t version = format == slafPWMB ? 516 : format == slafPM3N ? 517 : 518; // PM5S, PM4N
             CHECK(tag(0, "ANYCUBIC"));
             CHECK(u32(12) == version);
             CHECK(u32(16) == (version == 516 ? 8u : version == 517 ? 9u : 11u));
@@ -325,6 +443,102 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
                 if (i + 1 == layers)
                     CHECK(address + size == data.size());
             }
+        }
+        else if (is_anycubic_zip(format)) {
+            // A zip holding the settings, the layer table, the scene and one image per layer.
+            CHECK(std::string(data.begin(), data.begin() + 2) == "PK");
+            const std::string text(data.begin(), data.end());
+            for (const char *entry : {"anycubic_photon_resins.pwsp", "layers_controller.conf", "lcd_function.json", "print_info.json",
+                                      "software_info.conf", "calc_layer_volumes.data", "scene.slice", "layer_images/layer_0.pw0Img"})
+                CHECK(text.find(entry) != std::string::npos);
+            const std::string last = "layer_images/layer_" + std::to_string(print.print_layers().size() - 1) + ".pw0Img";
+            CHECK(text.find(last) != std::string::npos);
+        }
+        else if (format == slafGOO5) {
+            auto u32 = [&data](size_t at) { return uint32_t(data[at]) | uint32_t(data[at + 1]) << 8 | uint32_t(data[at + 2]) << 16 | uint32_t(data[at + 3]) << 24; };
+            CHECK(std::string(data.begin(), data.begin() + 4) == "V5.1");
+            // The V3 header, then the partition count, the three table addresses, anti-aliasing, the pixel
+            // width and the extension table address.
+            constexpr size_t v3 = 195477;
+            CHECK(u32(v3 - 7) == v3);
+            const uint8_t  parts       = data[v3];
+            const uint32_t layer_table = u32(v3 + 1), image_table = u32(v3 + 5), resin_table = u32(v3 + 9);
+            CHECK(parts == 2);
+            CHECK(data[v3 + 14] == 3);
+            CHECK(u32(v3 + 15) == 0);
+            CHECK(layer_table == v3 + 19);
+            const uint32_t layers = (image_table - layer_table - 1) / 8;
+            REQUIRE(layers == print.print_layers().size());
+            CHECK(u32(195310) == layers); // the header's layer count, after the previews
+            CHECK(data[layer_table] == 0xA1);
+            CHECK(data[image_table] == 0xA2);
+            CHECK(resin_table == image_table + 1 + 8 * layers * parts);
+            CHECK(data[resin_table] == 0xA3);
+            CHECK(u32(resin_table + 1) == 1);
+            const uint32_t content = resin_table + 13;
+            // Layer records follow the tables, then the partitions, each decoding to half the image.
+            for (uint32_t i = 0; i < layers; ++i) {
+                CHECK(u32(layer_table + 1 + 8 * i) == content + 66 * i);
+                CHECK(u32(layer_table + 5 + 8 * i) == 66);
+                CHECK(data[content + 66 * i + 64] == 0x0D);
+            }
+            uint32_t address = content + 66 * layers;
+            for (uint32_t k = 0; k < layers * parts; ++k) {
+                const uint32_t at = u32(image_table + 1 + 8 * k), size = u32(image_table + 5 + 8 * k);
+                CHECK(at == address);
+                REQUIRE(size > 2);
+                CHECK(goo5_decode(std::vector<uint8_t>(data.begin() + at, data.begin() + at + size - 2)).size() == 120 * 160);
+                address += size;
+            }
+            // The resin record, then the MD5 of everything before it.
+            CHECK(u32(resin_table + 5) == address);
+            CHECK(u32(resin_table + 9) == 270);
+            CHECK(data[address] == 0x66);
+            REQUIRE(address + 270 + 32 == data.size());
+            CHECK(std::string(data.end() - 32, data.end()) == goo5_checksum(std::vector<uint8_t>(data.begin(), data.end() - 32)));
+        }
+        else if (format == slafCXDLPV4) {
+            auto u32  = [&data](size_t at) { return uint32_t(data[at]) | uint32_t(data[at + 1]) << 8 | uint32_t(data[at + 2]) << 16 | uint32_t(data[at + 3]) << 24; };
+            auto be32 = [&data](size_t at) { return uint32_t(data[at]) << 24 | uint32_t(data[at + 1]) << 16 | uint32_t(data[at + 2]) << 8 | uint32_t(data[at + 3]); };
+            CHECK(be32(0) == 9);
+            CHECK(std::string(data.begin() + 4, data.begin() + 13) == std::string("CXSW3DV2\0", 9));
+            CHECK((data[13] << 8 | data[14]) == 4);
+            // The printer model is stored with its terminating zero, then the little-endian header.
+            const size_t h = 19 + be32(15);
+            CHECK(data[h - 1] == 0);
+            CHECK((data[h] | data[h + 1] << 8) == 240);
+            CHECK((data[h + 2] | data[h + 3] << 8) == 160);
+            const uint32_t layers = u32(h + 36);
+            REQUIRE(layers == print.print_layers().size());
+            // Previews 120 and 300, each a 32-byte record pointing at the image right after it.
+            const uint32_t small = u32(h + 28), large = u32(h + 40);
+            CHECK(small == h + 80);
+            CHECK(u32(small) == 120);
+            CHECK(u32(small + 8) == small + 32);
+            CHECK(large == small + 32 + u32(small + 12));
+            CHECK(u32(large) == 300);
+            const uint32_t params = u32(h + 52);
+            CHECK(params == large + 32 + u32(large + 12));
+            CHECK(u32(h + 56) == 68);
+            CHECK(u32(h + 68) == 0); // not encrypted
+            CHECK(u32(h + 72) == params + 68);
+            CHECK(u32(h + 76) == 76);
+            const uint32_t table = u32(h + 32);
+            CHECK(table == params + 68 + 76);
+            // Each layer's entry points at a 44-byte record followed by its run-length data, which decodes
+            // into a full image; the layers follow each other, and a big-endian checksum ends the file.
+            uint32_t address = table + 40 * layers;
+            for (uint32_t i = 0; i < layers; ++i) {
+                const size_t def = table + 40 * i;
+                CHECK(u32(def + 12) == address);
+                REQUIRE(u32(def + 16) > 44);
+                const std::vector<uint8_t> rle(data.begin() + address + 44, data.begin() + address + u32(def + 16));
+                CHECK(ctb_decode(rle).size() == 240 * 160);
+                CHECK(u32(def + 28) > 0); // the cube's area
+                address += u32(def + 16);
+            }
+            REQUIRE(address + 4 == data.size());
+            CHECK(be32(address) == cxdlpv4_checksum(std::vector<uint8_t>(data.begin(), data.begin() + address)));
         }
         else if (format == slafCXDLP) {
             auto be32 = [&data](size_t at) { return uint32_t(data[at]) << 24 | uint32_t(data[at + 1]) << 16 | uint32_t(data[at + 2]) << 8 | uint32_t(data[at + 3]); };
@@ -512,6 +726,12 @@ TEST_CASE("Two-stage motion and waits reach the formats that store them", "[sla_
     // Bottom: 3 mm at 60, 5 mm at 120, 7 mm at 240 and 1 mm at 60 mm/min.
     CHECK(goo.off_time_s(true) == Catch::Approx(3.5f + 3.f + 2.5f + 1.75f + 1.f));
 
+    // CXDLPv4 keeps both stages and the waits, as GOO does.
+    const MSLAPrintSettings cxdlpv4 = settings(slafCXDLPV4);
+    CHECK(cxdlpv4.lift2(false) == Catch::Approx(4.f));
+    CHECK(cxdlpv4.retract2(false) == Catch::Approx(1.f));
+    CHECK(cxdlpv4.off_time_s(false) == Catch::Approx(goo.off_time_s(false)));
+
     // A format without a second stage lifts the whole way at the first speed, and CTB keeps the waits in its
     // light-off delay.
     const MSLAPrintSettings ctb = settings(slafCTB);
@@ -524,4 +744,70 @@ TEST_CASE("Two-stage motion and waits reach the formats that store them", "[sla_
     const MSLAPrintSettings pwmx = settings(slafPWMX);
     CHECK(pwmx.lift1(true) == Catch::Approx(8.f));
     CHECK(pwmx.off_time_s(true) == Catch::Approx(1.f + 8.f + 2.f));
+}
+
+TEST_CASE("A Formlabs printer gets the plate's models as a 3MF for PreForm", "[sla_archive]")
+{
+    Model model;
+    ModelObject *object = model.add_object("cube", "", TriangleMesh(its_make_cube(10., 10., 2.)));
+    object->add_instance()->set_offset(Vec3d(20., 20., 0.));
+    object->add_instance()->set_offset(Vec3d(40., 20., 0.));
+
+    DynamicPrintConfig config;
+    config.apply(SLAFullPrintConfig::defaults());
+    config.set_key_value("printer_technology", new ConfigOptionEnum<PrinterTechnology>(ptSLA));
+    config.set_key_value("supports_enable", new ConfigOptionBool(false));
+    config.set_key_value("pad_enable", new ConfigOptionBool(false));
+    config.set_key_value("layer_height", new ConfigOptionFloat(0.05));
+    config.set_key_value("printable_area", new ConfigOptionPoints({Vec2d(0, 0), Vec2d(80, 0), Vec2d(80, 40), Vec2d(0, 40)}));
+    config.set_key_value("sla_archive_format", new ConfigOptionEnum<SLAArchiveFormat>(slafPreForm));
+
+    SLAPrint print;
+    print.apply(model, config);
+    print.process();
+    REQUIRE(!print.print_layers().empty());
+
+    const auto dir = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path();
+    boost::filesystem::create_directories(dir);
+    const std::string path = (dir / ("cube" + sla_archive_extension(slafPreForm))).string();
+    print.export_print(path, {});
+
+    mz_zip_archive zip;
+    mz_zip_zero_struct(&zip);
+    REQUIRE(open_zip_reader(&zip, path));
+    auto entry = [&zip](const char *name) {
+        size_t      size = 0;
+        void       *data = mz_zip_reader_extract_file_to_heap(&zip, name, &size, 0);
+        std::string out  = data != nullptr ? std::string(static_cast<const char *>(data), size) : std::string();
+        mz_free(data);
+        return out;
+    };
+    const std::string types = entry("[Content_Types].xml");
+    const std::string rels  = entry("_rels/.rels");
+    const std::string xml   = entry("3D/3dmodel.model");
+    close_zip_reader(&zip);
+    CHECK(types.find("Extension=\"model\"") != std::string::npos);
+    CHECK(rels.find("Target=\"/3D/3dmodel.model\"") != std::string::npos);
+
+    auto count = [&xml](const std::string &what) {
+        size_t n = 0;
+        for (size_t at = xml.find(what); at != std::string::npos; at = xml.find(what, at + 1))
+            ++n;
+        return n;
+    };
+    // One object per instance, each a closed cube of 8 vertices and 12 triangles, without supports.
+    CHECK(count("<object ") == 2);
+    CHECK(count("<item ") == 2);
+    CHECK(count("<vertex ") == 16);
+    CHECK(count("<triangle ") == 24);
+    CHECK(xml.find("unit=\"millimeter\"") != std::string::npos);
+
+    // The instances keep their places on the plate.
+    double min_x = 1e9, max_x = -1e9;
+    for (size_t at = xml.find(" x=\""); at != std::string::npos; at = xml.find(" x=\"", at + 1)) {
+        const double x = std::stod(xml.substr(at + 4));
+        min_x          = std::min(min_x, x);
+        max_x          = std::max(max_x, x);
+    }
+    CHECK(std::abs((max_x - min_x) - 30.) < 1e-3);
 }

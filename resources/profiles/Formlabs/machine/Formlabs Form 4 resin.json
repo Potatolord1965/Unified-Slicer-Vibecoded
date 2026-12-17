@@ -1,0 +1,22 @@
+{
+	"type": "machine",
+	"name": "Formlabs Form 4 resin",
+	"from": "system",
+	"setting_id": "sFHsoYaU8UnYQztW",
+	"instantiation": "true",
+	"printer_technology": "SLA",
+	"printer_model": "Formlabs Form 4",
+	"printer_variant": "default",
+	"default_sla_material_profile": "Formlabs Resin (choose in PreForm) @FORMLABS",
+	"default_sla_print_profile": "PreForm @FORMLABS",
+	"printable_area": [
+		"0x0",
+		"200x0",
+		"200x125",
+		"0x125"
+	],
+	"printable_height": "210",
+	"sla_archive_format": "preform",
+	"host_type": "preform",
+	"printer_notes": "Don't remove the following keywords! These keywords are used in the \"compatible printer\" condition of the print and resin profiles to link them to this printer profile.\nPRINTER_VENDOR_FORMLABS\nPRINTER_MODEL_FORM4\nFILEFORMAT_PREFORM\nPRINTER_TECHNOLOGY_SLA\n"
+}

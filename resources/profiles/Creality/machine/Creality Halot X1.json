@@ -1,0 +1,11 @@
+{
+	"type": "machine_model",
+	"name": "Creality Halot X1",
+	"model_id": "HALOTX1",
+	"nozzle_diameter": "default",
+	"machine_tech": "SLA",
+	"family": "Creality",
+	"bed_model": "",
+	"bed_texture": "",
+	"default_materials": "Generic Standard Resin @CREALITY HALOT X1"
+}

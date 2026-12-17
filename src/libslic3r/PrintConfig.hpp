@@ -123,7 +123,7 @@ enum class WipeTowerType {
 // to keep matching its position in host_type's enum_values list in PrintConfig.cpp. Inserting
 // in the middle silently remaps every host type after the insertion point.
 enum PrintHostType {
-    htPrusaLink, htPrusaConnect, htOctoPrint, htDuet, htUltiMaker, htFlashAir, htAstroBox, htRepetier, htMKS, htESP3D, htCrealityPrint, htObico, htFlashforge, htSimplyPrint, htElegooLink, ht3DPrinterOS, htMoonraker
+    htPrusaLink, htPrusaConnect, htOctoPrint, htDuet, htUltiMaker, htFlashAir, htAstroBox, htRepetier, htMKS, htESP3D, htCrealityPrint, htObico, htFlashforge, htSimplyPrint, htElegooLink, ht3DPrinterOS, htMoonraker, htHalot, htPreForm
 };
 
 // Orca: wave-overhang ring spacing mode.
@@ -545,6 +545,16 @@ enum SLAArchiveFormat {
     slafPM5,
     slafPM5S,
     slafM5SP,
+    slafCXDLPV4,
+    slafGOO5,
+    slafPM4N,
+    slafPM4U,
+    slafPM7,
+    slafPM7M,
+    slafPWSZ,
+    slafPP1,
+    slafPP1M,
+    slafPreForm,
 };
 
 enum SLADisplayOrientation {

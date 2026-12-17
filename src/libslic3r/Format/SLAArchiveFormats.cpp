@@ -17,13 +17,17 @@
 #include <utility>
 
 #include <boost/algorithm/string/case_conv.hpp>
+#include <boost/algorithm/string/predicate.hpp>
 #include <boost/filesystem/path.hpp>
 #include <boost/nowide/fstream.hpp>
 
 #include "AnycubicSLA.hpp"
+#include "AnycubicZip.hpp"
 #include "ChituboxCTB.hpp"
 #include "CrealityCXDLP.hpp"
+#include "CrealityCXDLPv4.hpp"
 #include "ElegooGOO.hpp"
+#include "PreForm3MF.hpp"
 #include "SL1.hpp"
 #include "libslic3r/Config.hpp"
 #include "libslic3r/Exception.hpp"
@@ -50,9 +54,19 @@ std::unique_ptr<SLAArchive> create_sla_archive(SLAArchiveFormat format, const SL
     case slafPM5: return std::make_unique<AnycubicSLAArchive>(cfg, 517, 517);
     case slafPM5S: return std::make_unique<AnycubicSLAArchive>(cfg, 518, 518);
     case slafM5SP: return std::make_unique<AnycubicSLAArchive>(cfg, 518, 518);
+    case slafPM4N: return std::make_unique<AnycubicSLAArchive>(cfg, 518, 518);
+    case slafPM4U:
+    case slafPM7:
+    case slafPM7M:
+    case slafPWSZ:
+    case slafPP1:
+    case slafPP1M: return std::make_unique<AnycubicZipArchive>(cfg);
     case slafGOO: return std::make_unique<ElegooGOOArchive>(cfg);
+    case slafGOO5: return std::make_unique<ElegooGOO5Archive>(cfg);
     case slafCXDLP: return std::make_unique<CrealityCXDLPArchive>(cfg);
+    case slafCXDLPV4: return std::make_unique<CrealityCXDLPv4Archive>(cfg);
     case slafCTB: return std::make_unique<ChituboxCTBArchive>(cfg);
+    case slafPreForm: return std::make_unique<PreForm3MFArchive>(cfg);
     case slafSL1:
     default: return std::make_unique<SL1Archive>(cfg);
     }
@@ -64,7 +78,8 @@ std::string sla_archive_extension(SLAArchiveFormat format)
     case slafPWMO: return ".pwmo";
     case slafPWMS: return ".pwms";
     case slafPWMX: return ".pwmx";
-    case slafGOO: return ".goo";
+    case slafGOO:
+    case slafGOO5: return ".goo";
     case slafPMSQ: return ".pmsq";
     case slafCXDLP: return ".cxdlp";
     case slafCTB: return ".ctb";
@@ -79,6 +94,16 @@ std::string sla_archive_extension(SLAArchiveFormat format)
     case slafPM5: return ".pm5";
     case slafPM5S: return ".pm5s";
     case slafM5SP: return ".m5sp";
+    case slafPM4N: return ".pm4n";
+    case slafPM4U: return ".pm4u";
+    case slafPM7: return ".pm7";
+    case slafPM7M: return ".pm7m";
+    case slafPWSZ: return ".pwsz";
+    case slafPP1: return ".pp1";
+    case slafPP1M: return ".pp1m";
+    case slafCXDLPV4: return ".cxdlpv4";
+    // Not ".3mf" alone, so that the file can't be taken for the project it was exported from.
+    case slafPreForm: return ".preform.3mf";
     case slafSL1:
     default: return ".sl1";
     }
@@ -89,7 +114,7 @@ std::string sla_archive_fix_extension(const std::string &path, SLAArchiveFormat 
     boost::filesystem::path p(path);
     const std::string       ext = boost::algorithm::to_lower_copy(p.extension().string());
     // SL1S printers read the same archive under their own extension.
-    if (ext == sla_archive_extension(format) || (format == slafSL1 && ext == ".sl1s"))
+    if (boost::algorithm::iends_with(p.filename().string(), sla_archive_extension(format)) || (format == slafSL1 && ext == ".sl1s"))
         return path;
     p.replace_extension(sla_archive_extension(format));
     return p.string();
@@ -156,14 +181,16 @@ MSLAPrintSettings msla_print_settings(const SLAPrint &print, size_t layer_count)
     s.retract2_mm          = f("retract_distance2");
     s.retract2_speed       = std::max(f("retract_speed2"), 1.f);
     const SLAArchiveFormat format = print.printer_config().sla_archive_format.value;
-    if (format != slafGOO) {
-        // Only GOO stores a second stage: the others lift the whole distance at the first stage's speed.
+    // The formats that store a second motion stage and the waits after exposure and lift.
+    const bool full_motion = format == slafGOO || format == slafGOO5 || format == slafCXDLPV4 || is_anycubic_zip(format);
+    if (!full_motion) {
+        // The others lift the whole distance at the first stage's speed.
         s.lift_mm += s.lift2_mm;
         s.bottom_lift_mm += s.bottom_lift2_mm;
         s.lift2_mm = s.bottom_lift2_mm = s.retract2_mm = 0.f;
     }
-    if (format != slafGOO && format != slafCTB)
-        // GOO stores the waits after exposure and lift, CTB counts them in its light-off delay; the others
+    if (!full_motion && format != slafCTB)
+        // CTB counts the waits in its light-off delay; the others
         // have no place for them, so the printer doesn't wait and the estimate leaves them out.
         s.wait_after_exposure = s.wait_after_lift = 0.f;
 

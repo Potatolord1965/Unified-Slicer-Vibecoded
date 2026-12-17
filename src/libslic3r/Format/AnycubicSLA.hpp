@@ -8,6 +8,7 @@
 #include "libslic3r/Point.hpp"
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "libslic3r/GCode/ThumbnailData.hpp"
 #include "libslic3r/PrintConfig.hpp"
@@ -46,6 +47,10 @@ public:
 
     Vec2ds thumbnail_sizes() const override;
 };
+
+// Run-length encoding of 4-bit gray (Anycubic's "pw0Img"): fully black or white runs take two bytes and up
+// to 0xFFF pixels, anti-aliased runs one byte and up to 15 pixels.
+std::vector<uint8_t> anycubic_encode_layer(const uint8_t *pixels, size_t count);
 
 // The number of lit pixels in a layer encoded by the Anycubic writer.
 uint32_t anycubic_lit_pixels(const uint8_t *data, size_t size);

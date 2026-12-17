@@ -697,7 +697,15 @@ void PhysicalPrinterDialog::update(bool printer_change)
                 }
                 m_optgroup->hide_field("print_host_webui");
                 m_optgroup->hide_field("printhost_apikey");
-            } 
+            } else if (opt->value == htPreForm) {
+                // Unified: PreForm is started locally; the address only names the printer PreForm uploads to.
+                m_optgroup->hide_field("print_host_webui");
+                m_optgroup->hide_field("printhost_apikey");
+                m_optgroup->disable_field("printhost_cafile");
+                m_optgroup->disable_field("printhost_ssl_ignore_revoke");
+                if (m_printhost_cafile_browse_btn)
+                    m_printhost_cafile_browse_btn->Disable();
+            }
         }
         
         if (opt->value == htFlashforge) {
@@ -708,6 +716,13 @@ void PhysicalPrinterDialog::update(bool printer_change)
             m_optgroup->hide_field("flashforge_serial_number");
         }        
         
+        if (opt->value == htHalot) {
+            // Halot printers take only the HALOT BOX password.
+            m_optgroup->hide_field("printhost_apikey");
+            m_optgroup->hide_field("print_host_webui");
+            m_optgroup->show_field("printhost_password");
+        }
+
         if (opt->value == htUltiMaker) {
                 m_optgroup->hide_field("printhost_apikey");
                 m_optgroup->hide_field("printhost_authorization_type");

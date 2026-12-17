@@ -2056,6 +2056,9 @@ bool MainFrame::can_send_gcode() const
     {
         auto cfg = wxGetApp().preset_bundle->printers.get_edited_preset().config;
 
+        // Unified: a Formlabs printer is "sent" to the installed PreForm, which needs no address.
+        if (const auto *host_type = cfg.option<ConfigOptionEnum<PrintHostType>>("host_type"); host_type != nullptr && host_type->value == htPreForm)
+            return true;
         const auto *print_host_opt = cfg.option<ConfigOptionString>("print_host");
         if (! print_host_opt) return false;
         else return !print_host_opt->value.empty();
@@ -2170,7 +2173,15 @@ wxString print_select_type_label(MainFrame::PrintSelectType type)
         if (wxGetApp().plater() != nullptr && wxGetApp().plater()->printer_technology() == ptSLA)
             return _L("Export resin file");
         return _L("Export G-code file");
-    case MainFrame::eSendGcode:           return _L_CONTEXT("Print", "Verb");
+    case MainFrame::eSendGcode: {
+        // Unified: a Formlabs printer prints from PreForm, which the button opens.
+        const auto* host_type = wxGetApp().preset_bundle != nullptr ?
+                                    wxGetApp().preset_bundle->printers.get_edited_preset().config.option<ConfigOptionEnum<PrintHostType>>("host_type") :
+                                    nullptr;
+        if (host_type != nullptr && host_type->value == htPreForm)
+            return _L("Open in PreForm");
+        return _L_CONTEXT("Print", "Verb");
+    }
     case MainFrame::eSendToPrinter:       return _L("Send");
     case MainFrame::eSendToPrinterAll:    return _L("Send all");
     case MainFrame::ePrintMultiMachine:   return _L("Send to Multi-device");
@@ -2188,8 +2199,10 @@ std::vector<MainFrame::PrintSelectType> MainFrame::available_print_actions() con
 
     // Unified: a resin printer exports its sliced file, and sends it when its connection is set up.
     if (preset_bundle && preset_bundle->printers.get_edited_preset().printer_technology() == ptSLA) {
-        const auto* host = preset_bundle->printers.get_edited_preset().config.option<ConfigOptionString>("print_host");
-        if (host != nullptr && !host->value.empty())
+        const DynamicPrintConfig& cfg       = preset_bundle->printers.get_edited_preset().config;
+        const auto*               host      = cfg.option<ConfigOptionString>("print_host");
+        const auto*               host_type = cfg.option<ConfigOptionEnum<PrintHostType>>("host_type");
+        if ((host != nullptr && !host->value.empty()) || (host_type != nullptr && host_type->value == htPreForm))
             return { eSendGcode, eExportGcode };
         return { eExportGcode };
     }

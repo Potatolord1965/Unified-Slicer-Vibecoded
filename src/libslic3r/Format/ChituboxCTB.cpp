@@ -73,9 +73,14 @@ void add_run(std::vector<uint8_t> &out, uint32_t length, uint8_t gray7)
     }
 }
 
+// The time from the end of one exposure to the start of the next: the lift, the retract and the waits.
+float light_off_delay(const MSLAPrintSettings &s, bool bottom) { return std::round(s.off_time_s(bottom) * 100.f) / 100.f; }
+
+} // namespace
+
 // The thumbnail of size w x h as Chitubox's run-length encoded 15-bit color, top row first. Each pixel is
 // (b >> 3) | (g >> 2) << 5 | (r >> 3) << 11 with bit 5 marking a run, whose length follows.
-std::vector<uint8_t> encode_preview(const ThumbnailsList &thumbnails, unsigned int w, unsigned int h)
+std::vector<uint8_t> ctb_encode_preview(const ThumbnailsList &thumbnails, unsigned int w, unsigned int h)
 {
     const ThumbnailData *thumb = nullptr;
     for (const ThumbnailData &t : thumbnails)
@@ -124,11 +129,6 @@ std::vector<uint8_t> encode_preview(const ThumbnailsList &thumbnails, unsigned i
     flush(rep, color);
     return out;
 }
-
-// The time from the end of one exposure to the start of the next: the lift, the retract and the waits.
-float light_off_delay(const MSLAPrintSettings &s, bool bottom) { return std::round(s.off_time_s(bottom) * 100.f) / 100.f; }
-
-} // namespace
 
 std::vector<uint8_t> ctb_encode_layer(const uint8_t *pixels, size_t count)
 {
@@ -200,8 +200,8 @@ void ChituboxCTBArchive::export_print(const std::string    &fname,
     std::mt19937   rng(std::random_device{}());
     const uint32_t key = std::uniform_int_distribution<uint32_t>(0xFF, 0x7FFFFFFE)(rng);
 
-    const std::vector<uint8_t> large = encode_preview(thumbnails, LARGE_PREVIEW_W, LARGE_PREVIEW_H);
-    const std::vector<uint8_t> small = encode_preview(thumbnails, SMALL_PREVIEW_W, SMALL_PREVIEW_H);
+    const std::vector<uint8_t> large = ctb_encode_preview(thumbnails, LARGE_PREVIEW_W, LARGE_PREVIEW_H);
+    const std::vector<uint8_t> small = ctb_encode_preview(thumbnails, SMALL_PREVIEW_W, SMALL_PREVIEW_H);
     const uint32_t large_offset   = CTB_HEADER_SIZE;
     const uint32_t small_offset   = large_offset + 32 + uint32_t(large.size());
     const uint32_t params_offset  = small_offset + 32 + uint32_t(small.size());

@@ -12637,11 +12637,16 @@ void GLCanvas3D::_render_sla_print_info() const
     const SLAPrint *print = sla_print();
     if (print == nullptr || !static_cast<const PrintBaseWithState<SLAPrintStep, slapsCount> *>(print)->is_step_done(slapsMergeSlicesAndEval) || print->print_layers().empty())
         return;
+    // PreForm slices a Formlabs print and gives its own estimate; ours would not match.
+    if (print->printer_config().sla_archive_format.value == slafPreForm)
+        return;
 
     const SLAPrintEstimate estimate = sla_print_estimate(*print);
     ImGuiWrapper          *imgui    = wxGetApp().imgui();
-    const float            margin   = 10.0f * get_scale();
-    imgui->set_next_window_pos(margin, margin, ImGuiCond_Always, 0.0f, 0.0f);
+    // Where the FDM legend sits: top right, left of the layer slider, clear of the plate list on the left.
+    const float scale = m_gcode_viewer.get_scale();
+    imgui->set_next_window_pos(float(get_canvas_size().get_width()) - SLIDER_RIGHT_MARGIN * GCODE_VIEWER_SLIDER_SCALE * scale,
+                               4.0f * scale, ImGuiCond_Always, 1.0f, 0.0f);
     ImGuiWrapper::push_common_window_style(get_scale());
     imgui->begin(_L("Resin print"), ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                                         ImGuiWindowFlags_AlwaysAutoResize);
