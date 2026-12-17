@@ -204,7 +204,7 @@ TEST_CASE("G-code converts to a MakerBot JSON toolpath", "[Ultimaker]")
 TEST_CASE("MakerBot toolpath keeps fractions in a locale whose decimal separator is a comma", "[Ultimaker]")
 {
     CommaNumericLocale comma;
-    CNumericLocalesSetter outer;
+    Slic3r::CNumericLocalesSetter outer;
     if (!comma.apply())
         SKIP("no locale with a comma decimal separator is installed");
     std::istringstream in("G1 X12.5 Y-3.25 E0.75 F1200\n");
