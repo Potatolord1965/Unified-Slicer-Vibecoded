@@ -352,6 +352,7 @@ void AnycubicZipArchive::export_print(const std::string    &fname,
                           {"layer_index", i},
                           {"layer_minheight", num(round_height(min_height), 3)},
                           {"layer_thickness", num(thickness[i], 3)},
+                          // Stage 1 only, as UVtools writes it; slicepara carries the summed two-stage lift.
                           {"zup_height", num(s.lift1(bottom), 3)},
                           {"zup_speed", num(s.lift1_speed(bottom) / 60.)}});
         min_height += thickness[i];

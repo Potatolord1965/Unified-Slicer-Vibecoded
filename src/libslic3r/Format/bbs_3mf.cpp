@@ -3317,7 +3317,7 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                 std::vector<sla::SupportPoint> sla_support_points;
 
                 if (version == 0) {
-                    for (unsigned int i=0; i<object_data_points.size(); i+=3)
+                    for (unsigned int i=0; i + 3 <= object_data_points.size(); i+=3)
                     sla_support_points.emplace_back(float(std::atof(object_data_points[i+0].c_str())),
                                                     float(std::atof(object_data_points[i+1].c_str())),
 													float(std::atof(object_data_points[i+2].c_str())),
@@ -3325,7 +3325,7 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                                                     false);
                 }
                 if (version == 1) {
-                    for (unsigned int i=0; i<object_data_points.size(); i+=5)
+                    for (unsigned int i=0; i + 5 <= object_data_points.size(); i+=5)
                     sla_support_points.emplace_back(float(std::atof(object_data_points[i+0].c_str())),
                                                     float(std::atof(object_data_points[i+1].c_str())),
                                                     float(std::atof(object_data_points[i+2].c_str())),
@@ -3333,6 +3333,10 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
 													//FIXME storing boolean as 0 / 1 and importing it as float.
                                                     std::abs(std::atof(object_data_points[i+4].c_str()) - 1.) < EPSILON);
                 }
+
+                // A truncated line leaves values that make no whole point: they are dropped.
+                if ((version == 0 || version == 1) && !object_data[1].empty() && object_data_points.size() % (version == 0 ? 3 : 5) != 0)
+                    add_error("Found incomplete SLA support points");
 
                 if (!sla_support_points.empty())
                     m_sla_support_points.insert({ object_id, sla_support_points });
@@ -3399,7 +3403,7 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                 sla::DrainHoles sla_drain_holes;
 
                 if (version == 1) {
-                    for (unsigned int i=0; i<object_data_points.size(); i+=8)
+                    for (unsigned int i=0; i + 8 <= object_data_points.size(); i+=8)
                         sla_drain_holes.emplace_back(Vec3f{float(std::atof(object_data_points[i+0].c_str())),
                                                       float(std::atof(object_data_points[i+1].c_str())),
                                                       float(std::atof(object_data_points[i+2].c_str()))},
@@ -3409,6 +3413,10 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                                                       float(std::atof(object_data_points[i+6].c_str())),
                                                       float(std::atof(object_data_points[i+7].c_str())));
                 }
+
+                // A truncated line leaves values that make no whole hole: they are dropped.
+                if (version == 1 && !object_data[1].empty() && object_data_points.size() % 8 != 0)
+                    add_error("Found incomplete SLA drain holes");
 
                 // The holes are saved elevated above the mesh and deeper (bad idea indeed).
                 // This is retained for compatibility.
