@@ -167,10 +167,6 @@ public:
     // Id of the model site shown in the pane, or empty while the pane is hidden.
     std::string model_site() const { return shown_model_view() != nullptr ? m_model_site : std::string(); }
 
-    // Creates every model-site view and loads it in the background (once), so opening a model tab
-    // shows a page that is already loaded. Started when the homepage has loaded.
-    void preload_model_sites();
-
     // The homepage nav column was collapsed to its icons or expanded again; while a side pane is
     // open the homepage is sized to that column, so the layout follows.
     void set_nav_collapsed(bool collapsed);
@@ -204,8 +200,6 @@ private:
     wxWebView* m_cloud_browser{nullptr};
     // One view per model site, keyed by site id (ModelSiteView::sites()).
     std::map<std::string, ModelSiteView*> m_model_views;
-    bool m_model_preload_started{false};
-    wxTimer* m_preload_timer{nullptr};
     std::string m_model_site;
     bool m_nav_collapsed{false};
     wxBoxSizer* m_content_sizer{nullptr};

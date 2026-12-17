@@ -358,11 +358,6 @@ WebViewPanel::~WebViewPanel()
     
     delete m_tools_menu;
 
-    if (m_preload_timer != nullptr) {
-        m_preload_timer->Stop();
-        delete m_preload_timer;
-        m_preload_timer = nullptr;
-    }
     if (m_LoginUpdateTimer != nullptr) {
         m_LoginUpdateTimer->Stop();
         delete m_LoginUpdateTimer;
@@ -556,27 +551,6 @@ ModelSiteView* WebViewPanel::shown_model_view() const
         if (view->IsShown())
             return view;
     return nullptr;
-}
-
-void WebViewPanel::preload_model_sites()
-{
-    if (m_model_preload_started)
-        return;
-    m_model_preload_started = true;
-    // Each site gets its own hidden view, loaded in the background, so opening a model tab shows a
-    // page that is already there. One site per tick, so they do not all start with the homepage.
-    m_preload_timer = new wxTimer(this, wxWindow::NewControlId());
-    Bind(wxEVT_TIMER, [this](wxTimerEvent&) {
-        for (const std::string& site : ModelSiteView::sites()) {
-            ModelSiteView* view = model_view(site, true);
-            if (view != nullptr && !view->loaded()) {
-                view->load_home();
-                return;
-            }
-        }
-        m_preload_timer->Stop();
-    }, m_preload_timer->GetId());
-    m_preload_timer->Start(800);
 }
 
 void WebViewPanel::set_model_site(const std::string& site)
@@ -1347,8 +1321,6 @@ void WebViewPanel::OnDocumentLoaded(wxWebViewEvent& evt)
         RunScript(wxString::Format("SetModelSiteMode('%s')", wxString::FromUTF8(model_site())));
     UpdateState();
     SendCloudProvidersInfo();
-    // The homepage is up: start loading the model sites behind it.
-    preload_model_sites();
 }
 
 void WebViewPanel::OnTitleChanged(wxWebViewEvent &evt)

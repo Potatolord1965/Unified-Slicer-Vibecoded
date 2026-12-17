@@ -1645,7 +1645,9 @@ void MainFrame::init_tabpanel() {
     m_monitor_page = new LazyPage<MonitorPanel>(m_device_hub->book(), TAB_ID_MONITOR, 20);
     m_lazy_pages.push_back(m_monitor_page);
 
-    m_printer_view_page = new LazyPage<PrinterWebView>(m_device_hub->book(), TAB_ID_MONITOR_WEB, 50, [this](wxWindow* parent) {
+    // Pages that host a web view are built when first shown, never by the idle prebuild: each web
+    // view starts its own browser processes, which would run for the whole session unasked.
+    m_printer_view_page = new LazyPage<PrinterWebView>(m_device_hub->book(), TAB_ID_MONITOR_WEB, -1, [this](wxWindow* parent) {
         auto* view = new PrinterWebView(parent);
         if (!m_printer_url.empty())
             view->load_url(m_printer_url, m_printer_api_key);
@@ -1668,7 +1670,7 @@ void MainFrame::init_tabpanel() {
         m_tabpanel->AddPage(TAB_ID_MULTI_DEVICE, m_multi_machine_page, _L("Multi-device"), "tab_multi_active");
     }
 
-    m_project_page = new LazyPage<ProjectPanel>(m_tabpanel, TAB_ID_PROJECT, 60);
+    m_project_page = new LazyPage<ProjectPanel>(m_tabpanel, TAB_ID_PROJECT, -1);
     m_lazy_pages.push_back(m_project_page);
     m_tabpanel->AddPage(TAB_ID_PROJECT, m_project_page, _L("Project"), "tab_auxiliary_active");
 
