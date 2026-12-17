@@ -210,7 +210,9 @@ which also starts the print. PreForm's Local API (a separate server program) is 
 
 Each resin needs its exposure time found by test prints. Calibration > Resin exposure adds
 `sla::ExposureTest`, a generated plate with rows of pins, thin walls and block pairs with narrow gaps, the
-features getting smaller from left to right. Too short an exposure loses the thin pins and walls; too long
-closes the gaps. The object prints on the build plate (its own `supports_enable` and `pad_enable` are off),
+features getting larger from left to right, each with its size in millimetres raised in front of it in
+seven-segment digits (".3" for 0.3 mm). Too short an exposure loses the thin pins and walls; too long
+closes the gaps. Calibration > How to read the resin exposure test, also linked from the notification
+shown when the test is added, explains this. The object prints on the build plate (its own `supports_enable` and `pad_enable` are off),
 one exposure per print, and the user adjusts the resin profile's exposure between prints. The FDM
 calibrations in that menu are disabled while a resin printer is selected.

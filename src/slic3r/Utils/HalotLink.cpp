@@ -269,6 +269,10 @@ bool HalotLink::upload(PrintHostUpload upload_data, ProgressFn progress_fn, Erro
                 throw std::runtime_error(GUI::format(_u8L("The printer refused the file (error %1%)."), field(msg, "errorcode")));
             if (cmd == "CHECK_DATA") {
                 BOOST_LOG_TRIVIAL(info) << "Halot CHECK_DATA reply: " << msg.dump();
+                // checkstate 0 is a file the printer accepted.
+                if (const std::string state = field(msg, "checkstate"); state != "0")
+                    throw std::runtime_error(GUI::format(_u8L("The printer rejected the file after checking it (state %1%)."),
+                                                         state.empty() ? std::string("?") : state));
                 break;
             }
         }
@@ -277,8 +281,13 @@ bool HalotLink::upload(PrintHostUpload upload_data, ProgressFn progress_fn, Erro
             socket.send_text(nlohmann::json{{"cmd", "START_PRINT"}, {"filename", filename}, {"token", tok}}.dump(), 10s);
             const nlohmann::json reply = socket.read_reply("START_PRINT", 30s);
             BOOST_LOG_TRIVIAL(info) << "Halot START_PRINT reply: " << reply.dump();
-            if (field(reply, "status") == "TOKEN_ERROR")
+            // STARTED when printing, otherwise a reason such as CHECK_FALSE or TOKEN_ERROR.
+            const std::string status = field(reply, "status");
+            if (status == "TOKEN_ERROR")
                 throw std::runtime_error(_u8L("The printer refused the password."));
+            if (status != "STARTED")
+                throw std::runtime_error(GUI::format(_u8L("The file was sent, but the printer did not start it (%1%)."),
+                                                     status.empty() ? std::string("?") : status));
         }
         return true;
     } catch (const UploadCanceled &) {

@@ -23399,9 +23399,29 @@ void Plater::add_resin_exposure_test()
     get_notification_manager()->push_notification(
         NotificationType::CustomNotification, NotificationManager::NotificationLevel::HintNotificationLevel,
         // TRN Shown after the resin exposure test is added to the plate.
-        _u8L("Print the test with your resin's exposure time. Features get smaller from left to right. If thin pins "
-             "and walls are missing, raise the exposure time; if the narrow gaps between the blocks are closed, lower "
-             "it. Change it by about 10% each time and print again until both look right."));
+        _u8L("Print the test with your resin's exposure time, then compare it with the guide."),
+        // TRN Link in the notification shown after the resin exposure test is added.
+        _u8L("How to read the test"), [this](wxEvtHandler *) {
+            // Not from inside the canvas' render, which runs the notification's link.
+            CallAfter([this]() { show_resin_exposure_guide(); });
+            return true;
+        });
+}
+
+void Plater::show_resin_exposure_guide()
+{
+    // TRN The guide to the resin exposure test plate (Calibration > Resin exposure). ".3" is how the plate labels 0.3 mm.
+    // xgettext:no-c-format, no-boost-format
+    const wxString guide = _L("The plate has three rows, each feature labelled in front with its size in millimeters (\".3\" is 0.3 mm). "
+                               "Sizes grow from left to right.\n\n"
+                               "Front row: round pins. Middle row: thin walls. Back row: pairs of blocks with a narrow gap between them.\n\n"
+                               "Wash and cure the print as usual, then look at it against a light.\n\n"
+                               "Too short: the thinnest pins and walls are missing, bent or soft. Raise the exposure time.\n"
+                               "Too long: the narrowest gaps are closed, and the labels and edges look swollen. Lower the exposure time.\n"
+                               "Right: the smallest pin and wall you need stand, and the smallest gap you need is open.\n\n"
+                               "Change the exposure time by about 10% between prints, and note the smallest pin, wall and gap that "
+                               "printed at each time.");
+    MessageDialog(this, guide, _L("How to read the resin exposure test"), wxOK | wxICON_INFORMATION).ShowModal();
 }
 
 void Plater::optimize_rotation()

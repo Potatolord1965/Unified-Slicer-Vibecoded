@@ -3694,6 +3694,9 @@ void MainFrame::init_menubar_as_editor()
     append_menu_item(m_topbar->GetCalibMenu(), wxID_ANY, _L("Resin exposure"), _L("Resin exposure test"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::ResinExposure); }, "", nullptr,
         [this]() { return m_plater->is_view3D_shown() && m_plater->printer_technology() == ptSLA; }, this);
+    append_menu_item(m_topbar->GetCalibMenu(), wxID_ANY, _L("How to read the resin exposure test"), _L("How to read the resin exposure test"),
+        [this](wxCommandEvent&) { m_plater->show_resin_exposure_guide(); }, "", nullptr,
+        [this]() { return m_plater->printer_technology() == ptSLA; }, this);
 
     // Temperature
     append_menu_item(m_topbar->GetCalibMenu(), wxID_ANY, _L("Temperature"), _L("Temperature Calibration"),
@@ -3807,6 +3810,9 @@ void MainFrame::init_menubar_as_editor()
     append_menu_item(calib_menu, wxID_ANY, _L("Resin exposure"), _L("Resin exposure test"),
         [this](wxCommandEvent&) { run_calibration(CalibKind::ResinExposure); }, "", nullptr,
         [this]() { return m_plater->is_view3D_shown() && m_plater->printer_technology() == ptSLA; }, this);
+    append_menu_item(calib_menu, wxID_ANY, _L("How to read the resin exposure test"), _L("How to read the resin exposure test"),
+        [this](wxCommandEvent&) { m_plater->show_resin_exposure_guide(); }, "", nullptr,
+        [this]() { return m_plater->printer_technology() == ptSLA; }, this);
 
     // Temperature
     append_menu_item(calib_menu, wxID_ANY, _L("Temperature"), _L("Temperature"),
