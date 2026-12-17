@@ -10390,6 +10390,30 @@ void TabSLAMaterial::update()
         wxGetApp().mainframe->on_config_changed(m_config);
 }
 
+// One-click support sizes, like the light/medium/heavy presets of other resin slicers. Medium is the resin
+// profiles' own default, heavy the support of Prusa's "0.1 Fast" profile, light the 0.3 mm tip and 0.8 mm
+// pillar commonly used for miniatures. The head penetrates as deep as it is wide, as in those profiles.
+struct SlaSupportStrength { const char *label; double head; double pillar; };
+static const SlaSupportStrength sla_support_strengths[] = {
+    { L("Light"), 0.3, 0.8 }, { L("Medium"), 0.4, 1.0 }, { L("Heavy"), 0.5, 1.3 } };
+
+// Shows the strength whose three values the config holds, or nothing once one of them was edited by hand.
+void TabSLAPrint::update_support_strength()
+{
+    if (!m_support_strength)
+        return;
+    const double head        = m_config->opt_float("support_head_front_diameter");
+    const double penetration = m_config->opt_float("support_head_penetration");
+    const double pillar      = m_config->opt_float("support_pillar_diameter");
+    int          selection   = wxNOT_FOUND;
+    for (int i = 0; i < int(std::size(sla_support_strengths)); ++i) {
+        const SlaSupportStrength &s = sla_support_strengths[i];
+        if (std::abs(head - s.head) < EPSILON && std::abs(penetration - s.head) < EPSILON && std::abs(pillar - s.pillar) < EPSILON)
+            selection = i;
+    }
+    m_support_strength->SetSelection(selection);
+}
+
 void TabSLAPrint::build()
 {
     m_presets = &m_preset_bundle->sla_prints;
@@ -10406,10 +10430,7 @@ void TabSLAPrint::build()
     optgroup->append_single_option_line("support_buildplate_only");
     optgroup->append_single_option_line("support_object_elevation");
     {
-        // One-click support sizes, like the light/medium/heavy presets of other resin slicers. Medium is the
-        // resin profiles' own default, heavy the support of Prusa's "0.1 Fast" profile, light the 0.3 mm tip
-        // and 0.8 mm pillar commonly used for miniatures. The head penetrates as deep as it is wide, as in
-        // those profiles.
+        // One-click support sizes (sla_support_strengths).
         Line line = { L("Support strength"),
                       L("Sets the support head diameter, its penetration into the model and the pillar diameter. "
                         "Light leaves the smallest marks, for miniatures and fine detail; heavy holds large or heavy parts.") };
@@ -10420,23 +10441,24 @@ void TabSLAPrint::build()
         placeholder_def.mode  = m_config->def()->get("support_head_front_diameter")->mode;
         line.append_option(Option{ placeholder_def, "support_strength" });
         line.widget = [this](wxWindow *parent) -> wxSizer * {
-            struct Strength { wxString label; double head; double pillar; };
-            const Strength strengths[] = { { _L("Light"), 0.3, 0.8 }, { _L("Medium"), 0.4, 1.0 }, { _L("Heavy"), 0.5, 1.3 } };
-            // A dropdown rather than three buttons: three buttons do not fit beside the label in the sidebar.
-            // It names no current strength, since the three values can be edited one by one below.
+            // A dropdown built like the Choice fields beside it: three buttons do not fit next to the label.
             const wxSize size(Field::def_width_wider() * wxGetApp().em_unit(), -1);
             auto *combo = new ::ComboBox(parent, wxID_ANY, wxEmptyString, wxDefaultPosition, size, 0, nullptr, wxCB_READONLY);
             // OG_CustomCtrl places widgets by their current size, as Field does for its own controls.
             combo->SetSize(size);
             combo->SetMinSize(size);
-            for (const Strength &strength : strengths)
-                combo->Append(strength.label);
-            combo->Bind(wxEVT_COMBOBOX, [this, combo, strengths](wxCommandEvent &) {
+            combo->GetDropDown().SetUseContentWidth(true);
+            if (!wxOSX)
+                combo->SetBackgroundStyle(wxBG_STYLE_PAINT);
+            for (const SlaSupportStrength &strength : sla_support_strengths)
+                combo->Append(_(strength.label));
+            m_support_strength = combo;
+            update_support_strength();
+            combo->Bind(wxEVT_COMBOBOX, [this, combo](wxCommandEvent &) {
                 const int idx = combo->GetSelection();
                 if (idx < 0)
                     return;
-                const double head = strengths[idx].head, pillar = strengths[idx].pillar;
-                combo->SetSelection(wxNOT_FOUND);
+                const double head = sla_support_strengths[idx].head, pillar = sla_support_strengths[idx].pillar;
                 change_opt_value(*m_config, "support_head_front_diameter", boost::any(head));
                 change_opt_value(*m_config, "support_head_penetration", boost::any(head));
                 change_opt_value(*m_config, "support_pillar_diameter", boost::any(pillar));
@@ -10563,6 +10585,7 @@ void TabSLAPrint::update()
     m_config_manipulation.update_print_sla_config(m_config, true);
 
     update_description_lines();
+    update_support_strength();
     //BBS: GUI refactor
     //Layout();
     m_parent->Layout();
@@ -10586,6 +10609,7 @@ void TabSLAPrint::clear_pages()
     Tab::clear_pages();
 
     m_support_object_elevation_description_line = nullptr;
+    m_support_strength = nullptr;
 }
 
 ConfigManipulation Tab::get_config_manipulation()
