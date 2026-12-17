@@ -287,6 +287,10 @@ src/slic3r/GUI/UltimakerSendBackend.cpp
 src/slic3r/GUI/DeviceHub/UltimakerProvider.cpp
 src/slic3r/Utils/FlashAir.cpp
 src/slic3r/Utils/HalotLink.cpp
+src/slic3r/Utils/AnycubicCloud.cpp
+src/slic3r/Utils/AnycubicCloudHost.cpp
+src/slic3r/GUI/AnycubicDialogs.cpp
+src/slic3r/GUI/DeviceHub/AnycubicProvider.cpp
 src/slic3r/Utils/MKS.cpp
 src/slic3r/Utils/Moonraker.cpp
 src/slic3r/Utils/OctoPrint.cpp

@@ -705,9 +705,17 @@ void PhysicalPrinterDialog::update(bool printer_change)
                 m_optgroup->disable_field("printhost_ssl_ignore_revoke");
                 if (m_printhost_cafile_browse_btn)
                     m_printhost_cafile_browse_btn->Disable();
+            } else if (opt->value == htAnycubicCloud) {
+                // Unified: the account and printer are chosen when printing, so the cloud needs no address.
+                m_optgroup->hide_field("print_host_webui");
+                m_optgroup->hide_field("printhost_apikey");
+                m_optgroup->disable_field("printhost_cafile");
+                m_optgroup->disable_field("printhost_ssl_ignore_revoke");
+                if (m_printhost_cafile_browse_btn)
+                    m_printhost_cafile_browse_btn->Disable();
             }
         }
-        
+
         if (opt->value == htFlashforge) {
             m_optgroup->show_field("printhost_apikey");
             m_optgroup->show_field("flashforge_serial_number");

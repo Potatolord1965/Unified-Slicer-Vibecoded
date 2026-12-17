@@ -318,6 +318,7 @@
 #include "DeviceCore/DevDefs.h"
 #include "BBLTopbar.hpp"
 #include "VendorSendDialog.hpp"
+#include "AnycubicDialogs.hpp"
 
 namespace fs = boost::filesystem;
 using namespace nlohmann;
@@ -22057,6 +22058,10 @@ void Plater::send_gcode_legacy(int plate_idx, Export3mfProgressFn proFn)
         // Unified: PreForm asks for everything it needs itself, so a Formlabs printer skips the send dialog.
         if (host_type == htPreForm) {
             upload_job.upload_data.upload_path = default_output_file.filename();
+        } else if (host_type == htAnycubicCloud) {
+            // Unified: Anycubic Cloud asks which of the accounts' printers prints it.
+            if (!choose_anycubic_printer(this, from_path(default_output_file.filename()), sla, upload_job.upload_data))
+                return;
         } else if (sla) {
             pDlg = std::make_unique<PrintHostSendDialog>(default_output_file, upload_job.printhost->get_post_upload_actions(), groups,
                                                          storage_paths, storage_names, config->get_bool("open_device_tab_post_upload"));
