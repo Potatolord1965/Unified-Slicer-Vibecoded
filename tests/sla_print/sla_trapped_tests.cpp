@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "libslic3r/Config.hpp"
+#include "libslic3r/BoundingBox.hpp"
 #include "libslic3r/ExPolygon.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/Point.hpp"
@@ -14,6 +15,7 @@
 #include "libslic3r/PrintBase.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/SLA/Hollowing.hpp"
+#include "libslic3r/SLA/SupportPoint.hpp"
 #include "libslic3r/SLA/TrappedVolumes.hpp"
 #include "libslic3r/SLAPrint.hpp"
 #include "libslic3r/TriangleMesh.hpp"
@@ -187,6 +189,7 @@ TEST_CASE("A hollowed cube warns, then drains or fills", "[sla_trapped]")
         return w.message.find("sealed hollows") != std::string::npos;
     }));
     CHECK(po.drain_holes().empty());
+    const double undrilled = its_volume(po.get_mesh_to_print().its);
 
     config.set_key_value("hollowing_drain_holes", new ConfigOptionBool(true));
     print.apply(model, config);
@@ -195,6 +198,22 @@ TEST_CASE("A hollowed cube warns, then drains or fills", "[sla_trapped]")
     CHECK_FALSE(drained.drain_holes().empty());
     CHECK(sealed_volume(drained) == 0.);
     CHECK(total_volume(drained) < 0.1 * inside);
+    // The holes are drilled into the mesh shown and supported too.
+    CHECK(its_volume(drained.get_mesh_to_print().its) < undrilled - 5.);
+
+    // Supports stay on the outside, out of the hollow and the holes.
+    config.set_key_value("supports_enable", new ConfigOptionBool(true));
+    print.apply(model, config);
+    print.process();
+    const SLAPrintObject &supported = *print.objects().front();
+    const BoundingBoxf3   bb        = supported.transformed_mesh().bounding_box();
+    REQUIRE(!supported.get_support_points().empty());
+    for (const sla::SupportPoint &sp : supported.get_support_points()) {
+        const Vec3d  p    = sp.pos.cast<double>();
+        const double edge = std::min((p - bb.min).minCoeff(), (bb.max - p).minCoeff());
+        CHECK(edge < 1.);
+    }
+    config.set_key_value("supports_enable", new ConfigOptionBool(false));
 
     config.set_key_value("hollowing_drain_holes", new ConfigOptionBool(false));
     config.set_key_value("hollowing_fill_pockets", new ConfigOptionBool(true));

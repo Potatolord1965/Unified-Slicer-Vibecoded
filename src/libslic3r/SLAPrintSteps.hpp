@@ -46,6 +46,7 @@ private:
     
     void apply_printer_corrections(SLAPrintObject &po, SliceOrigin o);
     void find_trapped_resin(SLAPrintObject &po);
+    void drill_mesh(SLAPrintObject &po);
     
 public:
     explicit Steps(SLAPrint *print);

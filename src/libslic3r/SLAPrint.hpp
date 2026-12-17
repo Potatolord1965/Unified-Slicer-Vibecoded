@@ -108,6 +108,8 @@ public:
     // Get the mesh that is going to be printed with all the modifications
     // like hollowing and drilled holes.
     const TriangleMesh & get_mesh_to_print() const {
+        if (!m_drilled_mesh.empty() && is_step_done(slaposObjectSlice))
+            return m_drilled_mesh;
         return (m_hollowing_data && is_step_done(slaposDrillHoles)) ? m_hollowing_data->hollow_mesh_with_holes_trimmed : transformed_mesh();
     }
 
@@ -342,6 +344,8 @@ private:
     std::vector<ExPolygons>                 m_trapped_slices;
     std::vector<ExPolygons>                 m_island_slices;
     sla::DrainHoles                         m_drain_holes;
+    // The mesh to print with the drain holes drilled in, when there are any.
+    TriangleMesh                            m_drilled_mesh;
 
     // Caching the transformed (m_trafo) raw mesh of the object
     mutable CachedObject<TriangleMesh>      m_transformed_rmesh;

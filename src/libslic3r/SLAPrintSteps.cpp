@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cmath>
 #include <mutex>
+#include <exception>
 #include <numeric>
 #include <unordered_set>
 
@@ -51,6 +52,8 @@
 #include "PrintBase.hpp"
 #include "LocalesUtils.hpp"
 #include "format.hpp"
+#include "MeshBoolean.hpp"
+#include "Exception.hpp"
 
 namespace Slic3r::sla { struct Interior; }
 
@@ -480,7 +483,31 @@ void SLAPrint::Steps::slice_model(SLAPrintObject &po)
 
     if(po.m_config.supports_enable.getBool() || po.m_config.pad_enable.getBool())
     {
-        po.m_supportdata.reset(new SLAPrintObject::SupportData(po.get_mesh_to_print()));
+        // The step is not done yet, so get_mesh_to_print() would not return the drilled mesh.
+        po.m_supportdata.reset(new SLAPrintObject::SupportData(po.m_drilled_mesh.empty() ? po.get_mesh_to_print() : po.m_drilled_mesh));
+    }
+}
+
+// Drills the drain holes into the mesh the view and the supports use. The
+// slices are cut already; when the boolean fails, only the view lacks them.
+void SLAPrint::Steps::drill_mesh(SLAPrintObject &po)
+{
+    if (po.m_drain_holes.empty())
+        return;
+
+    TriangleMesh mesh = po.transformed_mesh();
+    if (po.m_hollowing_data && po.m_hollowing_data->interior)
+        sla::hollow_mesh(mesh, *po.m_hollowing_data->interior);
+    try {
+        for (const sla::DrainHole &hole : po.m_drain_holes) {
+            throw_if_canceled();
+            MeshBoolean::cgal::minus(mesh, TriangleMesh{hole.to_mesh()});
+        }
+        po.m_drilled_mesh = std::move(mesh);
+    } catch (const CanceledException &) {
+        throw;
+    } catch (const std::exception &e) {
+        BOOST_LOG_TRIVIAL(warning) << "Drilling the drain holes into the mesh failed: " << e.what();
     }
 }
 
@@ -499,6 +526,7 @@ void SLAPrint::Steps::find_trapped_resin(SLAPrintObject &po)
     po.m_trapped_slices.assign(po.m_model_slices.size(), {});
     po.m_island_slices.assign(po.m_model_slices.size(), {});
     po.m_drain_holes = po.transformed_drainhole_points();
+    po.m_drilled_mesh.clear();
     if (po.m_model_slices.empty() || heights.size() != po.m_model_slices.size())
         return;
 
@@ -528,6 +556,8 @@ void SLAPrint::Steps::find_trapped_resin(SLAPrintObject &po)
         volumes.clear();
     }
     throw_if_canceled();
+
+    drill_mesh(po);
 
     const std::string &name = po.model_object()->name;
     double sealed_ml = 0., cup_ml = 0.;
@@ -632,17 +662,25 @@ void SLAPrint::Steps::support_points(SLAPrintObject &po)
         throw_if_canceled();
         po.m_supportdata->pts = points;
 
-        // Keep the supports out of the mouths of the drain holes that go
-        // down through the model's bottom.
+        // No supports in or at the drain holes, where they would plug them,
+        // nor inside a hollowed model, where they cannot be removed.
         constexpr float HoleClearance = 1.f; // mm
-        auto in_hole_mouth = [&po](const sla::SupportPoint &sp) {
+        auto in_hole = [&po](const sla::SupportPoint &sp) {
             return std::any_of(po.m_drain_holes.begin(), po.m_drain_holes.end(), [&sp](const sla::DrainHole &h) {
-                return h.normal.z() > 0.9f && sp.pos.z() < h.pos.z() + h.normal.z() * h.height &&
-                       (sp.pos.head<2>() - h.pos.head<2>()).norm() < h.radius + HoleClearance;
+                const Vec3f d = sp.pos - h.pos;
+                const float t = d.dot(h.normal);
+                return t > -HoleClearance && t < h.height + HoleClearance && (d - t * h.normal).norm() < h.radius + HoleClearance;
             });
         };
         auto &pts = po.m_supportdata->pts;
-        pts.erase(std::remove_if(pts.begin(), pts.end(), in_hole_mouth), pts.end());
+        pts.erase(std::remove_if(pts.begin(), pts.end(), in_hole), pts.end());
+        if (po.m_hollowing_data && po.m_hollowing_data->interior) {
+            const sla::IndexedMesh interior{sla::get_mesh(*po.m_hollowing_data->interior)};
+            const double           near = 0.5 * po.m_config.hollowing_min_thickness.getFloat();
+            pts.erase(std::remove_if(pts.begin(), pts.end(), [&interior, near](const sla::SupportPoint &sp) {
+                          return interior.squared_distance(sp.pos.cast<double>()) < near * near;
+                      }), pts.end());
+        }
 
         BOOST_LOG_TRIVIAL(debug) << "Automatic support points: "
                                  << po.m_supportdata->pts.size();
