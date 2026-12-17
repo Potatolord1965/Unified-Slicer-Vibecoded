@@ -15,7 +15,7 @@
 
 #include <cstdint>
 #include <boost/algorithm/string/replace.hpp>
-#include <openssl/evp.h>
+#include <openssl/md5.h>
 #include <vector>
 
 #include "SLAArchiveFormats.hpp"
@@ -303,12 +303,16 @@ std::vector<uint8_t> goo5_encode_partition(const uint8_t *pixels, size_t width, 
 
 std::string goo5_checksum(const std::vector<uint8_t> &data)
 {
-    std::array<unsigned char, EVP_MAX_MD_SIZE> md{};
-    unsigned int                               md_size = 0;
-    EVP_Digest(data.data(), data.size(), md.data(), &md_size, EVP_md5(), nullptr);
+    // The low-level MD5 functions, as bbs_3mf.cpp uses them: EVP_Digest loads OpenSSL's providers, which on
+    // Windows need crypt32, a library libslic3r doesn't link.
+    std::array<unsigned char, MD5_DIGEST_LENGTH> md{};
+    MD5_CTX                                      ctx;
+    MD5_Init(&ctx);
+    MD5_Update(&ctx, data.data(), data.size());
+    MD5_Final(md.data(), &ctx);
     static constexpr char HEX[] = "0123456789abcdef";
     std::string           hex;
-    for (unsigned int i = 0; i < md_size; ++i) {
+    for (size_t i = 0; i < md.size(); ++i) {
         hex += HEX[md[i] >> 4];
         hex += HEX[md[i] & 0xF];
     }

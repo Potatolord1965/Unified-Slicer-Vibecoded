@@ -97,21 +97,21 @@ TEST_CASE("Snapmaker upload checksums and replies", "[SnapmakerCloud]")
 
     const auto dir = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("snapmaker-%%%%%%");
     boost::filesystem::create_directories(dir);
-    const std::string big = (dir / "big.gcode").string(), small = (dir / "small.gcode").string();
+    const std::string big_file = (dir / "big.gcode").string(), small_file = (dir / "small.gcode").string();
     {
-        boost::nowide::ofstream f(big, std::ios::binary);
+        boost::nowide::ofstream f(big_file, std::ios::binary);
         f << std::string(SC::UPLOAD_PART_SIZE * 2 + 100, 'a');
-        boost::nowide::ofstream g(small, std::ios::binary);
+        boost::nowide::ofstream g(small_file, std::ios::binary);
         g << "abc";
     }
     std::string                 whole;
     std::vector<SC::UploadPart> parts;
     uint64_t                    size = 0;
-    REQUIRE(SC::file_checksums(big, whole, parts, size));
+    REQUIRE(SC::file_checksums(big_file, whole, parts, size));
     CHECK(parts.size() == 3);
     CHECK(parts[2].number == 3);
     CHECK(size == SC::UPLOAD_PART_SIZE * 2 + 100);
-    REQUIRE(SC::file_checksums(small, whole, parts, size));
+    REQUIRE(SC::file_checksums(small_file, whole, parts, size));
     CHECK(parts.empty());
     CHECK(whole == "ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0=");
     boost::filesystem::remove_all(dir);
