@@ -1,6 +1,8 @@
 #include "ExposureTest.hpp"
 
 #include <cstddef>
+#include <cstdio>
+#include <string>
 
 #include "libslic3r/Point.hpp"
 #include "libslic3r/TriangleMesh.hpp"
@@ -23,6 +25,58 @@ void add_moved(indexed_triangle_set &out, indexed_triangle_set its, double x, do
 void add_box(indexed_triangle_set &out, double x, double y, double z, double sx, double sy, double sz)
 {
     add_moved(out, its_make_cube(sx, sy, sz), x, y, z);
+}
+
+// Seven-segment digits, bit 0 to 6 for segments a (top) to g (middle), clockwise from the top.
+constexpr unsigned char digit_segments[10] = { 0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F };
+
+constexpr double glyph_w   = 1.2;  // a digit's width
+constexpr double glyph_h   = 2.2;  // and height
+constexpr double stroke    = 0.35; // thick enough to print at any exposure worth testing
+constexpr double spacing   = 0.35; // between glyphs
+constexpr double dot_w     = stroke;
+
+// The text without its leading zero, as resin slicers label sizes: 0.15 becomes ".15".
+std::string size_label(double mm)
+{
+    char buf[16];
+    std::snprintf(buf, sizeof(buf), "%g", mm);
+    std::string s(buf);
+    return s.rfind("0.", 0) == 0 ? s.substr(1) : s;
+}
+
+double label_width(const std::string &text)
+{
+    double w = 0.;
+    for (char c : text)
+        w += (c == '.' ? dot_w : glyph_w) + spacing;
+    return text.empty() ? 0. : w - spacing;
+}
+
+// Adds the text, centred on x, its bottom at y, raised from z to z + h.
+void add_label(indexed_triangle_set &out, const std::string &text, double x_centre, double y, double z, double h)
+{
+    double x = x_centre - label_width(text) / 2.;
+    for (char c : text) {
+        if (c == '.') {
+            add_box(out, x, y, z, dot_w, stroke, h);
+            x += dot_w + spacing;
+            continue;
+        }
+        if (c < '0' || c > '9')
+            continue;
+        const unsigned char seg  = digit_segments[c - '0'];
+        const double        mid  = y + (glyph_h - stroke) / 2.;
+        const double        half = (glyph_h + stroke) / 2.; // a vertical segment's length, overlapping its ends
+        if (seg & 0x01) add_box(out, x, y + glyph_h - stroke, z, glyph_w, stroke, h);  // a
+        if (seg & 0x02) add_box(out, x + glyph_w - stroke, mid, z, stroke, half, h);   // b
+        if (seg & 0x04) add_box(out, x + glyph_w - stroke, y, z, stroke, half, h);     // c
+        if (seg & 0x08) add_box(out, x, y, z, glyph_w, stroke, h);                     // d
+        if (seg & 0x10) add_box(out, x, y, z, stroke, half, h);                        // e
+        if (seg & 0x20) add_box(out, x, mid, z, stroke, half, h);                      // f
+        if (seg & 0x40) add_box(out, x, mid, z, glyph_w, stroke, h);                   // g
+        x += glyph_w + spacing;
+    }
 }
 
 } // namespace
@@ -53,6 +107,16 @@ indexed_triangle_set ExposureTest::mesh()
         add_box(out, centre - gap_widths[i] / 2. - block_w, 16., z0, block_w, block_y, block_h);
         add_box(out, centre + gap_widths[i] / 2., 16., z0, block_w, block_y, block_h);
     }
+
+    // Each feature's size in front of it, raised from the base like the features.
+    constexpr double label_z = base_height - sink;
+    constexpr double label_h = label_height + sink;
+    for (size_t i = 0; i < pin_diameters.size(); ++i)
+        add_label(out, size_label(pin_diameters[i]), x_first + pitch * double(i), 0.6, label_z, label_h);
+    for (size_t i = 0; i < wall_widths.size(); ++i)
+        add_label(out, size_label(wall_widths[i]), x_first + pitch * double(i), 4.95, label_z, label_h);
+    for (size_t i = 0; i < gap_widths.size(); ++i)
+        add_label(out, size_label(gap_widths[i]), x_first + pitch * double(i), 13.3, label_z, label_h);
     return out;
 }
 

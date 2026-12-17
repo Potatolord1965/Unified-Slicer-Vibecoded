@@ -855,6 +855,7 @@ public:
     void optimize_rotation();
     // Adds the resin exposure test object (sla::ExposureTest) to the plate.
     void add_resin_exposure_test();
+    void show_resin_exposure_guide();
     // find all empty cells on the plate and won't overlap with exclusion areas
     static std::vector<Vec2f> get_empty_cells(const Vec2f step,
                                               const std::vector<BoundingBoxf> &local_exclude_boxes = {},
