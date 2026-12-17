@@ -10413,6 +10413,12 @@ void TabSLAPrint::build()
         Line line = { L("Support strength"),
                       L("Sets the support head diameter, its penetration into the model and the pillar diameter. "
                         "Light leaves the smallest marks, for miniatures and fine detail; heavy holds large or heavy parts.") };
+        // A labelled widget line needs one option: activate_line() and OG_CustomCtrl read the mode and
+        // label of its first option, and crashed on an empty list. No Field is built for it (line.widget).
+        ConfigOptionDef placeholder_def;
+        placeholder_def.label = placeholder_def.full_label = L("Support strength");
+        placeholder_def.mode  = m_config->def()->get("support_head_front_diameter")->mode;
+        line.append_option(Option{ placeholder_def, "support_strength" });
         line.widget = [this](wxWindow *parent) -> wxSizer * {
             struct Strength { wxString label; double head; double pillar; };
             const Strength strengths[] = { { _L("Light"), 0.3, 0.8 }, { _L("Medium"), 0.4, 1.0 }, { _L("Heavy"), 0.5, 1.3 } };
