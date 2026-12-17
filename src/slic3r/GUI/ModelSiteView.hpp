@@ -19,8 +19,8 @@ namespace Slic3r { namespace GUI {
 
 // One model site of the Home tab (Unlayered Universe, MakerWorld, Nexprint, Snapmaker Space, Thingiverse)
 // in its own web view, shown beside the homepage nav column by WebViewPanel::set_model_site. Each site gets its
-// own view so switching between them never reloads a page, and all of them are created and loaded
-// in the background while Home is open (WebViewPanel::preload_model_sites).
+// own view so switching between them never reloads a page. A view is created the first time its
+// tab is opened and never before: every web view runs its own browser processes.
 //
 // Each site is hosted the way its own slicer hosts it:
 //   unlayered   - Unlayered Slicer's Universe tab: its address, plus the subset of its web-app
@@ -47,7 +47,7 @@ public:
     const std::string& site() const { return m_site; }
     // Loads the site's start page. The first call happens when the view is created.
     void load_home();
-    // True once the start page has been asked for (preload or first open).
+    // True once the start page has been asked for (on first open).
     bool loaded() const { return m_loaded; }
 
     // Unlayered account: whether this installation holds a device token, and forgetting it.
