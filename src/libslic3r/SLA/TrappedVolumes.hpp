@@ -35,7 +35,8 @@ std::vector<TrappedVolume> find_trapped_volumes(const std::vector<ExPolygons> &s
 // Adds the volumes to the slices, so that they print solid.
 void fill_trapped_volumes(std::vector<ExPolygons> &slices, const std::vector<TrappedVolume> &volumes);
 
-// The areas of each layer that rest on nothing in the layer below.
+// The areas of each layer that are not connected, through the layers below, to the
+// first layer: each part that starts in mid-air, up to the layer where it joins the rest.
 std::vector<ExPolygons> find_islands(const std::vector<ExPolygons> &slices);
 
 // One drain hole of the given radius for each volume, at its lowest point:

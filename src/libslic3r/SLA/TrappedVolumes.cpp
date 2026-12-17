@@ -311,13 +311,29 @@ void fill_trapped_volumes(std::vector<ExPolygons> &slices, const std::vector<Tra
 std::vector<ExPolygons> find_islands(const std::vector<ExPolygons> &slices)
 {
     std::vector<ExPolygons> islands(slices.size());
-    if (slices.size() < 2)
+    // The first layer with any area rests on the build plate, however little of it
+    // there is: a model standing on an edge starts with a sliver.
+    size_t first = 0;
+    while (first < slices.size() && slices[first].empty())
+        ++first;
+    if (first + 1 >= slices.size())
         return islands;
-    ccr::for_each(size_t(1), slices.size(), [&slices, &islands](size_t i) {
-        for (const ExPolygon &ex : slices[i])
-            if (std::none_of(slices[i - 1].begin(), slices[i - 1].end(), [&ex](const ExPolygon &below) { return shares_area(ex, below); }))
-                islands[i].push_back(ex);
-    });
+    // An area is held when it touches a held area below at all; the noise filter of
+    // shares_area() would cut a sliver loose and call everything above it an island.
+    // An area that is not held stays an island up to the layer where it joins the rest,
+    // so that the preview shows the whole unsupported part, not only its lowest layer.
+    ExPolygons held = slices[first];
+    for (size_t i = first + 1; i < slices.size(); ++i) {
+        ExPolygons held_here;
+        for (const ExPolygon &ex : slices[i]) {
+            const BoundingBox bb      = get_extents(ex);
+            const bool        touches = std::any_of(held.begin(), held.end(), [&](const ExPolygon &below) {
+                return bb.overlap(get_extents(below)) && !intersection_ex(ex, below).empty();
+            });
+            (touches ? held_here : islands[i]).push_back(ex);
+        }
+        held = std::move(held_here);
+    }
     return islands;
 }
 

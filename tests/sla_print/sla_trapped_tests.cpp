@@ -137,7 +137,41 @@ TEST_CASE("Areas resting on nothing are islands", "[sla_trapped]")
     }
     const std::vector<ExPolygons> islands = sla::find_islands(slices);
     for (size_t i = 0; i < islands.size(); ++i)
-        CHECK(islands[i].size() == (i == 5 ? 1u : 0u));
+        CHECK(islands[i].size() == (i >= 5 ? 1u : 0u));
+}
+
+TEST_CASE("A hanging part is an island until it joins the rest", "[sla_trapped]")
+{
+    // A post on the plate, and a hook that starts in mid-air at layer 5 and
+    // joins the post through an arm at layer 8.
+    std::vector<ExPolygons> slices(12);
+    for (size_t i = 0; i < slices.size(); ++i) {
+        if (i == 8)
+            slices[i] = {ExPolygon(Polygon({Point(0, 0), Point(scaled(15.), 0), Point(scaled(15.), scaled(5.)), Point(0, scaled(5.))}))};
+        else if (i >= 5)
+            slices[i] = {ExPolygon(square(0., 0., 5.)), ExPolygon(square(10., 0., 5.))};
+        else
+            slices[i] = {ExPolygon(square(0., 0., 5.))};
+    }
+    const std::vector<ExPolygons> islands = sla::find_islands(slices);
+    for (size_t i = 0; i < islands.size(); ++i)
+        CHECK(islands[i].size() == (i >= 5 && i < 8 ? 1u : 0u));
+}
+
+TEST_CASE("A model standing on a sliver has no islands", "[sla_trapped]")
+{
+    // An edge on the plate slices to a strip far thinner than slicing noise.
+    std::vector<ExPolygons> slices(10);
+    slices[0] = {ExPolygon(Polygon({Point(0, 0), Point(scaled(5.), 0), Point(scaled(5.), scaled(0.005)), Point(0, scaled(0.005))}))};
+    for (size_t i = 1; i < slices.size(); ++i)
+        slices[i] = {ExPolygon(square(0., 0., 5.))};
+    for (const ExPolygons &layer : sla::find_islands(slices))
+        CHECK(layer.empty());
+
+    // Layers below the model's first are empty, not mid-air.
+    slices.insert(slices.begin(), 2, ExPolygons{});
+    for (const ExPolygons &layer : sla::find_islands(slices))
+        CHECK(layer.empty());
 }
 
 TEST_CASE("A hollowed cube warns, then drains or fills", "[sla_trapped]")

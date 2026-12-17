@@ -3645,7 +3645,11 @@ void GLCanvas3D::reload_scene(bool refresh_immediately, bool force_full_scene_re
     }
 
     // BBS
-    if (printer_technology == ptFFF && m_config->has("filament_colour") && (m_canvas_type != ECanvasType::CanvasAssembleView)) {
+    // While a preset switch moves FFF -> SLA, the background process (and so printer_technology)
+    // is still FFF but the edited presets are already SLA, and the tower estimate below reads
+    // FFF-only keys from their full config. Skip the tower until both agree.
+    const bool edited_printer_is_fff = wxGetApp().preset_bundle->printers.get_edited_preset().printer_technology() == ptFFF;
+    if (printer_technology == ptFFF && edited_printer_is_fff && m_config->has("filament_colour") && (m_canvas_type != ECanvasType::CanvasAssembleView)) {
         // Should the wipe tower be visualized ?
         unsigned int filaments_count = (unsigned int)dynamic_cast<const ConfigOptionStrings*>(m_config->option("filament_colour"))->values.size();
 
