@@ -314,6 +314,9 @@ void retire_bundled_plugins(const boost::filesystem::path& local_dir)
             if (fs::exists(old, ec) && !fs::exists(r.target, ec)) {
                 fs::create_directories(r.target.parent_path(), ec);
                 fs::copy_file(old, r.target, ec);
+                // The copy keeps the old file's mode, and the Markforged settings may hold a plain secret.
+                if (!ec)
+                    fs::permissions(r.target, fs::owner_read | fs::owner_write, ec);
                 if (ec) {
                     // Keep the plugin folder rather than lose the data.
                     BOOST_LOG_TRIVIAL(warning) << "Could not move " << old.string() << ": " << ec.message();

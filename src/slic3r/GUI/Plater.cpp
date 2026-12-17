@@ -21410,7 +21410,10 @@ void Plater::reslice()
 
     // A running support preview would keep the worker busy, so start() below would not start the slice.
     // Stop it; the slice continues from whatever object steps it finished. Its completion event is stale.
-    if (printer_technology() == ptFFF && p->background_process.running() && p->background_process.fff_print()->support_preview_run()) {
+    const bool previewing = p->background_process.running() &&
+                            (printer_technology() == ptFFF ? p->background_process.fff_print()->support_preview_run() :
+                                                             p->background_process.sla_print()->support_preview_run());
+    if (previewing) {
         p->m_ignore_event = true;
         p->background_process.stop();
         p->m_previewing_supports = false;

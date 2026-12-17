@@ -59,6 +59,10 @@ public:
     void restart_and_install();
     // Called from GUI_App::OnExit(): starts the install helper when a verified package is ready.
     void install_pending();
+    // Called on the GUI thread when the exit watchdog is armed. Saves what install_pending() reads from
+    // the app (the auto-install setting, the script and exe paths): when the watchdog fires, the app
+    // config may already be deleted and install_pending() runs on the watchdog's thread.
+    void prepare_exit_install();
 
     State       state() const;
     Release     release() const;
@@ -105,6 +109,11 @@ private:
     bool                                  m_restart_after_install{false};
     // install_pending() runs from OnExit and from the exit watchdog; only the first starts the helper.
     bool                                  m_install_started{false};
+    // Set by prepare_exit_install(); install_pending() uses these instead of asking the app.
+    bool                                  m_exit_prepared{false};
+    bool                                  m_exit_auto_install{true};
+    std::string                           m_exit_script;
+    std::string                           m_exit_exe;
     int                                   m_next_listener{1};
     std::map<int, std::function<void()>> m_listeners;
 };

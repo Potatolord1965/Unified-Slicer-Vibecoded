@@ -1,5 +1,6 @@
 #include "FilamentTracker.hpp"
 
+#include "libslic3r/LocalesUtils.hpp"
 #include "libslic3r/Utils.hpp"
 #include "slic3r/GUI/I18N.hpp"
 
@@ -75,10 +76,12 @@ double num(const json& v, double fallback = 0)
     if (v.is_number())
         return v.get<double>();
     if (v.is_string()) {
-        try {
-            return std::stod(v.get<std::string>());
-        } catch (const std::exception&) {
-        }
+        // Always '.', whatever the locale (std::stod follows it).
+        const std::string text  = boost::trim_copy(v.get<std::string>());
+        size_t            used  = 0;
+        const double      value = string_to_double_decimal_point(text, &used);
+        if (used > 0)
+            return value;
     }
     return fallback;
 }

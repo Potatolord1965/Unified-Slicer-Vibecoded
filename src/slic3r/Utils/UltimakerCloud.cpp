@@ -29,10 +29,6 @@
 #include <boost/nowide/fstream.hpp>
 #include <nlohmann/json.hpp>
 
-#ifndef _WIN32
-#include <sys/stat.h>
-#endif
-
 namespace Slic3r { namespace Ultimaker {
 
 using nlohmann::json;
@@ -249,14 +245,7 @@ void save_locked()
 {
     try {
         const std::string data = SecretBox::seal(json{{"token", s_session.token}, {"label", s_session.label}}.dump(), "ultimaker");
-        const std::string file = file_locked();
-        {
-            boost::nowide::ofstream out(file, std::ios::out | std::ios::binary | std::ios::trunc);
-            out.write(data.data(), std::streamsize(data.size()));
-        }
-#ifndef _WIN32
-        ::chmod(file.c_str(), 0600);
-#endif
+        SecretBox::write_private_file(file_locked(), data);
     } catch (const std::exception& e) {
         BOOST_LOG_TRIVIAL(warning) << "Ultimaker: could not save the Digital Factory sign-in: " << e.what();
     }
@@ -591,7 +580,8 @@ int CloudClient::request(const std::string& method, const std::string& path, con
         return CODE_NO_LOGIN;
     const std::string url  = api_root() + path;
     Http              http = method == "PUT" ? Http::put2(url) : method == "POST" ? Http::post(url) : Http::get(url);
-    http.header("Authorization", "Bearer " + m_session.token).header("Accept", "application/json").timeout_connect(10).timeout_max(30);
+    // Http leaves certificate checks off by default; the token must only go to the real Digital Factory.
+    http.tls_verify(true).header("Authorization", "Bearer " + m_session.token).header("Accept", "application/json").timeout_connect(10).timeout_max(30);
     if (method != "GET") {
         http.header("Content-Type", "application/json");
         http.set_post_body(body.empty() ? std::string("{}") : body);
@@ -644,7 +634,7 @@ int CloudClient::print(const std::string& cluster_id, const std::string& path, c
 
     // The upload address is signed storage: only the content type, never the token.
     Http put = Http::put(url);
-    put.header("Content-Type", sent).set_put_body(fs::path(path)).timeout_connect(10);
+    put.tls_verify(true).header("Content-Type", sent).set_put_body(fs::path(path)).timeout_connect(10);
     std::string ignored;
     code = perform(put, ignored, error, progress, cancelled);
     if (code != CODE_OK)
@@ -697,7 +687,7 @@ int CloudClient::webcam_snapshot_url(const std::string& cluster_id, const std::s
 int CloudClient::download(const std::string& url, std::string& body, std::string& error)
 {
     Http http = Http::get(url);
-    http.timeout_connect(10).timeout_max(30).size_limit(16 * 1024 * 1024);
+    http.tls_verify(true).timeout_connect(10).timeout_max(30).size_limit(16 * 1024 * 1024);
     return perform(http, body, error);
 }
 

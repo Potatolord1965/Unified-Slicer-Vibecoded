@@ -15,6 +15,7 @@
 #include <ostream>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -32,6 +33,7 @@
 #include <miniz.h>
 #include <openssl/evp.h>
 
+#include "libslic3r/LocalesUtils.hpp"
 #include "libslic3r/miniz_extension.hpp"
 #include "slic3r/GUI/I18N.hpp"
 
@@ -54,6 +56,16 @@ std::string upper(std::string s)
     return s;
 }
 
+// G-code numbers always use '.', while std::stod follows the C locale, which the GUI sets to the user's.
+std::optional<double> parse_number(std::string_view text)
+{
+    if (!text.empty() && text.front() == '+')
+        text.remove_prefix(1);
+    size_t       used  = 0;
+    const double value = string_to_double_decimal_point(text, &used);
+    return used == 0 ? std::nullopt : std::optional<double>(value);
+}
+
 // "a, b, c" or "a;b;c" -> {"a","b","c"}
 std::vector<std::string> split_list(const std::string& value)
 {
@@ -70,13 +82,8 @@ std::vector<std::string> split_list(const std::string& value)
 std::vector<double> numbers(const std::string& value)
 {
     std::vector<double> out;
-    for (const std::string& p : split_list(value)) {
-        try {
-            out.push_back(std::stod(p));
-        } catch (...) {
-            out.push_back(0.);
-        }
-    }
+    for (const std::string& p : split_list(value))
+        out.push_back(parse_number(p).value_or(0.));
     return out;
 }
 
@@ -441,13 +448,8 @@ json command(const char* function, json parameters, json metadata = json::object
 std::optional<double> word(const std::vector<std::string>& words, char axis)
 {
     for (size_t i = 1; i < words.size(); ++i)
-        if (!words[i].empty() && std::toupper(static_cast<unsigned char>(words[i][0])) == axis) {
-            try {
-                return std::stod(words[i].substr(1));
-            } catch (...) {
-                return std::nullopt;
-            }
-        }
+        if (!words[i].empty() && std::toupper(static_cast<unsigned char>(words[i][0])) == axis)
+            return parse_number(std::string_view(words[i]).substr(1));
     return std::nullopt;
 }
 
