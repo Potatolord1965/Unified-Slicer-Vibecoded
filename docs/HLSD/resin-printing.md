@@ -89,7 +89,7 @@ meshes: the solid mesh to slice, and for the view and supports the mesh with the
 With supports off, `sla::find_islands` marks the areas of a layer that share no area with the layer
 below; they would print in mid-air, and the slice step warns about them.
 
-A resin print has no G-code legend either. After slicing, the preview shows a "Resin print" box with the
+A resin print has no G-code legend either. After slicing, the preview shows a "Resin print" box, in the FDM legend's place at the top right, with the
 print's time, resin volume, weight, cost and layer count (`GLCanvas3D::_render_sla_print_info`). The numbers
 come from `sla_print_estimate` (`Format/SLAArchiveFormats.cpp`), the same values the MSLA formats write into
 their headers: each layer takes its exposure, the wait before it, and the lift and retract at the profile's

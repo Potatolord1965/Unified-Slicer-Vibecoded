@@ -414,6 +414,7 @@ public:
     void on_change_color_mode(bool is_dark);
     float m_scale = 1.0;
     void set_scale(float scale = 1.0);
+    float get_scale() const { return m_scale; }
     void init(ConfigOptionMode mode, Slic3r::PresetBundle* preset_bundle);
     void update_by_mode(ConfigOptionMode mode);
 
