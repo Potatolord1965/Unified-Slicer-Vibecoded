@@ -25,6 +25,7 @@
 	"display_height": "126.976",
 	"printable_height": "230",
 	"sla_archive_format": "pwsz",
+	"host_type": "anycubic_cloud",
 	"elefant_foot_compensation": "0.2",
 	"elefant_foot_min_width": "0.2",
 	"min_exposure_time": "1",

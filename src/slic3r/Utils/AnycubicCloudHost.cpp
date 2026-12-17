@@ -1,0 +1,81 @@
+#include "AnycubicCloudHost.hpp"
+
+#include <cstddef>
+#include <string>
+
+#include <nlohmann/json.hpp>
+#include <wx/string.h>
+
+#include "AnycubicCloud.hpp"
+#include "Http.hpp"
+#include "PrintHost.hpp"
+#include "libslic3r/Config.hpp"
+#include "libslic3r/PrintConfig.hpp"
+#include "slic3r/GUI/I18N.hpp"
+#include "slic3r/GUI/format.hpp"
+
+namespace Slic3r {
+
+AnycubicCloudHost::AnycubicCloudHost(DynamicPrintConfig *config)
+    : m_printer_id(config != nullptr && config->has("print_host") ? config->opt_string("print_host") : std::string())
+{}
+
+bool AnycubicCloudHost::test(wxString &msg) const
+{
+    std::string       error;
+    Anycubic::Client  client(Anycubic::SessionStore::get());
+    const int         code = client.user_info(error);
+    if (code == Anycubic::CODE_OK)
+        return true;
+    msg = code == Anycubic::CODE_NO_LOGIN     ? _L("Not signed in to Anycubic Cloud. Sign in on the Device tab or the Accounts tab.") :
+          code == Anycubic::CODE_UNAUTHORIZED ? _L("The Anycubic Cloud sign-in has expired. Sign in again.") :
+                                                wxString::FromUTF8(error);
+    return false;
+}
+
+wxString AnycubicCloudHost::get_test_ok_msg() const { return _L("Signed in to Anycubic Cloud."); }
+
+wxString AnycubicCloudHost::get_test_failed_msg(wxString &msg) const
+{
+    return GUI::format_wxstr(_L("Could not use Anycubic Cloud: %1%"), msg);
+}
+
+bool AnycubicCloudHost::upload(PrintHostUpload upload_data, ProgressFn progress_fn, ErrorFn error_fn, InfoFn) const
+{
+    Anycubic::Session session;
+    if (const std::string saved = upload_data.extended(SESSION_KEY); !saved.empty())
+        session = Anycubic::Session::from_json(nlohmann::json::parse(saved, nullptr, false));
+    else
+        session = Anycubic::SessionStore::get();
+    const std::string printer_id = upload_data.extended(PRINTER_KEY, m_printer_id);
+    if (!session.valid()) {
+        error_fn(_L("Not signed in to Anycubic Cloud. Sign in on the Device tab or the Accounts tab."));
+        return false;
+    }
+    if (printer_id.empty()) {
+        error_fn(_L("Choose the Anycubic printer to print on."));
+        return false;
+    }
+
+    Anycubic::Client  client(session);
+    std::string       error;
+    std::string       file_id;
+    bool              cancelled = false;
+    const std::string name      = upload_data.upload_path.filename().string();
+    int               code      = client.upload_temp(
+        upload_data.source_path.string(), name,
+        [&](int percent) { progress_fn(Http::Progress(0, 0, 100, size_t(percent), std::string()), cancelled); },
+        [&] { return cancelled; }, file_id, error);
+    if (code == Anycubic::CODE_OK)
+        code = client.start_print(printer_id, file_id, error);
+    if (code == Anycubic::CODE_CANCELLED)
+        return false;
+    if (code != Anycubic::CODE_OK) {
+        error_fn(code == Anycubic::CODE_UNAUTHORIZED ? _L("The Anycubic Cloud sign-in has expired. Sign in again.") :
+                                                       GUI::format_wxstr(_L("Anycubic Cloud did not start the print: %1%"), wxString::FromUTF8(error)));
+        return false;
+    }
+    return true;
+}
+
+} // namespace Slic3r

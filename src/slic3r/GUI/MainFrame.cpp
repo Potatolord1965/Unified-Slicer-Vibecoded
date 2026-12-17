@@ -2058,8 +2058,10 @@ bool MainFrame::can_send_gcode() const
     {
         auto cfg = wxGetApp().preset_bundle->printers.get_edited_preset().config;
 
-        // Unified: a Formlabs printer is "sent" to the installed PreForm, which needs no address.
-        if (const auto *host_type = cfg.option<ConfigOptionEnum<PrintHostType>>("host_type"); host_type != nullptr && host_type->value == htPreForm)
+        // Unified: a Formlabs printer is "sent" to the installed PreForm, and Anycubic Cloud picks its printer when
+        // printing; neither needs an address.
+        if (const auto *host_type = cfg.option<ConfigOptionEnum<PrintHostType>>("host_type");
+            host_type != nullptr && (host_type->value == htPreForm || host_type->value == htAnycubicCloud))
             return true;
         const auto *print_host_opt = cfg.option<ConfigOptionString>("print_host");
         if (! print_host_opt) return false;
@@ -2204,7 +2206,8 @@ std::vector<MainFrame::PrintSelectType> MainFrame::available_print_actions() con
         const DynamicPrintConfig& cfg       = preset_bundle->printers.get_edited_preset().config;
         const auto*               host      = cfg.option<ConfigOptionString>("print_host");
         const auto*               host_type = cfg.option<ConfigOptionEnum<PrintHostType>>("host_type");
-        if ((host != nullptr && !host->value.empty()) || (host_type != nullptr && host_type->value == htPreForm))
+        if ((host != nullptr && !host->value.empty()) ||
+            (host_type != nullptr && (host_type->value == htPreForm || host_type->value == htAnycubicCloud)))
             return { eSendGcode, eExportGcode };
         return { eExportGcode };
     }
