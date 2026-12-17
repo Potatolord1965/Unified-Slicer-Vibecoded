@@ -3,7 +3,7 @@
 # bambu-network/patches, which keep every saved Bambu account connected at once. Clean-room build:
 # nothing taken from Bambu's software is compiled in (upstream embeds no key from v0.2.74 on).
 #
-# Pull requests only build and test it. On main (also when run by hand) it is published to the
+# Pull requests only build and test it. On main (and by hand) it is published to the
 # bambu-network-latest prerelease, one file per platform named with its plug-in series, each with
 # a .sha256 signed by the UPDATE_SIGNING_KEY secret (as release_unified.yml signs app releases).
 # The app installs a file only when that signature checks out against RELEASE_PUBLIC_KEY.
@@ -117,8 +117,7 @@ jobs:
   # gives up) keeps the file an earlier run published.
   publish:
     needs: build
-    # Only main is signed and published: a run started by hand on another branch just builds.
-    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: always() && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
