@@ -10317,7 +10317,18 @@ void TabSLAMaterial::build()
     optgroup->append_single_option_line("wait_after_exposure");
     optgroup->append_single_option_line("wait_after_lift");
 
-    // Unified: the motion of MSLA printers, which read it from Anycubic and Elegoo print files.
+    optgroup = page->new_optgroup(L("Corrections"), L"param_advanced");
+    auto line = Line{ m_config->def()->get("material_correction")->full_label, "" };
+    for (const char *axis : { "x", "y", "z" }) {
+        auto opt = optgroup->get_option(std::string("material_correction_") + axis);
+        opt.opt.label = boost::to_upper_copy(std::string(axis));
+        line.append_option(opt);
+    }
+    optgroup->append_line(line);
+
+    // Unified: the motion of MSLA printers, which read it from Anycubic and Elegoo print files, on a page of
+    // its own so that lift speed is found next to the other pages, not under the resin's properties.
+    page = add_options_page(L("Lift and retract"), "custom-gcode_motion");
     optgroup = page->new_optgroup(L("Lift and retract"), L"param_speed");
     optgroup->append_single_option_line("lift_distance");
     optgroup->append_single_option_line("lift_speed");
@@ -10332,15 +10343,6 @@ void TabSLAMaterial::build()
     optgroup->append_single_option_line("bottom_lift_speed2");
     optgroup->append_single_option_line("retract_distance2");
     optgroup->append_single_option_line("retract_speed2");
-
-    optgroup = page->new_optgroup(L("Corrections"), L"param_advanced");
-    auto line = Line{ m_config->def()->get("material_correction")->full_label, "" };
-    for (const char *axis : { "x", "y", "z" }) {
-        auto opt = optgroup->get_option(std::string("material_correction_") + axis);
-        opt.opt.label = boost::to_upper_copy(std::string(axis));
-        line.append_option(opt);
-    }
-    optgroup->append_line(line);
 
     optgroup = page->new_optgroup(L("Print speed"), L"param_speed");
     optgroup->append_single_option_line("material_print_speed");

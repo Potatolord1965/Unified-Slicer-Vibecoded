@@ -8000,6 +8000,12 @@ Plater::priv::priv(Plater *q, MainFrame *main_frame)
 
     // Unified: resin printers slice through this one SLAPrint; the plates only carry FFF prints.
     background_process.set_sla_print(&sla_print);
+    // The plates hand their status callback to their FFF prints only. Without one of its own the resin
+    // print's warnings (trapped resin, islands, drilling) only reached the log; forward just those.
+    sla_print.set_status_callback([this](const PrintBase::SlicingStatus &status) {
+        if (status.flags & (PrintBase::SlicingStatus::UPDATE_PRINT_STEP_WARNINGS | PrintBase::SlicingStatus::UPDATE_PRINT_OBJECT_STEP_WARNINGS))
+            wxQueueEvent(this->q, new SlicingStatusEvent(EVT_SLICING_UPDATE, 0, status));
+    });
     //BBS: use the first partplate's print for background process
     partplate_list.update_slice_context_to_current_plate(background_process);
     /*
