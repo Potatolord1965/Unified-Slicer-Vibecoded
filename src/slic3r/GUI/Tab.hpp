@@ -34,6 +34,7 @@
 #include <wx/bmpcbox.h>
 #include <wx/bmpbuttn.h>
 #include <wx/string.h>
+#include <wx/weakref.h>
 #include <wx/treectrl.h>
 #include <wx/imaglist.h>
 
@@ -850,6 +851,8 @@ public:
     ~TabSLAPrint() {}
 
 	ogStaticText* m_support_object_elevation_description_line = nullptr;
+    // Weak: the page drops its controls on every page switch without telling the tab.
+    wxWeakRef<::ComboBox> m_support_strength;
 
     void		build() override;
 	void		reload_config() override;
@@ -858,6 +861,9 @@ public:
     void		update() override;
 	void		clear_pages() override;
 	bool 		supports_printer_technology(const PrinterTechnology tech) const override { return tech == ptSLA; }
+
+private:
+    void		update_support_strength();
 };
 
 } // GUI
