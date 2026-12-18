@@ -311,6 +311,7 @@ typedef BOOL (WINAPI *LPFN_ISWOW64PROCESS2)(
 #ifdef _WIN32
 #include <boost/dll/runtime_symbol_info.hpp>
 #include <direct.h>
+#include <windows.h>
 #endif
 
 #ifdef WIN32
@@ -1547,6 +1548,12 @@ void GUI_App::start_exit_watchdog()
                 UnifiedUpdater::instance().install_pending();
             } catch (...) {
             }
+#ifdef _WIN32
+            // Not _Exit: on Windows it still detaches the DLLs, and OrcaSlicer.dll's static
+            // destructors then shut down the plugin manager and Python, which hangs. The process
+            // never ended, so the installer could not replace its files.
+            TerminateProcess(GetCurrentProcess(), EXIT_FAILURE);
+#endif
             std::_Exit(EXIT_FAILURE);
         }).detach();
     } catch (const std::system_error& ex) {
