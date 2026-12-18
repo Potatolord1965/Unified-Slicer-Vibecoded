@@ -453,6 +453,10 @@ public:
     // False for a format that hands the models on instead of storing layer images: nothing is rasterized.
     virtual bool rasterizes() const { return true; }
 
+    // Whether the format stores an exposure time for each layer, which printing objects at different
+    // exposure times takes (SLAPrint::raster_layers()).
+    virtual bool stores_layer_exposures() const { return false; }
+
     // Fn have to be thread safe: void(sla::RasterBase& raster, size_t lyrid);
     template<class Fn, class CancelFn, class EP = ExecutionTBB>
     void draw_layers(
@@ -590,6 +594,22 @@ public:
     // TODO: use this structure for the preview in the future.
     const std::vector<PrintLayer>& print_layers() const { return m_printer_input; }
 
+    // A layer of the print file. Where objects ask for different exposure times (exposure_time_override)
+    // and the format stores each layer's time, a print layer above the bottom layers is printed once
+    // for each time, at the same height, with only the objects of that time: the way UVtools prints
+    // several exposures in one test. Every other print layer is one raster layer with all of it.
+    struct RasterLayer
+    {
+        size_t     print_layer = 0;   // index into print_layers()
+        float      exposure_s  = 0.f; // the objects' own time, 0 for the material's
+        // What the layer exposes when it is one of several at its height; empty for a whole print layer,
+        // which exposes print_layers()[print_layer].transformed_slices().
+        ExPolygons slices;
+    };
+    // The print file's layers once rasterized; empty when every print layer is one raster layer.
+    const std::vector<RasterLayer> &raster_layers() const { return m_raster_layers; }
+    size_t raster_layer_count() const { return m_raster_layers.empty() ? m_printer_input.size() : m_raster_layers.size(); }
+
     // Write the print file in the format the printer profile names (sla_archive_format).
     void export_print(const std::string &fname, const ThumbnailsList &thumbnails, const std::string &projectname = "") const;
     // The thumbnail sizes the print file stores. Empty means the sizes the printer profile lists.
@@ -615,6 +635,7 @@ private:
 
     // Ready-made data for rasterization.
     std::vector<PrintLayer>         m_printer_input;
+    std::vector<RasterLayer>        m_raster_layers;
 
     // The archive object which collects the raster images after slicing. Created by apply()
     // for the format the printer profile names.

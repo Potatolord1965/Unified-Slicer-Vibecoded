@@ -76,6 +76,27 @@ protected:
     Plater* m_plater;
 };
 
+// Resin exposure test with several exposure times: one test plate per time, printed at the
+// same height one after another. Presets are relative to the selected resin's exposure time.
+class ResinExposure_Test_Dlg : public DPIDialog
+{
+public:
+    ResinExposure_Test_Dlg(wxWindow* parent, wxWindowID id, Plater* plater);
+    void on_dpi_changed(const wxRect& suggested_rect) override;
+
+protected:
+    void on_start(wxCommandEvent& event);
+    void on_preset_changed(wxCommandEvent& event);
+    void on_show(wxShowEvent& event);
+    void apply_preset(int preset);
+
+    RadioGroup* m_rbPreset;
+    TextInput*  m_tiStart;
+    TextInput*  m_tiEnd;
+    TextInput*  m_tiStep;
+    Plater*     m_plater;
+};
+
 class MaxVolumetricSpeed_Test_Dlg : public DPIDialog
 {
 public:

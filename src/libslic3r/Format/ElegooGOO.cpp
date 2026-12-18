@@ -213,7 +213,7 @@ size_t write_goo_header(MSLABuffer              &out,
     out.f32(s.retract2_speed_stored(false));
     out.u16(255); // bottom light PWM
     out.u16(255); // light PWM
-    out.u8(0);    // per-layer settings off
+    out.u8(s.has_layer_exposures() ? 1 : 0); // per-layer settings, for layers with their own exposure time
     out.u32(s.print_time_s);
     out.f32(s.volume_ml * 1000.f); // mm3
     out.f32(s.weight_g);
@@ -233,7 +233,7 @@ void write_goo_layer_def(MSLABuffer &out, const MSLAPrintSettings &s, size_t i)
     out.u16(0); // no pause
     out.f32(s.machine_z_mm);
     out.f32(s.layer_z(i));
-    out.f32(bottom ? s.bottom_exposure_s : s.exposure_s);
+    out.f32(s.exposure(i));
     out.f32(0.f); // light-off delay
     out.f32(s.wait_after_exposure);
     out.f32(s.wait_after_lift);

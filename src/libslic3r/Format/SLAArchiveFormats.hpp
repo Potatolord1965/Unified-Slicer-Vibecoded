@@ -24,6 +24,9 @@ class SLAPrint;
 // The archive that writes the format.
 std::unique_ptr<SLAArchive> create_sla_archive(SLAArchiveFormat format, const SLAPrinterConfig &cfg);
 
+// Whether the format stores an exposure time for each layer (SLAArchive::stores_layer_exposures()).
+bool sla_archive_stores_layer_exposures(SLAArchiveFormat format);
+
 // The format's file extension, with the dot (".pwmx").
 std::string sla_archive_extension(SLAArchiveFormat format);
 
@@ -68,8 +71,23 @@ struct MSLAPrintSettings
     float    weight_g             = 0.f;
     float    cost                 = 0.f;
     uint32_t print_time_s         = 0;
+    // For a print whose objects have their own exposure times (SLAPrint::raster_layers()), each layer's
+    // print layer, which gives its height, and its own exposure time, 0 for the material's. Empty when
+    // every layer is a print layer at the material's time.
+    std::vector<uint32_t> layer_print_index;
+    std::vector<float>    layer_exposure_s;
 
-    bool  is_bottom(size_t layer) const { return layer < bottom_layers; }
+    // Whether the layers carry their own exposure times, which the formats then flag as per-layer settings.
+    bool   has_layer_exposures() const { return !layer_print_index.empty(); }
+    size_t print_layer(size_t layer) const { return has_layer_exposures() ? layer_print_index[layer] : layer; }
+    bool   is_bottom(size_t layer) const { return print_layer(layer) < bottom_layers; }
+    // The layer's exposure time.
+    float  exposure(size_t layer) const
+    {
+        if (is_bottom(layer))
+            return bottom_exposure_s;
+        return has_layer_exposures() && layer_exposure_s[layer] > 0.f ? layer_exposure_s[layer] : exposure_s;
+    }
     // The first and second lift stage of the bottom or the other layers, and their speeds.
     float lift1(bool bottom) const { return bottom ? bottom_lift_mm : lift_mm; }
     float lift1_speed(bool bottom) const { return bottom ? bottom_lift_speed : lift_speed; }
@@ -84,9 +102,9 @@ struct MSLAPrintSettings
     // The seconds the light is off between two exposures: the waits and the moves.
     float off_time_s(bool bottom) const;
     // The seconds the layer takes: its exposure and the time the light is off after it.
-    float layer_time_s(size_t layer) const { return (is_bottom(layer) ? bottom_exposure_s : exposure_s) + off_time_s(is_bottom(layer)); }
+    float layer_time_s(size_t layer) const { return exposure(layer) + off_time_s(is_bottom(layer)); }
     // The height of the top of the layer above the build plate.
-    float layer_z(size_t layer) const { return bottom_height_mm + float(layer) * layer_height_mm; }
+    float layer_z(size_t layer) const { return bottom_height_mm + float(print_layer(layer)) * layer_height_mm; }
 };
 
 MSLAPrintSettings msla_print_settings(const SLAPrint &print, size_t layer_count);

@@ -855,6 +855,9 @@ public:
     void optimize_rotation();
     // Adds the resin exposure test object (sla::ExposureTest) to the plate.
     void add_resin_exposure_test();
+    // Starts a new project with one exposure test plate per time, each printing at its own time
+    // (exposure_time_override). False, with a message, when they don't fit on the plate.
+    bool add_resin_exposure_tests(const std::vector<double> &exposures);
     void show_resin_exposure_guide();
     // find all empty cells on the plate and won't overlap with exclusion areas
     static std::vector<Vec2f> get_empty_cells(const Vec2f step,

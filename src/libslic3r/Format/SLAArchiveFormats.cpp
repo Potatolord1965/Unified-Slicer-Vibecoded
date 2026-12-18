@@ -72,6 +72,11 @@ std::unique_ptr<SLAArchive> create_sla_archive(SLAArchiveFormat format, const SL
     }
 }
 
+bool sla_archive_stores_layer_exposures(SLAArchiveFormat format)
+{
+    return create_sla_archive(format, SLAPrinterConfig())->stores_layer_exposures();
+}
+
 std::string sla_archive_extension(SLAArchiveFormat format)
 {
     switch (format) {
@@ -166,6 +171,18 @@ MSLAPrintSettings msla_print_settings(const SLAPrint &print, size_t layer_count)
     s.exposure_s           = f("exposure_time");
     s.bottom_exposure_s    = f("initial_exposure_time");
     s.bottom_layers        = uint32_t(std::clamp<int>(i("bottom_layer_count"), 0, int(layer_count)));
+    // The raster layers, when the print has its own (SLAPrint::raster_layers()) and the caller counts them.
+    const std::vector<SLAPrint::RasterLayer> &raster = print.raster_layers();
+    if (!raster.empty() && raster.size() == layer_count) {
+        s.layer_print_index.reserve(layer_count);
+        s.layer_exposure_s.reserve(layer_count);
+        for (const SLAPrint::RasterLayer &layer : raster) {
+            s.layer_print_index.push_back(uint32_t(layer.print_layer));
+            s.layer_exposure_s.push_back(layer.exposure_s);
+        }
+        // The bottom layers are never split, so their count holds in raster layers too.
+        s.bottom_layers = uint32_t(std::clamp<size_t>(s.bottom_layers, 0, print.print_layers().size()));
+    }
     s.lift_mm              = f("lift_distance");
     s.lift_speed           = std::max(f("lift_speed"), 1.f);
     s.bottom_lift_mm       = f("bottom_lift_distance");
@@ -210,7 +227,7 @@ MSLAPrintSettings msla_print_settings(const SLAPrint &print, size_t layer_count)
 
 SLAPrintEstimate sla_print_estimate(const SLAPrint &print)
 {
-    const MSLAPrintSettings s = msla_print_settings(print, print.print_layers().size());
+    const MSLAPrintSettings s = msla_print_settings(print, print.raster_layer_count());
     SLAPrintEstimate        e;
     e.time_s    = print.printer_config().sla_archive_format.value == slafSL1 ? print.print_statistics().estimated_print_time :
                                                                                double(s.print_time_s);

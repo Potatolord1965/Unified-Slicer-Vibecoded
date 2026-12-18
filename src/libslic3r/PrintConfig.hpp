@@ -2469,6 +2469,9 @@ PRINT_CONFIG_CLASS_DEFINE(
 
     ((ConfigOptionFloat, layer_height))
 
+    // The object's own exposure time, 0 for the material's: set by the resin exposure test.
+    ((ConfigOptionFloat, exposure_time_override))
+
     //Number of the layers needed for the exposure time fade [3;20]
     ((ConfigOptionInt,  faded_layers))/*= 10*/
 

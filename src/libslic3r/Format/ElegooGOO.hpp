@@ -31,6 +31,8 @@ public:
 
     void apply(const SLAPrinterConfig &cfg) override;
 
+    bool stores_layer_exposures() const override { return true; }
+
     void export_print(const std::string    &fname,
                       const SLAPrint       &print,
                       const ThumbnailsList &thumbnails,
@@ -54,6 +56,8 @@ public:
     explicit ElegooGOO5Archive(const SLAPrinterConfig &cfg) : m_cfg(cfg) {}
 
     void apply(const SLAPrinterConfig &cfg) override;
+
+    bool stores_layer_exposures() const override { return true; }
 
     void export_print(const std::string    &fname,
                       const SLAPrint       &print,

@@ -41,6 +41,8 @@
 #include "libslic3r/Flow.hpp"
 #include "libslic3r/Utils.hpp"
 #include "Plater.hpp"
+#include "format.hpp"
+#include "libslic3r/PresetBundle.hpp"
 
 namespace Slic3r { namespace GUI {
 
@@ -663,6 +665,157 @@ void Temp_Calibration_Dlg::on_dpi_changed(const wxRect& suggested_rect) {
 
 }
 
+
+// Resin exposure test with several exposure times.
+
+namespace {
+enum ResinExposurePreset { rePresetNarrow = 0, rePresetWide, rePresetCustom };
+
+double resin_exposure_time()
+{
+    const DynamicPrintConfig &cfg = wxGetApp().preset_bundle->sla_materials.get_edited_preset().config;
+    return cfg.has("exposure_time") ? cfg.opt_float("exposure_time") : 0.;
+}
+
+// Times are typed and shown to 0.01 s, the precision the print files keep.
+double round_exposure(double v, double to = 0.01) { return std::round(v / to) * to; }
+
+bool read_exposure(TextInput *ti, double &v) { return ti->GetTextCtrl()->GetValue().ToDouble(&v); }
+} // namespace
+
+ResinExposure_Test_Dlg::ResinExposure_Test_Dlg(wxWindow* parent, wxWindowID id, Plater* plater)
+    : DPIDialog(parent, id, _L("Resin exposure test"), wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE), m_plater(plater)
+{
+    SetBackgroundColour(*wxWHITE); // make sure background color set for dialog
+    SetForegroundColour(wxColour("#363636"));
+    SetFont(Label::Body_14);
+
+    wxBoxSizer* v_sizer = new wxBoxSizer(wxVERTICAL);
+    SetSizer(v_sizer);
+
+    auto preset_box = new wxStaticBoxSizer(new LabeledStaticBox(this, _L("Exposure times")), wxHORIZONTAL);
+    // TRN Presets of the resin exposure test, relative to the selected resin's exposure time.
+    m_rbPreset = new RadioGroup(this, { _L("Around this resin's time (\u00B120%)"), _L("Wide range (\u00B140%)"), _L("Custom") }, wxVERTICAL);
+    preset_box->Add(m_rbPreset, 0, wxALL | wxEXPAND, FromDIP(4));
+    v_sizer->Add(preset_box, 0, wxTOP | wxRIGHT | wxLEFT | wxEXPAND, FromDIP(10));
+
+    wxString start_str = _L("Shortest time: ");
+    wxString end_str   = _L("Longest time: ");
+    wxString step_str  = _L("Time step: ");
+    const auto st_size = wxSize(GetTextMax(this, std::vector<wxString>{start_str, end_str, step_str}), -1);
+    const auto ti_size = FromDIP(wxSize(120, -1));
+
+    auto settings_sizer = new wxStaticBoxSizer(new LabeledStaticBox(this, _L("Settings")), wxVERTICAL);
+    settings_sizer->AddSpacer(FromDIP(5));
+    auto add_row = [&](const wxString &label) {
+        auto row = new wxBoxSizer(wxHORIZONTAL);
+        auto ti  = new TextInput(this, "", _L("s"), "", wxDefaultPosition, ti_size);
+        ti->GetTextCtrl()->SetValidator(wxTextValidator(wxFILTER_NUMERIC));
+        row->Add(new wxStaticText(this, wxID_ANY, label, wxDefaultPosition, st_size, wxALIGN_LEFT), 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
+        row->Add(ti, 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(2));
+        settings_sizer->Add(row, 0, wxLEFT, FromDIP(3));
+        // Typing a time of one's own makes it a custom range.
+        ti->GetTextCtrl()->Bind(wxEVT_TEXT, [this](wxCommandEvent &e) {
+            if (e.GetEventObject() == wxWindow::FindFocus() && m_rbPreset->GetSelection() != rePresetCustom)
+                m_rbPreset->SetSelection(rePresetCustom);
+            e.Skip();
+        });
+        return ti;
+    };
+    m_tiStart = add_row(start_str);
+    m_tiEnd   = add_row(end_str);
+    m_tiStep  = add_row(step_str);
+    settings_sizer->AddSpacer(FromDIP(5));
+    v_sizer->Add(settings_sizer, 0, wxTOP | wxRIGHT | wxLEFT | wxEXPAND, FromDIP(10));
+
+    // TRN Note in the resin exposure test dialog.
+    auto note = new wxStaticText(this, wxID_ANY, _L("Each time gets its own test plate. All plates print together, so the print takes longer."));
+    note->Wrap(FromDIP(320));
+    v_sizer->Add(note, 0, wxTOP | wxRIGHT | wxLEFT, FromDIP(10));
+    v_sizer->AddSpacer(FromDIP(5));
+
+    auto dlg_btns = new DialogButtons(this, {"OK"});
+    auto bottom_sizer = new wxBoxSizer(wxHORIZONTAL);
+    auto guide_btn = new Button(this, "", "toolbar_wiki", 0, 15);
+    guide_btn->SetToolTip(_L("How to read the test"));
+    guide_btn->SetStyle(ButtonStyle::Confirm, ButtonType::Circle);
+    guide_btn->SetCanFocus(false);
+    guide_btn->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent &) { m_plater->show_resin_exposure_guide(); });
+    bottom_sizer->Add(guide_btn, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(10));
+    bottom_sizer->AddStretchSpacer();
+    bottom_sizer->Add(dlg_btns, 0, wxEXPAND);
+    v_sizer->Add(bottom_sizer, 0, wxEXPAND);
+
+    dlg_btns->GetOK()->Bind(wxEVT_BUTTON, &ResinExposure_Test_Dlg::on_start, this);
+    m_rbPreset->Bind(wxEVT_COMMAND_RADIOBOX_SELECTED, &ResinExposure_Test_Dlg::on_preset_changed, this);
+    // The dialog is cached: follow the resin selected when it is shown.
+    Bind(wxEVT_SHOW, &ResinExposure_Test_Dlg::on_show, this);
+    apply_preset(rePresetNarrow);
+
+    wxGetApp().UpdateDlgDarkUI(this);
+    Layout();
+    Fit();
+    v_sizer->SetSizeHints(this);
+}
+
+void ResinExposure_Test_Dlg::apply_preset(int preset)
+{
+    if (preset == rePresetCustom)
+        return;
+    const double e = resin_exposure_time();
+    if (e <= 0.)
+        return;
+    // Five plates: the resin's own time in the middle.
+    const double spread = preset == rePresetWide ? 0.4 : 0.2;
+    const double step   = std::max(0.05, round_exposure(e * spread / 2., 0.05));
+    m_tiStart->GetTextCtrl()->ChangeValue(wxString::FromDouble(round_exposure(std::max(0.05, e - 2. * step)), 2));
+    m_tiEnd->GetTextCtrl()->ChangeValue(wxString::FromDouble(round_exposure(e + 2. * step), 2));
+    m_tiStep->GetTextCtrl()->ChangeValue(wxString::FromDouble(step, 2));
+}
+
+void ResinExposure_Test_Dlg::on_preset_changed(wxCommandEvent& event)
+{
+    apply_preset(event.GetInt());
+    event.Skip();
+}
+
+void ResinExposure_Test_Dlg::on_show(wxShowEvent& event)
+{
+    if (event.IsShown())
+        apply_preset(m_rbPreset->GetSelection());
+    event.Skip();
+}
+
+void ResinExposure_Test_Dlg::on_start(wxCommandEvent& event)
+{
+    constexpr size_t max_plates = 20;
+    double start = 0., end = 0., step = 0.;
+    const bool read = read_exposure(m_tiStart, start) && read_exposure(m_tiEnd, end) && read_exposure(m_tiStep, step);
+    const size_t count = read && start > 0. && end >= start && step > 0. ? size_t(std::floor((end - start) / step + 1e-6)) + 1 : 0;
+    if (count == 0 || count > max_plates) {
+        MessageDialog(this,
+                      // TRN %1% is the largest number of test plates.
+                      format_wxstr(_L("Please input valid values:\nShortest time > 0 s\nLongest time >= shortest time\nTime step > 0 s\nAt most %1% exposure times"),
+                                   max_plates),
+                      wxEmptyString, wxICON_WARNING | wxOK)
+            .ShowModal();
+        return;
+    }
+    std::vector<double> exposures;
+    for (size_t i = 0; i < count; ++i)
+        exposures.push_back(round_exposure(start + double(i) * step));
+    // The longest time is printed even where the step does not land on it.
+    if (end - exposures.back() > 0.005 && exposures.size() < max_plates)
+        exposures.push_back(round_exposure(end));
+    if (m_plater->add_resin_exposure_tests(exposures))
+        EndModal(wxID_OK);
+}
+
+void ResinExposure_Test_Dlg::on_dpi_changed(const wxRect& suggested_rect)
+{
+    this->Refresh();
+    Fit();
+}
 
 // MaxVolumetricSpeed_Test_Dlg
 //

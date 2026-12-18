@@ -23416,6 +23416,72 @@ void Plater::add_resin_exposure_test()
         });
 }
 
+bool Plater::add_resin_exposure_tests(const std::vector<double> &exposures)
+{
+    if (printer_technology() != ptSLA || exposures.empty())
+        return false;
+
+    // A grid of plates, centred on the build plate.
+    constexpr double gap   = 5.;
+    const double     w     = sla::ExposureTest::base_x;
+    const double     d     = sla::ExposureTest::base_y;
+    PartPlate       *plate = p->partplate_list.get_curr_plate();
+    if (plate == nullptr)
+        return false;
+    const BoundingBoxf3 bed  = plate->get_build_volume();
+    const size_t        cols = size_t(std::max(0., std::floor((bed.size().x() + gap) / (w + gap))));
+    const size_t        rows = size_t(std::max(0., std::floor((bed.size().y() + gap) / (d + gap))));
+    if (exposures.size() > cols * rows) {
+        MessageDialog(this,
+                      format_wxstr(_L_PLURAL("Only %1% test plate fits on the build plate. Use fewer exposure times.",
+                                             "Only %1% test plates fit on the build plate. Use fewer exposure times.", cols * rows),
+                                   cols * rows),
+                      _L("Resin exposure test"), wxICON_WARNING | wxOK)
+            .ShowModal();
+        return false;
+    }
+
+    if (new_project(false, false, _L("Resin exposure test")) == wxID_CANCEL)
+        return false;
+    wxGetApp().mainframe->select_tab(TAB_ID_PREPARE);
+    Plater::TakeSnapshot snapshot(this, _u8L("Add resin exposure test"));
+
+    const size_t used_cols = std::min(cols, exposures.size());
+    const size_t used_rows = (exposures.size() + used_cols - 1) / used_cols;
+    const Vec2d  first(bed.center().x() - (double(used_cols) * (w + gap) - gap) / 2. + w / 2.,
+                       bed.center().y() + (double(used_rows) * (d + gap) - gap) / 2. - d / 2.);
+    std::vector<size_t> added;
+    for (size_t i = 0; i < exposures.size(); ++i) {
+        // TRN Name of one plate of the resin exposure test. %1% is its exposure time in seconds.
+        const wxString name = format_wxstr(_L("Exposure test %1% s"), sla::ExposureTest::exposure_label(exposures[i]));
+        sidebar().obj_list()->load_mesh_object(TriangleMesh(sla::ExposureTest::mesh(exposures[i])), name);
+        const size_t idx    = model().objects.size() - 1;
+        ModelObject *object = model().objects[idx];
+        // It prints straight on the build plate, as exposure tests do: supports and a pad would hide the result.
+        object->config.set_key_value("supports_enable", new ConfigOptionBool(false));
+        object->config.set_key_value("pad_enable", new ConfigOptionBool(false));
+        object->config.set_key_value("exposure_time_override", new ConfigOptionFloat(exposures[i]));
+        // Shortest time front left, row by row: load_mesh_object centres the mesh on the instance.
+        const Vec3d offset = object->instances.front()->get_offset();
+        object->instances.front()->set_offset(Vec3d(first.x() + double(i % used_cols) * (w + gap),
+                                                     first.y() - double(i / used_cols) * (d + gap), offset.z()));
+        object->ensure_on_bed();
+        added.push_back(idx);
+    }
+    changed_objects(added);
+    get_notification_manager()->push_notification(
+        NotificationType::CustomNotification, NotificationManager::NotificationLevel::HintNotificationLevel,
+        // TRN Shown after a resin exposure test with several exposure times is added to the plate.
+        _u8L("Each plate prints at the exposure time on its back edge. Compare them with the guide."),
+        // TRN Link in the notification shown after the resin exposure test is added.
+        _u8L("How to read the test"), [this](wxEvtHandler *) {
+            // Not from inside the canvas' render, which runs the notification's link.
+            CallAfter([this]() { show_resin_exposure_guide(); });
+            return true;
+        });
+    return true;
+}
+
 void Plater::show_resin_exposure_guide()
 {
     // TRN The guide to the resin exposure test plate (Calibration > Resin exposure). ".3" is how the plate labels 0.3 mm.
@@ -23427,8 +23493,9 @@ void Plater::show_resin_exposure_guide()
                                "Too short: the thinnest pins and walls are missing, bent or soft. Raise the exposure time.\n"
                                "Too long: the narrowest gaps are closed, and the labels and edges look swollen. Lower the exposure time.\n"
                                "Right: the smallest pin and wall you need stand, and the smallest gap you need is open.\n\n"
-                               "Change the exposure time by about 10% between prints, and note the smallest pin, wall and gap that "
-                               "printed at each time.");
+                               "With several plates, each one printed at the time on its back edge: use the time of the plate "
+                               "that looks right. With one plate, change the exposure time by about 10% between prints, and note "
+                               "the smallest pin, wall and gap that printed at each time.");
     MessageDialog(this, guide, _L("How to read the resin exposure test"), wxOK | wxICON_INFORMATION).ShowModal();
 }
 
