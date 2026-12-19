@@ -158,6 +158,17 @@ export as before. The print time estimate uses the same reduced settings.
 Tilting-vat printers (Elegoo Saturn 4 Ultra, Mars 5 Ultra) peel by tilting the vat, so their resin profile
 stores only a token lift of 0.05 mm.
 
+Every format draws its layers through `create_sla_display_raster` (SL1 through its own copy of the
+same setup), so the printer profile's anti-aliasing settings reach all of them. `sla_antialiasing` off
+thresholds the image (gamma 0); on, the edges are gray, shaped by `gamma_correction`. After drawing, an
+`sla::RasterFilter` (`sla_raster_filter`) box-blurs the image by `sla_image_blur` pixels and scales lit
+pixels into [`sla_min_grey_level`, 255], before the format's encoder sees it; at the defaults it does
+nothing, so older profiles export the same images. The formats then keep as many gray levels as they can
+store (7 bits for CTB and `cxdlpv4`, 4 bits for the Anycubic formats, 3 bits for `goo5`). GOO and
+`cxdlp` also record the settings in their headers. The binary Anycubic versions 516 to 518 write a gray
+level table that lights every gray at full power, as their anti-aliasing level 1 does, so those printers
+print gray edge pixels fully lit.
+
 Formlabs printers print only jobs PreForm prepares, and there is no public layer format for them. Their
 profile hands the models on instead: `PreForm3MFArchive::rasterizes()` is false, so the rasterize step
 draws nothing, and the Formlabs print profile turns supports, pad and hollowing off, since PreForm

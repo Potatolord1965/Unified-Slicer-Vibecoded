@@ -1842,7 +1842,7 @@ static std::vector<std::string> s_Preset_sla_printer_options {
     "absolute_correction",
     "elefant_foot_compensation",
     "elefant_foot_min_width",
-    "gamma_correction",
+    "gamma_correction", "sla_antialiasing", "sla_min_grey_level", "sla_image_blur",
     "min_exposure_time", "max_exposure_time",
     "min_initial_exposure_time", "max_initial_exposure_time", "sla_archive_format",
     // Unified: what a resin printer needs to sit in the same printer list as the FFF ones,

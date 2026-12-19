@@ -244,11 +244,13 @@ void CrealityCXDLPArchive::export_print(const std::string    &fname,
     add_le16(out, 0);     // XY profile compensation value
     out.u8(0);            // Z penetration compensation off
     add_le16(out, 1000);  // Z penetration compensation level
-    out.u8(1);            // anti-aliasing on
-    out.u8(1);            // anti-aliasing minimum gray
-    out.u8(255);          // anti-aliasing maximum gray
-    out.u8(0);            // image blur off
-    out.u8(2);            // image blur level
+    // The anti-aliasing settings the layer images were drawn with (sla_raster_filter()).
+    const sla::RasterFilter filter = sla_raster_filter(m_cfg);
+    out.u8(m_cfg.sla_antialiasing.getBool() ? 1 : 0);                          // anti-aliasing on
+    out.u8(std::max<uint8_t>(filter.min_grey, 1));                             // anti-aliasing minimum gray
+    out.u8(255);                                                               // anti-aliasing maximum gray
+    out.u8(filter.blur_radius > 0 ? 1 : 0);                                    // image blur on
+    out.u8(filter.blur_radius > 0 ? uint8_t(filter.blur_radius) : uint8_t(2)); // image blur level
     out.bytes(PAGE_BREAK, 2);
 
     for (size_t i = 0; i < layer_count; ++i) {
