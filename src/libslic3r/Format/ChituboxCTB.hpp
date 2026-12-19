@@ -20,9 +20,9 @@ namespace Slic3r {
 // newer boards require. The layout follows UVtools' ChituboxFile (AGPLv3).
 class ChituboxCTBArchive : public SLAArchive
 {
+protected:
     SLAPrinterConfig m_cfg;
 
-protected:
     std::unique_ptr<sla::RasterBase> create_raster() const override;
     sla::RasterEncoder               get_encoder() const override;
 

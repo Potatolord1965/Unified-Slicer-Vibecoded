@@ -118,6 +118,23 @@ std::unique_ptr<RasterBase> create_raster_grayscale_aa(
     double                   gamma = 1.0,
     const RasterBase::Trafo &tr    = {});
 
+// Edge softening applied to a finished grayscale layer image, before it is encoded.
+struct RasterFilter {
+    // Each pixel becomes the average of the square of pixels this many pixels around it. 0 for none.
+    int     blur_radius = 0;
+    // Lit pixels are scaled into [min_grey, 255], so that no lit pixel is dimmer than this. 0 for none.
+    uint8_t min_grey    = 0;
+
+    bool empty() const { return blur_radius <= 0 && min_grey == 0; }
+};
+
+// Apply the filter to a one byte per pixel image of width x height pixels, in place.
+void apply_raster_filter(uint8_t *pixels, size_t width, size_t height, const RasterFilter &filter);
+
+// The raster, with the filter applied to its image when it is encoded. Returns the raster as it is when
+// the filter is empty.
+std::unique_ptr<RasterBase> create_filtered_raster(std::unique_ptr<RasterBase> raster, const RasterFilter &filter);
+
 }} // namespace Slic3r::sla
 
 #endif // SLARASTERBASE_HPP

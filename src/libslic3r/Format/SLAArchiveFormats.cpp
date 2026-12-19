@@ -25,6 +25,7 @@
 #include "AnycubicSLA.hpp"
 #include "AnycubicZip.hpp"
 #include "ChituboxCTB.hpp"
+#include "ChituboxCTBEncrypted.hpp"
 #include "CrealityCXDLP.hpp"
 #include "CrealityCXDLPv4.hpp"
 #include "ElegooGOO.hpp"
@@ -67,6 +68,8 @@ std::unique_ptr<SLAArchive> create_sla_archive(SLAArchiveFormat format, const SL
     case slafCXDLP: return std::make_unique<CrealityCXDLPArchive>(cfg);
     case slafCXDLPV4: return std::make_unique<CrealityCXDLPv4Archive>(cfg);
     case slafCTB: return std::make_unique<ChituboxCTBArchive>(cfg);
+    case slafCTBE4: return std::make_unique<ChituboxCTBEncryptedArchive>(cfg, 4);
+    case slafCTBE5: return std::make_unique<ChituboxCTBEncryptedArchive>(cfg, 5);
     case slafPreForm: return std::make_unique<PreForm3MFArchive>(cfg);
     case slafSL1:
     default: return std::make_unique<SL1Archive>(cfg);
@@ -88,7 +91,9 @@ std::string sla_archive_extension(SLAArchiveFormat format)
     case slafGOO5: return ".goo";
     case slafPMSQ: return ".pmsq";
     case slafCXDLP: return ".cxdlp";
-    case slafCTB: return ".ctb";
+    case slafCTB:
+    case slafCTBE4:
+    case slafCTBE5: return ".ctb";
     case slafPWMA: return ".pwma";
     case slafPM3: return ".pm3";
     case slafPM3M: return ".pm3m";
@@ -145,8 +150,23 @@ std::unique_ptr<sla::RasterBase> create_sla_display_raster(const SLAPrinterConfi
         std::swap(pw, ph);
     }
 
-    return sla::create_raster_grayscale_aa(sla::Resolution{pw, ph}, sla::PixelDim{w / pw, h / ph}, cfg.gamma_correction.getFloat(),
-                                           sla::RasterBase::Trafo{orientation, mirror});
+    return sla::create_filtered_raster(sla::create_raster_grayscale_aa(sla::Resolution{pw, ph}, sla::PixelDim{w / pw, h / ph},
+                                                                       sla_raster_gamma(cfg), sla::RasterBase::Trafo{orientation, mirror}),
+                                       sla_raster_filter(cfg));
+}
+
+double sla_raster_gamma(const SLAPrinterConfig &cfg)
+{
+    // A gamma of zero thresholds the image, which turns anti-aliasing off.
+    return cfg.sla_antialiasing.getBool() ? cfg.gamma_correction.getFloat() : 0.;
+}
+
+sla::RasterFilter sla_raster_filter(const SLAPrinterConfig &cfg)
+{
+    sla::RasterFilter filter;
+    filter.blur_radius = std::clamp(cfg.sla_image_blur.getInt(), 0, 10);
+    filter.min_grey    = uint8_t(std::clamp(cfg.sla_min_grey_level.getInt(), 0, 254));
+    return filter;
 }
 
 MSLAPrintSettings msla_print_settings(const SLAPrint &print, size_t layer_count)
@@ -200,7 +220,8 @@ MSLAPrintSettings msla_print_settings(const SLAPrint &print, size_t layer_count)
     s.retract2_speed       = std::max(f("retract_speed2"), 1.f);
     const SLAArchiveFormat format = print.printer_config().sla_archive_format.value;
     // The formats that store a second motion stage and the waits after exposure and lift.
-    const bool full_motion = format == slafGOO || format == slafGOO5 || format == slafCXDLPV4 || is_anycubic_zip(format);
+    const bool full_motion = format == slafGOO || format == slafGOO5 || format == slafCXDLPV4 || format == slafCTBE4 ||
+                             format == slafCTBE5 || is_anycubic_zip(format);
     if (!full_motion) {
         // The others lift the whole distance at the first stage's speed.
         s.lift_mm += s.lift2_mm;

@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -19,10 +20,14 @@
 #include "libslic3r/Format/AnycubicSLA.hpp"
 #include "libslic3r/Format/AnycubicZip.hpp"
 #include "libslic3r/Format/ChituboxCTB.hpp"
+#include "libslic3r/Format/ChituboxCTBEncrypted.hpp"
 #include "libslic3r/Format/CrealityCXDLP.hpp"
 #include "libslic3r/Format/CrealityCXDLPv4.hpp"
 #include "libslic3r/Format/ElegooGOO.hpp"
 #include "libslic3r/Format/SLAArchiveFormats.hpp"
+#include "libslic3r/ExPolygon.hpp"
+#include "libslic3r/Polygon.hpp"
+#include "libslic3r/SLA/RasterBase.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/SLAPrint.hpp"
@@ -34,6 +39,12 @@
 using namespace Slic3r;
 
 namespace {
+
+// The encrypted CTB signature: the SHA-256 hash of checksum 0xCAFEBABE, AES encrypted under Chitubox's key,
+// computed with another implementation (Python's cryptography).
+const std::vector<uint8_t> CTB_SIGNATURE = {0x05, 0xA3, 0x72, 0x41, 0x6A, 0xDC, 0x7B, 0x35, 0xCD, 0x50, 0x8A,
+                                            0xB1, 0x0A, 0xC3, 0x6B, 0xC4, 0x51, 0xE6, 0x40, 0xED, 0x11, 0x76,
+                                            0x02, 0x20, 0xBE, 0x73, 0xBF, 0x8D, 0x96, 0x2C, 0xAE, 0xD6};
 
 // Decodes the black, white and gray runs goo_encode_layer writes.
 std::vector<uint8_t> goo_decode(const std::vector<uint8_t> &rle)
@@ -196,6 +207,18 @@ TEST_CASE("CTB layer encoding round-trips", "[sla_archive]")
     CHECK(data == rle);
 }
 
+TEST_CASE("Encrypted CTB uses Chitubox's AES key", "[sla_archive]")
+{
+    const std::vector<uint8_t> expected = CTB_SIGNATURE;
+    std::vector<uint8_t>       data     = expected;
+    ctb_aes_crypt(data, false);
+    CHECK(data != expected);
+    ctb_aes_crypt(data, true);
+    CHECK(data == expected);
+    std::vector<uint8_t> odd(17);
+    CHECK_THROWS(ctb_aes_crypt(odd, true));
+}
+
 TEST_CASE("GOO V5 layer partitions round-trip", "[sla_archive]")
 {
     const size_t         w = 300, h = 200;
@@ -286,6 +309,126 @@ TEST_CASE("Anycubic layers count their lit pixels", "[sla_archive]")
     CHECK(anycubic_lit_pixels(rle.data(), rle.size()) == 261);
 }
 
+namespace {
+
+// The layer image a raster of the printer's display draws for the polygon, as the encoder gets it.
+std::vector<uint8_t> draw_display_raster(const SLAPrinterConfig &cfg, const ExPolygon &poly)
+{
+    std::unique_ptr<sla::RasterBase> raster = create_sla_display_raster(cfg);
+    raster->draw(poly);
+    std::vector<uint8_t> pixels;
+    raster->encode([&pixels](const void *ptr, size_t w, size_t h, size_t num_components) {
+        const auto *src = static_cast<const uint8_t *>(ptr);
+        pixels.assign(src, src + w * h * num_components);
+        return sla::EncodedRaster{};
+    });
+    return pixels;
+}
+
+// A box blur done the plain way, rows then columns, each rounded as apply_raster_filter rounds.
+std::vector<uint8_t> reference_blur(const std::vector<uint8_t> &in, int w, int h, int r)
+{
+    const int div = 2 * r + 1;
+    auto      at  = [w, h](const std::vector<uint8_t> &img, int x, int y) { return x < 0 || y < 0 || x >= w || y >= h ? 0 : int(img[y * w + x]); };
+    std::vector<uint8_t> rows(in.size()), out(in.size());
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            int sum = 0;
+            for (int d = -r; d <= r; ++d)
+                sum += at(in, x + d, y);
+            rows[y * w + x] = uint8_t((sum + div / 2) / div);
+        }
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            int sum = 0;
+            for (int d = -r; d <= r; ++d)
+                sum += at(rows, x, y + d);
+            out[y * w + x] = uint8_t((sum + div / 2) / div);
+        }
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("Image blur averages each pixel with its neighbors", "[sla_archive]")
+{
+    SECTION("A lit pixel spreads over the square around it") {
+        std::vector<uint8_t> img(5 * 5, 0);
+        img[2 * 5 + 2] = 255;
+        sla::RasterFilter filter;
+        filter.blur_radius = 1;
+        sla::apply_raster_filter(img.data(), 5, 5, filter);
+        for (int y = 0; y < 5; ++y)
+            for (int x = 0; x < 5; ++x)
+                CHECK(int(img[y * 5 + x]) == (std::abs(x - 2) <= 1 && std::abs(y - 2) <= 1 ? 28 : 0));
+    }
+    SECTION("It matches a plain box blur") {
+        const int            w = 37, h = 23;
+        std::vector<uint8_t> img(w * h);
+        uint32_t             seed = 12345;
+        for (uint8_t &v : img) {
+            seed = seed * 1103515245u + 12345u;
+            v    = (seed >> 16) % 3 == 0 ? 0 : uint8_t(seed >> 8);
+        }
+        for (int r : {1, 2, 3, 10, 40}) {
+            std::vector<uint8_t> blurred = img;
+            sla::RasterFilter    filter;
+            filter.blur_radius = r;
+            sla::apply_raster_filter(blurred.data(), w, h, filter);
+            CHECK(blurred == reference_blur(img, w, h, r));
+        }
+    }
+}
+
+TEST_CASE("Minimum gray level scales lit pixels up from it", "[sla_archive]")
+{
+    std::vector<uint8_t> img(256);
+    for (int v = 0; v < 256; ++v)
+        img[v] = uint8_t(v);
+    sla::RasterFilter filter;
+    filter.min_grey = 100;
+    sla::apply_raster_filter(img.data(), 256, 1, filter);
+    CHECK(img[0] == 0);
+    CHECK(img[1] == 101);
+    CHECK(img[255] == 255);
+    CHECK(std::is_sorted(img.begin(), img.end()));
+    CHECK(std::all_of(img.begin() + 1, img.end(), [](uint8_t v) { return v >= 100; }));
+}
+
+TEST_CASE("Anti-aliasing settings shape the display raster", "[sla_archive]")
+{
+    SLAPrinterConfig cfg;
+    cfg.display_width.value    = 20.;
+    cfg.display_height.value   = 20.;
+    cfg.display_pixels_x.value = 20;
+    cfg.display_pixels_y.value = 20;
+    // A triangle, whose slanted edge crosses pixels partly.
+    const ExPolygon triangle(Polygon::new_scale({{3., 3.}, {16., 3.}, {3., 16.}}));
+    auto is_gray = [](uint8_t v) { return v != 0 && v != 255; };
+
+    // The defaults draw as before: anti-aliased, no blur, grays as drawn.
+    CHECK(cfg.sla_antialiasing.value);
+    CHECK(sla_raster_filter(cfg).empty());
+    const std::vector<uint8_t> aa = draw_display_raster(cfg, triangle);
+    CHECK(std::any_of(aa.begin(), aa.end(), is_gray));
+
+    cfg.sla_antialiasing.value = false;
+    const std::vector<uint8_t> sharp = draw_display_raster(cfg, triangle);
+    CHECK(std::none_of(sharp.begin(), sharp.end(), is_gray));
+    CHECK(std::count(sharp.begin(), sharp.end(), uint8_t(255)) > 0);
+
+    cfg.sla_antialiasing.value   = true;
+    cfg.sla_min_grey_level.value = 120;
+    const std::vector<uint8_t> raised = draw_display_raster(cfg, triangle);
+    CHECK(std::all_of(raised.begin(), raised.end(), [](uint8_t v) { return v == 0 || v >= 120; }));
+    CHECK(std::any_of(raised.begin(), raised.end(), is_gray));
+
+    cfg.sla_min_grey_level.value = 0;
+    cfg.sla_image_blur.value     = 2;
+    const std::vector<uint8_t> blurred = draw_display_raster(cfg, triangle);
+    CHECK(std::count_if(blurred.begin(), blurred.end(), is_gray) > std::count_if(aa.begin(), aa.end(), is_gray));
+}
+
 TEST_CASE("Resin print files get their format's extension", "[sla_archive]")
 {
     CHECK(sla_archive_fix_extension("cube.sl1", slafGOO) == "cube.goo");
@@ -304,6 +447,7 @@ TEST_CASE("Resin print files get their format's extension", "[sla_archive]")
     CHECK(sla_archive_fix_extension("cube.sl1", slafPP1M) == "cube.pp1m");
     CHECK(sla_archive_fix_extension("cube.3mf", slafPreForm) == "cube.preform.3mf");
     CHECK(sla_archive_fix_extension("cube.preform.3mf", slafPreForm) == "cube.preform.3mf");
+    CHECK(sla_archive_fix_extension("cube.sl1", slafCTBE5) == "cube.ctb");
 }
 
 TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
@@ -328,7 +472,7 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
     const auto dir = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path();
     boost::filesystem::create_directories(dir);
 
-    for (SLAArchiveFormat format : {slafSL1, slafPWMX, slafPMSQ, slafPWMB, slafPM3N, slafPM5S, slafGOO, slafCXDLP, slafCXDLPV4, slafCTB, slafGOO5, slafPM4N, slafPM7, slafPWSZ}) {
+    for (SLAArchiveFormat format : {slafSL1, slafPWMX, slafPMSQ, slafPWMB, slafPM3N, slafPM5S, slafGOO, slafCXDLP, slafCXDLPV4, slafCTB, slafGOO5, slafPM4N, slafPM7, slafPWSZ, slafCTBE4, slafCTBE5}) {
         config.set_key_value("sla_archive_format", new ConfigOptionEnum<SLAArchiveFormat>(format));
         SLAPrint print;
         print.apply(model, config);
@@ -443,6 +587,75 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
                 if (i + 1 == layers)
                     CHECK(address + size == data.size());
             }
+        }
+        else if (format == slafCTBE4 || format == slafCTBE5) {
+            auto u32 = [](const std::vector<uint8_t> &d, size_t at) { return uint32_t(d[at]) | uint32_t(d[at + 1]) << 8 | uint32_t(d[at + 2]) << 16 | uint32_t(d[at + 3]) << 24; };
+            const uint32_t version = format == slafCTBE4 ? 4 : 5;
+            CHECK(u32(data, 0) == 0x12FD0107);
+            CHECK(u32(data, 4) == 288);
+            CHECK(u32(data, 8) == 48);
+            CHECK(u32(data, 16) == version);
+            // The settings decrypt into the print's.
+            std::vector<uint8_t> settings(data.begin() + 48, data.begin() + 48 + 288);
+            ctb_aes_crypt(settings, false);
+            CHECK(u32(settings, 0) == 0xCAFEBABE);
+            CHECK(u32(settings, 4) == 0);
+            CHECK(u32(settings, 56) == 240);
+            CHECK(u32(settings, 60) == 160);
+            const uint32_t layers = u32(settings, 64);
+            REQUIRE(layers == print.print_layers().size());
+            CHECK(u32(settings, 244) == layers - 1);
+            const uint32_t key = u32(settings, 128);
+            CHECK(key != 0);
+            // Previews 400x300 and 200x125, each a 16-byte record pointing at the data right after it.
+            const uint32_t large = u32(settings, 68), small = u32(settings, 72);
+            CHECK(large == 48 + 288);
+            CHECK(u32(data, large) == 400);
+            CHECK(u32(data, large + 8) == large + 16);
+            CHECK(small == large + 16 + u32(data, large + 12));
+            CHECK(u32(data, small) == 200);
+            // The machine name, then the 320-byte disclaimer and, in version 5, the resin parameters.
+            const uint32_t machine = u32(settings, 160);
+            CHECK(machine == small + 16 + u32(data, small + 12));
+            const uint32_t disclaimer = u32(settings, 264);
+            CHECK(disclaimer == machine + u32(settings, 164));
+            CHECK(u32(settings, 268) == 320);
+            CHECK(std::string(data.begin() + disclaimer, data.begin() + disclaimer + 13) == "Layout and re");
+            const uint32_t resin = u32(settings, 276);
+            uint32_t       pointers = disclaimer + 320;
+            if (version == 5) {
+                REQUIRE(resin == pointers);
+                pointers = resin + 40 + u32(data, resin + 12) + u32(data, resin + 20) + u32(data, resin + 28);
+                CHECK(u32(data, resin + 8) + u32(data, resin + 28) == pointers); // the machine name comes last
+            } else
+                CHECK(resin == 0);
+            CHECK(u32(settings, 8) == pointers);
+            // Each pointer leads to an 88-byte layer record followed by its data, which unscrambles into a
+            // full image; the layers follow each other.
+            uint32_t address = pointers + 16 * layers;
+            for (uint32_t i = 0; i < layers; ++i) {
+                CHECK(u32(data, pointers + 16 * i) == address);
+                CHECK(u32(data, pointers + 16 * i + 4) == 0);
+                CHECK(u32(data, pointers + 16 * i + 8) == 88);
+                CHECK(u32(data, address) == 88);
+                CHECK(u32(data, address + 16) == address + 88);
+                CHECK(u32(data, address + 36) == 0); // not AES encrypted
+                const uint32_t size = u32(data, address + 24);
+                std::vector<uint8_t> rle(data.begin() + address + 88, data.begin() + address + 88 + size);
+                ctb_crypt_layer(key, i, rle);
+                CHECK(ctb_decode(rle).size() == 240 * 160);
+                address += 88 + size;
+            }
+            // Version 5's eight extra bytes, then the signature the header points at and four closing bytes.
+            if (version == 5) {
+                CHECK(u32(data, address) == 0x422052FA);
+                address += 8;
+            }
+            CHECK(u32(data, 24) == address);
+            REQUIRE(u32(data, 20) == 32);
+            CHECK(std::vector<uint8_t>(data.begin() + address, data.begin() + address + 32) == CTB_SIGNATURE);
+            REQUIRE(address + 32 + 4 == data.size());
+            CHECK(u32(data, address + 32) == 0x6D4232B3);
         }
         else if (is_anycubic_zip(format)) {
             // A zip holding the settings, the layer table, the scene and one image per layer.
@@ -731,6 +944,12 @@ TEST_CASE("Two-stage motion and waits reach the formats that store them", "[sla_
     CHECK(cxdlpv4.lift2(false) == Catch::Approx(4.f));
     CHECK(cxdlpv4.retract2(false) == Catch::Approx(1.f));
     CHECK(cxdlpv4.off_time_s(false) == Catch::Approx(goo.off_time_s(false)));
+
+    // So does encrypted CTB.
+    const MSLAPrintSettings ctbe = settings(slafCTBE5);
+    CHECK(ctbe.lift2(false) == Catch::Approx(4.f));
+    CHECK(ctbe.retract2(false) == Catch::Approx(1.f));
+    CHECK(ctbe.off_time_s(false) == Catch::Approx(goo.off_time_s(false)));
 
     // A format without a second stage lifts the whole way at the first speed, and CTB keeps the waits in its
     // light-off delay.

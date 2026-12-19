@@ -1,6 +1,6 @@
 {
 	"name": "Elegoo",
-	"version": "02.04.00.19",
+	"version": "02.04.00.20",
 	"force_update": "0",
 	"description": "Elegoo configurations",
 	"machine_model_list": [
@@ -21,8 +21,16 @@
 			"sub_path": "machine/ECC2/Elegoo Centauri Carbon 2.json"
 		},
 		{
+			"name": "Elegoo Jupiter",
+			"sub_path": "machine/Elegoo Jupiter.json"
+		},
+		{
 			"name": "Elegoo Jupiter 2",
 			"sub_path": "machine/Elegoo Jupiter 2.json"
+		},
+		{
+			"name": "Elegoo Mars 3",
+			"sub_path": "machine/Elegoo Mars 3.json"
 		},
 		{
 			"name": "Elegoo Mars 4",
@@ -109,6 +117,10 @@
 			"sub_path": "machine/Elegoo Saturn.json"
 		},
 		{
+			"name": "Elegoo Saturn 2",
+			"sub_path": "machine/Elegoo Saturn 2.json"
+		},
+		{
 			"name": "Elegoo Saturn 3",
 			"sub_path": "machine/Elegoo Saturn 3.json"
 		},
@@ -127,6 +139,14 @@
 		{
 			"name": "Elegoo Saturn 4 Ultra 16K",
 			"sub_path": "machine/Elegoo Saturn 4 Ultra 16K.json"
+		},
+		{
+			"name": "Elegoo Saturn 8K",
+			"sub_path": "machine/Elegoo Saturn 8K.json"
+		},
+		{
+			"name": "Elegoo Saturn S",
+			"sub_path": "machine/Elegoo Saturn S.json"
 		}
 	],
 	"process_list": [
@@ -2599,6 +2619,14 @@
 			"sub_path": "machine/Elegoo Jupiter 2 resin.json"
 		},
 		{
+			"name": "Elegoo Jupiter resin",
+			"sub_path": "machine/Elegoo Jupiter resin.json"
+		},
+		{
+			"name": "Elegoo Mars 3 resin",
+			"sub_path": "machine/Elegoo Mars 3 resin.json"
+		},
+		{
 			"name": "Elegoo Mars 4 DLP resin",
 			"sub_path": "machine/Elegoo Mars 4 DLP resin.json"
 		},
@@ -2623,6 +2651,10 @@
 			"sub_path": "machine/Elegoo Mars 5 resin.json"
 		},
 		{
+			"name": "Elegoo Saturn 2 resin",
+			"sub_path": "machine/Elegoo Saturn 2 resin.json"
+		},
+		{
 			"name": "Elegoo Saturn 3 Ultra resin",
 			"sub_path": "machine/Elegoo Saturn 3 Ultra resin.json"
 		},
@@ -2641,6 +2673,14 @@
 		{
 			"name": "Elegoo Saturn 4 resin",
 			"sub_path": "machine/Elegoo Saturn 4 resin.json"
+		},
+		{
+			"name": "Elegoo Saturn 8K resin",
+			"sub_path": "machine/Elegoo Saturn 8K resin.json"
+		},
+		{
+			"name": "Elegoo Saturn S resin",
+			"sub_path": "machine/Elegoo Saturn S resin.json"
 		},
 		{
 			"name": "Elegoo Saturn resin",

@@ -1,6 +1,6 @@
 {
 	"name": "Phrozen",
-	"version": "02.04.00.08",
+	"version": "02.04.00.09",
 	"force_update": "0",
 	"description": "Phrozen configurations",
 	"machine_model_list": [
@@ -13,12 +13,28 @@
 			"sub_path": "machine/Phrozen Sonic 4K.json"
 		},
 		{
+			"name": "Phrozen Sonic Mega 8K",
+			"sub_path": "machine/Phrozen Sonic Mega 8K.json"
+		},
+		{
 			"name": "Phrozen Sonic Mighty 4K",
 			"sub_path": "machine/Phrozen Sonic Mighty 4K.json"
 		},
 		{
+			"name": "Phrozen Sonic Mighty 8K",
+			"sub_path": "machine/Phrozen Sonic Mighty 8K.json"
+		},
+		{
+			"name": "Phrozen Sonic Mighty Revo",
+			"sub_path": "machine/Phrozen Sonic Mighty Revo.json"
+		},
+		{
 			"name": "Phrozen Sonic Mini 4K",
 			"sub_path": "machine/Phrozen Sonic Mini 4K.json"
+		},
+		{
+			"name": "Phrozen Sonic Mini 8K",
+			"sub_path": "machine/Phrozen Sonic Mini 8K.json"
 		},
 		{
 			"name": "Phrozen Sonic Mini 8K S",
@@ -91,8 +107,20 @@
 			"sub_path": "machine/Phrozen Sonic 4K resin.json"
 		},
 		{
+			"name": "Phrozen Sonic Mega 8K resin",
+			"sub_path": "machine/Phrozen Sonic Mega 8K resin.json"
+		},
+		{
 			"name": "Phrozen Sonic Mighty 4K resin",
 			"sub_path": "machine/Phrozen Sonic Mighty 4K resin.json"
+		},
+		{
+			"name": "Phrozen Sonic Mighty 8K resin",
+			"sub_path": "machine/Phrozen Sonic Mighty 8K resin.json"
+		},
+		{
+			"name": "Phrozen Sonic Mighty Revo resin",
+			"sub_path": "machine/Phrozen Sonic Mighty Revo resin.json"
 		},
 		{
 			"name": "Phrozen Sonic Mini 4K resin",
@@ -101,6 +129,10 @@
 		{
 			"name": "Phrozen Sonic Mini 8K S resin",
 			"sub_path": "machine/Phrozen Sonic Mini 8K S resin.json"
+		},
+		{
+			"name": "Phrozen Sonic Mini 8K resin",
+			"sub_path": "machine/Phrozen Sonic Mini 8K resin.json"
 		}
 	],
 	"sla_print_list": [

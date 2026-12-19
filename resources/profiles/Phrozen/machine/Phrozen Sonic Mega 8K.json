@@ -1,0 +1,11 @@
+{
+	"type": "machine_model",
+	"name": "Phrozen Sonic Mega 8K",
+	"model_id": "SONICMEGA8K",
+	"nozzle_diameter": "default",
+	"machine_tech": "SLA",
+	"family": "Phrozen",
+	"bed_model": "",
+	"bed_texture": "",
+	"default_materials": "Generic Standard Resin @PHROZEN CTB"
+}

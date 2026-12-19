@@ -167,9 +167,9 @@ size_t write_goo_header(MSLABuffer              &out,
     out.text(machine, 32);
     out.text("DLP", 32);
     out.text(projectname, 32);
-    out.u16(8); // anti-aliasing level
-    out.u16(1); // grey level
-    out.u16(0); // blur level
+    out.u16(cfg.sla_antialiasing.getBool() ? 8 : 1);       // anti-aliasing level
+    out.u16(1);                                            // grey level
+    out.u16(uint16_t(sla_raster_filter(cfg).blur_radius)); // blur level
     write_rgb565_thumbnail(out, thumbnails, SMALL_PREVIEW, SMALL_PREVIEW);
     out.bytes(DELIMITER, 2);
     write_rgb565_thumbnail(out, thumbnails, BIG_PREVIEW, BIG_PREVIEW);
