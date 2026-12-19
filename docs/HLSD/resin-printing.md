@@ -219,6 +219,25 @@ Each resin needs its exposure time found by test prints. Calibration > Resin exp
 features getting larger from left to right, each with its size in millimetres raised in front of it in
 seven-segment digits (".3" for 0.3 mm). Too short an exposure loses the thin pins and walls; too long
 closes the gaps. Calibration > How to read the resin exposure test, also linked from the notification
-shown when the test is added, explains this. The object prints on the build plate (its own `supports_enable` and `pad_enable` are off),
-one exposure per print, and the user adjusts the resin profile's exposure between prints. The FDM
-calibrations in that menu are disabled while a resin printer is selected.
+shown when the test is added, explains this. The object prints on the build plate (its own `supports_enable` and `pad_enable` are off).
+The FDM calibrations in that menu are disabled while a resin printer is selected.
+
+### Several exposure times in one print
+
+When the printer's print file stores each layer's exposure (`SLAArchive::stores_layer_exposures()`: GOO,
+GOO5 and CTB), Calibration > Resin exposure opens a dialog like the FDM temperature tower's: presets of
+five times around the selected resin's exposure (±20% or ±40%) fill editable shortest time, longest time
+and step fields. A new project gets one test plate per time, each with its time in seconds raised on its
+back edge and the per-object option `exposure_time_override` set to it. Other print files have one
+exposure for all layers, so the command adds a single plate and the user changes the resin's time between
+prints.
+
+`exposure_time_override` (object settings only; 0 uses the material's time) drives the print. Above the
+bottom layers, `split_layers_by_exposure()` in the rasterize step splits every print layer whose islands
+belong to objects with different times into one raster layer per time, shortest first, each holding only
+that time's islands, at the same height. This is the "multiple exposures" method of UVtools' exposure
+finder: exposures are not cumulative, each sub-layer gets its full time. Every sub-layer keeps the full
+lift, so the plate peels between them. Bottom layers are never split and use the bottom exposure. The
+writers take each layer's time and height from `MSLAPrintSettings::exposure()` and `layer_z()` and set the
+format's per-layer-settings flag only when the print has sub-layers. With a print file that cannot store
+per-layer times, the override is ignored and a warning says so.

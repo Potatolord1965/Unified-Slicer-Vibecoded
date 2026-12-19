@@ -87,6 +87,7 @@ class FilamentGroupPopup;
 class PA_Calibration_Dlg;
 class FlowRateCalibrationDialog;
 class Temp_Calibration_Dlg;
+class ResinExposure_Test_Dlg;
 class MaxVolumetricSpeed_Test_Dlg;
 class VFA_Test_Dlg;
 class Retraction_Test_Dlg;
@@ -514,6 +515,7 @@ public:
     PA_Calibration_Dlg* m_pa_calib_dlg{ nullptr };
     FlowRateCalibrationDialog* m_flow_rate_calib_dlg{ nullptr };
     Temp_Calibration_Dlg* m_temp_calib_dlg{ nullptr };
+    ResinExposure_Test_Dlg* m_resin_exposure_dlg{ nullptr };
     MaxVolumetricSpeed_Test_Dlg* m_vol_test_dlg { nullptr };
     VFA_Test_Dlg* m_vfa_test_dlg { nullptr };
     Retraction_Test_Dlg* m_retraction_calib_dlg{ nullptr };

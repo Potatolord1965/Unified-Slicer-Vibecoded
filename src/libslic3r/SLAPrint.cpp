@@ -530,6 +530,7 @@ SLAPrint::ApplyStatus SLAPrint::apply(const Model &model, DynamicPrintConfig con
 
     if(m_objects.empty()) {
         m_printer_input = {};
+        m_raster_layers = {};
         m_print_statistics = {};
     }
 
@@ -899,7 +900,6 @@ bool SLAPrint::invalidate_state_by_config_options(const std::vector<t_config_opt
         "bottle_weight",
         "material_density",
         // Motion settings, which only the vendor archive formats write at export.
-        "bottom_layer_count",
         "lift_distance",
         "lift_speed",
         "bottom_lift_distance",
@@ -921,7 +921,10 @@ bool SLAPrint::invalidate_state_by_config_options(const std::vector<t_config_opt
     bool invalidated = false;
 
     for (const t_config_option_key &opt_key : opt_keys) {
-        if (steps_rasterize.find(opt_key) != steps_rasterize.end()) {
+        if (opt_key == "bottom_layer_count") {
+            // The bottom layers are never split by exposure time (SLAPrint::raster_layers()).
+            steps.emplace_back(slapsRasterize);
+        } else if (steps_rasterize.find(opt_key) != steps_rasterize.end()) {
             // These options only affect the final rasterization, or they are just notes without influence on the output,
             // so there is nothing to invalidate.
             steps.emplace_back(slapsMergeSlicesAndEval);
@@ -1035,6 +1038,9 @@ bool SLAPrintObject::invalidate_state_by_config_options(const std::vector<t_conf
             || opt_key == "pad_object_connector_penetration"
             ) {
             steps.emplace_back(slaposPad);
+        } else if (opt_key == "exposure_time_override") {
+            // Only how the layers are split into exposures changes.
+            invalidated |= m_print->invalidate_step(slapsMergeSlicesAndEval);
         } else {
             // All keys should be covered.
             assert(false);

@@ -60,6 +60,8 @@ public:
     void slice_supports(SLAPrintObject& po);
     
     void merge_slices_and_eval_stats();
+    // Fills SLAPrint::m_raster_layers for objects with their own exposure time.
+    void split_layers_by_exposure();
     void rasterize();
     
     void execute(SLAPrintObjectStep step, SLAPrintObject &obj);

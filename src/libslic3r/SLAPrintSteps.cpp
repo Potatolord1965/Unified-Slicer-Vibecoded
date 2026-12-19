@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cmath>
+#include <iterator>
+#include <map>
 #include <mutex>
 #include <exception>
 #include <numeric>
@@ -886,6 +888,7 @@ void SLAPrint::Steps::initialize_printer_input()
 
     // clear the rasterizer input
     printer_input.clear();
+    m_print->m_raster_layers.clear();
 
     size_t mx = 0;
     for(SLAPrintObject * o : m_print->m_objects) {
@@ -1102,9 +1105,56 @@ void SLAPrint::Steps::merge_slices_and_eval_stats() {
 }
 
 // Rasterizing the model objects, and their supports
+void SLAPrint::Steps::split_layers_by_exposure()
+{
+    std::vector<RasterLayer> &out   = m_print->m_raster_layers;
+    const auto               &input = m_print->m_printer_input;
+    out.clear();
+
+    auto own_time = [](const SLAPrintObject &po) { return std::max(float(po.config().exposure_time_override.getFloat()), 0.f); };
+    if (std::none_of(m_print->m_objects.begin(), m_print->m_objects.end(), [&own_time](const SLAPrintObject *po) { return own_time(*po) > 0.f; }))
+        return;
+    if (!m_print->m_printer->stores_layer_exposures()) {
+        m_print->active_step_add_warning(PrintStateBase::WarningLevel::NON_CRITICAL,
+            L("Some objects have their own exposure time, but this printer's print file stores one exposure time for "
+              "all layers. Every object prints at the material's exposure time."));
+        return;
+    }
+
+    const float  material_s = float(m_print->m_material_config.exposure_time.getFloat());
+    const size_t bottom     = size_t(std::max(m_print->m_material_config.bottom_layer_count.getInt(), 0));
+    out.reserve(input.size());
+    for (size_t i = 0; i < input.size(); ++i) {
+        // The bottom layers all print at the bottom exposure time.
+        if (i < bottom) {
+            out.push_back({i, 0.f, {}});
+            continue;
+        }
+        // The layer's areas by the exposure time of their object, 0 for the material's.
+        std::map<float, ExPolygons> by_time;
+        for (const SliceRecord &record : input[i].slices()) {
+            ExPolygons &areas = by_time[own_time(*record.print_obj())];
+            append(areas, get_all_polygons(record, soModel));
+            append(areas, get_all_polygons(record, soSupport));
+        }
+        if (by_time.size() < 2) {
+            out.push_back({i, by_time.empty() ? 0.f : by_time.begin()->first, {}});
+            continue;
+        }
+        // Shortest first, one layer per time at this height.
+        std::vector<std::pair<float, ExPolygons>> times(std::make_move_iterator(by_time.begin()), std::make_move_iterator(by_time.end()));
+        auto seconds = [material_s](float own) { return own > 0.f ? own : material_s; };
+        std::stable_sort(times.begin(), times.end(), [&seconds](const auto &a, const auto &b) { return seconds(a.first) < seconds(b.first); });
+        for (auto &[own, areas] : times)
+            out.push_back({i, own, union_ex(areas)});
+    }
+}
+
 void SLAPrint::Steps::rasterize()
 {
     if(canceled() || !m_print->m_printer || !m_print->m_printer->rasterizes()) return;
+
+    split_layers_by_exposure();
 
     // coefficient to map the rasterization state (0-99) to the allocated
     // portion (slot) of the process state
@@ -1116,7 +1166,7 @@ void SLAPrint::Steps::rasterize()
     // pst: previous state
     double pst = current_status();
 
-    double increment = (slot * sd) / m_print->m_printer_input.size();
+    double increment = (slot * sd) / m_print->raster_layer_count();
     double dstatus = current_status();
 
     sla::ccr::SpinningMutex slck;
@@ -1127,10 +1177,13 @@ void SLAPrint::Steps::rasterize()
         [this, &slck, increment, &dstatus, &pst]
         (sla::RasterBase& raster, size_t idx)
     {
-        PrintLayer& printlayer = m_print->m_printer_input[idx];
         if(canceled()) return;
 
-        for (const ExPolygon& poly : printlayer.transformed_slices())
+        const std::vector<RasterLayer> &split = m_print->m_raster_layers;
+        const ExPolygons &slices = split.empty()               ? m_print->m_printer_input[idx].transformed_slices() :
+                                   split[idx].slices.empty()   ? m_print->m_printer_input[split[idx].print_layer].transformed_slices() :
+                                                                 split[idx].slices;
+        for (const ExPolygon& poly : slices)
             raster.draw(poly);
 
         // Status indication guarded with the spinlock
@@ -1149,7 +1202,7 @@ void SLAPrint::Steps::rasterize()
     if(canceled()) return;
 
     // Print all the layers in parallel
-    m_print->m_printer->draw_layers(m_print->m_printer_input.size(), lvlfn,
+    m_print->m_printer->draw_layers(m_print->raster_layer_count(), lvlfn,
                                     [this]() { return canceled(); }, ex_tbb);
 }
 

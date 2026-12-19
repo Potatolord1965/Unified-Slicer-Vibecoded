@@ -270,7 +270,8 @@ void ChituboxCTBArchive::export_print(const std::string    &fname,
     out.u32(uint32_t(machine.size()));
     out.u8(0x0F); // anti-aliasing flag
     out.u16(0);
-    out.u8(0); // per-layer settings off
+    // Per-layer settings, for layers with their own exposure time: UVtools writes the version times 0x10.
+    out.u8(s.has_layer_exposures() ? uint8_t(VERSION * 0x10) : uint8_t(0));
     out.u32(uint32_t(std::chrono::duration_cast<std::chrono::minutes>(std::chrono::system_clock::now().time_since_epoch()).count()));
     out.u32(1);          // anti-aliasing level
     out.u32(0x01090000); // Chitubox version the layout matches
@@ -296,7 +297,7 @@ void ChituboxCTBArchive::export_print(const std::string    &fname,
 
         MSLABuffer def(false);
         def.f32(s.layer_z(i));
-        def.f32(bottom ? s.bottom_exposure_s : s.exposure_s);
+        def.f32(s.exposure(i));
         def.f32(bottom ? bottom_light_off : light_off);
         def.u32(uint32_t(out.size() + LAYER_DEF_EX_SIZE)); // data address
         def.u32(uint32_t(data.size()));

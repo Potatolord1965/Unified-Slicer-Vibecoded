@@ -81,7 +81,18 @@ void add_label(indexed_triangle_set &out, const std::string &text, double x_cent
 
 } // namespace
 
-indexed_triangle_set ExposureTest::mesh()
+std::string ExposureTest::exposure_label(double exposure_s)
+{
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%.2f", exposure_s);
+    std::string s(buf);
+    s.erase(s.find_last_not_of('0') + 1);
+    if (!s.empty() && s.back() == '.')
+        s.pop_back();
+    return s;
+}
+
+indexed_triangle_set ExposureTest::mesh(double exposure_s)
 {
     // The features sink into the base, so that no face of theirs lies in the base's top face.
     constexpr double sink    = 0.5;
@@ -117,6 +128,9 @@ indexed_triangle_set ExposureTest::mesh()
         add_label(out, size_label(wall_widths[i]), x_first + pitch * double(i), 4.95, label_z, label_h);
     for (size_t i = 0; i < gap_widths.size(); ++i)
         add_label(out, size_label(gap_widths[i]), x_first + pitch * double(i), 13.3, label_z, label_h);
+    // The plate's exposure time, centred behind the gap row.
+    if (exposure_s > 0.)
+        add_label(out, exposure_label(exposure_s), base_x / 2., 21.2, label_z, label_h);
     return out;
 }
 

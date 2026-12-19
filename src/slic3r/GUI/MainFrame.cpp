@@ -86,6 +86,7 @@
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/SLAPrint.hpp"
 #include "libslic3r/PresetBundle.hpp"
+#include "libslic3r/Format/SLAArchiveFormats.hpp"
 
 #include "Tab.hpp"
 #include "ProgressStatusBar.hpp"
@@ -4796,7 +4797,16 @@ void MainFrame::run_calibration(CalibKind calib_kind)
 {
     switch (calib_kind) {
     case CalibKind::ResinExposure: {
-        if (m_plater)
+        if (!m_plater)
+            break;
+        // Several exposure times need a print file that stores each layer's time; the others get one plate.
+        const DynamicPrintConfig &printer = wxGetApp().preset_bundle->printers.get_edited_preset().config;
+        const auto *format = printer.option<ConfigOptionEnum<SLAArchiveFormat>>("sla_archive_format");
+        if (format && sla_archive_stores_layer_exposures(format->value)) {
+            if (!m_resin_exposure_dlg)
+                m_resin_exposure_dlg = new ResinExposure_Test_Dlg((wxWindow*) this, wxID_ANY, m_plater);
+            m_resin_exposure_dlg->ShowModal();
+        } else
             m_plater->add_resin_exposure_test();
         break;
     }

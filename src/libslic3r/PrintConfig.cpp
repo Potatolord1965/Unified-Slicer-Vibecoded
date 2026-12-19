@@ -10979,6 +10979,18 @@ void PrintConfigDef::init_sla_params()
     def->min = 0;
     def->set_default_value(new ConfigOptionFloat(10));
 
+    def = this->add("exposure_time_override", coFloat);
+    def->label = L("Object exposure time");
+    def->category = L("Exposure");
+    def->tooltip = L("Exposure time for this object instead of the material's, above the bottom layers. 0 uses the "
+                     "material's. Objects with different times print each at their own time, at the same height one "
+                     "after another, which takes longer. Only print files that store each layer's exposure time can do "
+                     "this; the others print every object at the material's time.");
+    def->sidetext = L("s");
+    def->min = 0;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(0));
+
     def = this->add("min_initial_exposure_time", coFloat);
     def->label = L("Minimum initial exposure time");
     def->tooltip = L("Minimum initial exposure time");
