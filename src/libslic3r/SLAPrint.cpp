@@ -884,7 +884,10 @@ bool SLAPrint::invalidate_state_by_config_options(const std::vector<t_config_opt
         "display_mirror_x",
         "display_mirror_y",
         "display_orientation",
-        "sla_archive_format"
+        "sla_archive_format",
+        "sla_antialiasing",
+        "sla_min_grey_level",
+        "sla_image_blur"
     };
 
     static std::unordered_set<std::string> steps_ignore = {

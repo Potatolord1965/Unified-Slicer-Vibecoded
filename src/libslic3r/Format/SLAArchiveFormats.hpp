@@ -35,6 +35,10 @@ std::string sla_archive_fix_extension(const std::string &path, SLAArchiveFormat 
 
 // The grayscale raster of the printer's display, as every format rasterizes its layers.
 std::unique_ptr<sla::RasterBase> create_sla_display_raster(const SLAPrinterConfig &cfg);
+// The raster gamma of the printer's anti-aliasing settings: 0, which thresholds, when anti-aliasing is off.
+double sla_raster_gamma(const SLAPrinterConfig &cfg);
+// The blur and minimum gray level applied to each layer image.
+sla::RasterFilter sla_raster_filter(const SLAPrinterConfig &cfg);
 
 // The layer, exposure and motion settings the MSLA formats store, with speeds in mm/min and
 // times in seconds.

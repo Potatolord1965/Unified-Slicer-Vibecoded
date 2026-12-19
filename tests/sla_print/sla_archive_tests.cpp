@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -24,6 +25,9 @@
 #include "libslic3r/Format/CrealityCXDLPv4.hpp"
 #include "libslic3r/Format/ElegooGOO.hpp"
 #include "libslic3r/Format/SLAArchiveFormats.hpp"
+#include "libslic3r/ExPolygon.hpp"
+#include "libslic3r/Polygon.hpp"
+#include "libslic3r/SLA/RasterBase.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/SLAPrint.hpp"
@@ -303,6 +307,126 @@ TEST_CASE("Anycubic layers count their lit pixels", "[sla_archive]")
     // A white run of 256, a black run of 16 and a gray run of 5.
     const std::vector<uint8_t> rle = {0xF1, 0x00, 0x00, 0x10, 0x85};
     CHECK(anycubic_lit_pixels(rle.data(), rle.size()) == 261);
+}
+
+namespace {
+
+// The layer image a raster of the printer's display draws for the polygon, as the encoder gets it.
+std::vector<uint8_t> draw_display_raster(const SLAPrinterConfig &cfg, const ExPolygon &poly)
+{
+    std::unique_ptr<sla::RasterBase> raster = create_sla_display_raster(cfg);
+    raster->draw(poly);
+    std::vector<uint8_t> pixels;
+    raster->encode([&pixels](const void *ptr, size_t w, size_t h, size_t num_components) {
+        const auto *src = static_cast<const uint8_t *>(ptr);
+        pixels.assign(src, src + w * h * num_components);
+        return sla::EncodedRaster{};
+    });
+    return pixels;
+}
+
+// A box blur done the plain way, rows then columns, each rounded as apply_raster_filter rounds.
+std::vector<uint8_t> reference_blur(const std::vector<uint8_t> &in, int w, int h, int r)
+{
+    const int div = 2 * r + 1;
+    auto      at  = [w, h](const std::vector<uint8_t> &img, int x, int y) { return x < 0 || y < 0 || x >= w || y >= h ? 0 : int(img[y * w + x]); };
+    std::vector<uint8_t> rows(in.size()), out(in.size());
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            int sum = 0;
+            for (int d = -r; d <= r; ++d)
+                sum += at(in, x + d, y);
+            rows[y * w + x] = uint8_t((sum + div / 2) / div);
+        }
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            int sum = 0;
+            for (int d = -r; d <= r; ++d)
+                sum += at(rows, x, y + d);
+            out[y * w + x] = uint8_t((sum + div / 2) / div);
+        }
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("Image blur averages each pixel with its neighbors", "[sla_archive]")
+{
+    SECTION("A lit pixel spreads over the square around it") {
+        std::vector<uint8_t> img(5 * 5, 0);
+        img[2 * 5 + 2] = 255;
+        sla::RasterFilter filter;
+        filter.blur_radius = 1;
+        sla::apply_raster_filter(img.data(), 5, 5, filter);
+        for (int y = 0; y < 5; ++y)
+            for (int x = 0; x < 5; ++x)
+                CHECK(int(img[y * 5 + x]) == (std::abs(x - 2) <= 1 && std::abs(y - 2) <= 1 ? 28 : 0));
+    }
+    SECTION("It matches a plain box blur") {
+        const int            w = 37, h = 23;
+        std::vector<uint8_t> img(w * h);
+        uint32_t             seed = 12345;
+        for (uint8_t &v : img) {
+            seed = seed * 1103515245u + 12345u;
+            v    = (seed >> 16) % 3 == 0 ? 0 : uint8_t(seed >> 8);
+        }
+        for (int r : {1, 2, 3, 10, 40}) {
+            std::vector<uint8_t> blurred = img;
+            sla::RasterFilter    filter;
+            filter.blur_radius = r;
+            sla::apply_raster_filter(blurred.data(), w, h, filter);
+            CHECK(blurred == reference_blur(img, w, h, r));
+        }
+    }
+}
+
+TEST_CASE("Minimum gray level scales lit pixels up from it", "[sla_archive]")
+{
+    std::vector<uint8_t> img(256);
+    for (int v = 0; v < 256; ++v)
+        img[v] = uint8_t(v);
+    sla::RasterFilter filter;
+    filter.min_grey = 100;
+    sla::apply_raster_filter(img.data(), 256, 1, filter);
+    CHECK(img[0] == 0);
+    CHECK(img[1] == 101);
+    CHECK(img[255] == 255);
+    CHECK(std::is_sorted(img.begin(), img.end()));
+    CHECK(std::all_of(img.begin() + 1, img.end(), [](uint8_t v) { return v >= 100; }));
+}
+
+TEST_CASE("Anti-aliasing settings shape the display raster", "[sla_archive]")
+{
+    SLAPrinterConfig cfg;
+    cfg.display_width.value    = 20.;
+    cfg.display_height.value   = 20.;
+    cfg.display_pixels_x.value = 20;
+    cfg.display_pixels_y.value = 20;
+    // A triangle, whose slanted edge crosses pixels partly.
+    const ExPolygon triangle(Polygon::new_scale({{3., 3.}, {16., 3.}, {3., 16.}}));
+    auto is_gray = [](uint8_t v) { return v != 0 && v != 255; };
+
+    // The defaults draw as before: anti-aliased, no blur, grays as drawn.
+    CHECK(cfg.sla_antialiasing.value);
+    CHECK(sla_raster_filter(cfg).empty());
+    const std::vector<uint8_t> aa = draw_display_raster(cfg, triangle);
+    CHECK(std::any_of(aa.begin(), aa.end(), is_gray));
+
+    cfg.sla_antialiasing.value = false;
+    const std::vector<uint8_t> sharp = draw_display_raster(cfg, triangle);
+    CHECK(std::none_of(sharp.begin(), sharp.end(), is_gray));
+    CHECK(std::count(sharp.begin(), sharp.end(), uint8_t(255)) > 0);
+
+    cfg.sla_antialiasing.value   = true;
+    cfg.sla_min_grey_level.value = 120;
+    const std::vector<uint8_t> raised = draw_display_raster(cfg, triangle);
+    CHECK(std::all_of(raised.begin(), raised.end(), [](uint8_t v) { return v == 0 || v >= 120; }));
+    CHECK(std::any_of(raised.begin(), raised.end(), is_gray));
+
+    cfg.sla_min_grey_level.value = 0;
+    cfg.sla_image_blur.value     = 2;
+    const std::vector<uint8_t> blurred = draw_display_raster(cfg, triangle);
+    CHECK(std::count_if(blurred.begin(), blurred.end(), is_gray) > std::count_if(aa.begin(), aa.end(), is_gray));
 }
 
 TEST_CASE("Resin print files get their format's extension", "[sla_archive]")

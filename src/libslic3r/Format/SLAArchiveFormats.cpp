@@ -150,8 +150,23 @@ std::unique_ptr<sla::RasterBase> create_sla_display_raster(const SLAPrinterConfi
         std::swap(pw, ph);
     }
 
-    return sla::create_raster_grayscale_aa(sla::Resolution{pw, ph}, sla::PixelDim{w / pw, h / ph}, cfg.gamma_correction.getFloat(),
-                                           sla::RasterBase::Trafo{orientation, mirror});
+    return sla::create_filtered_raster(sla::create_raster_grayscale_aa(sla::Resolution{pw, ph}, sla::PixelDim{w / pw, h / ph},
+                                                                       sla_raster_gamma(cfg), sla::RasterBase::Trafo{orientation, mirror}),
+                                       sla_raster_filter(cfg));
+}
+
+double sla_raster_gamma(const SLAPrinterConfig &cfg)
+{
+    // A gamma of zero thresholds the image, which turns anti-aliasing off.
+    return cfg.sla_antialiasing.getBool() ? cfg.gamma_correction.getFloat() : 0.;
+}
+
+sla::RasterFilter sla_raster_filter(const SLAPrinterConfig &cfg)
+{
+    sla::RasterFilter filter;
+    filter.blur_radius = std::clamp(cfg.sla_image_blur.getInt(), 0, 10);
+    filter.min_grey    = uint8_t(std::clamp(cfg.sla_min_grey_level.getInt(), 0, 254));
+    return filter;
 }
 
 MSLAPrintSettings msla_print_settings(const SLAPrint &print, size_t layer_count)

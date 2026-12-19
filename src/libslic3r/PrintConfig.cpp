@@ -10896,6 +10896,35 @@ void PrintConfigDef::init_sla_params()
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionFloat(1.0));
 
+    // Unified: anti-aliasing and the edge softening applied to each layer image (sla::RasterFilter).
+    def = this->add("sla_antialiasing", coBool);
+    def->label = L("Anti-aliasing");
+    def->tooltip = L("Draw the edges of each layer with gray pixels, which smooths layer lines and curved surfaces. "
+                     "When off, every pixel is either fully lit or dark.");
+    def->mode = comSimple;
+    def->set_default_value(new ConfigOptionBool(true));
+
+    def = this->add("sla_min_grey_level", coInt);
+    def->label = L("Minimum gray level");
+    def->tooltip = L("The dimmest gray an edge pixel is lit with, from 0 to 254. Lit pixels keep their order of "
+                     "brightness, but are scaled up to start from this level, because many resins don't cure "
+                     "at very dim grays. 0 keeps the grays as they are drawn.");
+    def->sidetext = "/ 255";
+    def->min = 0;
+    def->max = 254;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionInt(0));
+
+    def = this->add("sla_image_blur", coInt);
+    def->label = L("Image blur");
+    def->tooltip = L("Blurs each layer image by averaging every pixel with its neighbors this many pixels away, "
+                     "which softens the edges further than anti-aliasing. 0 turns blurring off.");
+    def->sidetext = L("px");
+    def->min = 0;
+    def->max = 10;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionInt(0));
+
 
     // SLA Material settings.
 

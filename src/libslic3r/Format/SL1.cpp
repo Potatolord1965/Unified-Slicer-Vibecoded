@@ -18,6 +18,7 @@
 
 #include "libslic3r/Zipper.hpp"
 #include "libslic3r/SLAPrint.hpp"
+#include "libslic3r/Format/SLAArchiveFormats.hpp"
 
 #include <cstdint>
 #include <cstddef>
@@ -495,9 +496,7 @@ std::unique_ptr<sla::RasterBase> SL1Archive::create_raster() const
     pxdim = sla::PixelDim{w / pw, h / ph};
     sla::RasterBase::Trafo tr{orientation, mirror};
 
-    double gamma = m_cfg.gamma_correction.getFloat();
-
-    return sla::create_raster_grayscale_aa(res, pxdim, gamma, tr);
+    return sla::create_filtered_raster(sla::create_raster_grayscale_aa(res, pxdim, sla_raster_gamma(m_cfg), tr), sla_raster_filter(m_cfg));
 }
 
 sla::RasterEncoder SL1Archive::get_encoder() const
