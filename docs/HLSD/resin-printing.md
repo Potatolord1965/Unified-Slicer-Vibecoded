@@ -105,6 +105,24 @@ instead, so for them the engine's tilt-based estimate is kept. Weight and cost c
 settings and are left out when those are empty. Motion and bottle settings don't invalidate any step, so
 changing them updates the box without slicing again.
 
+## Drain holes by hand
+
+The Drain holes tool (`GLGizmoDrainHoles`, shown on the 3D view's toolbar only for a resin printer) edits
+`ModelObject::sla_drain_holes`, the holes the slice step cuts besides the automatic ones. A click on the model
+adds a hole where it was clicked, a drag slides it over the surface, a right click or Delete removes it. A hole
+is stored as PrusaSlicer stores it, in object coordinates: its position on the surface, its normal pointing into
+the model and its depth, at the diameter and depth set in the tool; the slicer starts it
+`sla::HoleStickOutLength` outside the surface. Each hole has a cylinder raycaster registered as a gizmo grabber,
+so hovering and dragging go through `GLGizmoBase::use_grabbers`. Every change takes one undo snapshot and asks
+for a new slice, which `SLAPrint::apply` turns into a new hollowing step because the holes differ.
+
+The tool also sets the object's own hollowing options (`hollowing_enable`, wall thickness, accuracy and closing
+distance, written to the object's config like its other settings), and previews the hollow: it runs
+`sla::generate_interior` on the instance's mesh with those options, as the slicer's hollowing step does, on a
+worker thread, and draws the interior's surface cut by the section plane, with the section of the outer mesh
+minus the interior (a `MeshClipper` with a negative mesh) showing the wall left. The preview starts again when
+the options or the instance's placement change.
+
 ## Orientation
 
 Resin parts print best tilted, which lowers each layer's cross-section and the peel force, while the FFF

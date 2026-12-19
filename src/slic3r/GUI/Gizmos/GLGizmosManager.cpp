@@ -21,6 +21,7 @@
 #include "slic3r/GUI/Gizmos/GLGizmoFdmSupports.hpp"
 #include "slic3r/GUI/Gizmos/GLGizmoFuzzySkin.hpp"
 #include "slic3r/GUI/Gizmos/GLGizmoBrimEars.hpp"
+#include "slic3r/GUI/Gizmos/GLGizmoDrainHoles.hpp"
 #include "slic3r/GUI/Gizmos/GLGizmoCut.hpp"
 #include "slic3r/GUI/Gizmos/GLGizmoCutChunks.hpp"
 #include "slic3r/GUI/Gizmos/GLGizmoCutPlanes.hpp"
@@ -299,6 +300,9 @@ void GLGizmosManager::switch_gizmos_icon_filename()
         case (EType::BrimEars):
             gizmo->set_icon_filename(m_is_dark ? "toolbar_brimears_dark.svg" : "toolbar_brimears.svg");
             break;
+        case (EType::DrainHoles):
+            gizmo->set_icon_filename(m_is_dark ? "toolbar_drain_holes_dark.svg" : "toolbar_drain_holes.svg");
+            break;
         }
 
     }
@@ -348,6 +352,7 @@ bool GLGizmosManager::init()
     m_gizmos.emplace_back(new GLGizmoAssembly(m_parent, m_is_dark ? "toolbar_assembly_dark.svg" : "toolbar_assembly.svg", EType::Assembly));
     m_gizmos.emplace_back(new GLGizmoSimplify(m_parent, "reduce_triangles.svg", EType::Simplify));
     m_gizmos.emplace_back(new GLGizmoBrimEars(m_parent, m_is_dark ? "toolbar_brimears_dark.svg" : "toolbar_brimears.svg", EType::BrimEars));
+    m_gizmos.emplace_back(new GLGizmoDrainHoles(m_parent, m_is_dark ? "toolbar_drain_holes_dark.svg" : "toolbar_drain_holes.svg", EType::DrainHoles));
     //m_gizmos.emplace_back(new GLGizmoSlaSupports(m_parent, "sla_supports.svg", sprite_id++));
     //m_gizmos.emplace_back(new GLGizmoFaceDetector(m_parent, "face recognition.svg", sprite_id++));
     //m_gizmos.emplace_back(new GLGizmoHollow(m_parent, "hollow.svg", sprite_id++));
@@ -558,6 +563,7 @@ void GLGizmosManager::reset_all_states()
 static const char *const GIZMO_USAGE_NAMES[] = {
     "move", "rotate", "scale", "flatten", "cut", "mesh_boolean", "cut_chunks", "rotate_layers", "skeleton", "cut_planes",
     "supports", "seam", "fuzzy_skin", "mm_segmentation", "texture_displacement", "emboss", "svg", "measure", "assembly", "simplify", "brim_ears",
+    "drain_holes",
 };
 static_assert(std::size(GIZMO_USAGE_NAMES) == GLGizmosManager::Undefined, "one usage name per gizmo type");
 
@@ -607,7 +613,8 @@ void GLGizmosManager::set_hover_id(int id)
 
 void GLGizmosManager::update_section_view()
 {
-    if (m_current != FdmSupports && m_current != Seam && m_current != MmSegmentation && m_current != FuzzySkin && m_current != BrimEars)
+    if (m_current != FdmSupports && m_current != Seam && m_current != MmSegmentation && m_current != FuzzySkin && m_current != BrimEars &&
+        m_current != DrainHoles)
         return;
 
     CommonGizmosDataObjects::ObjectClipper* clipper = m_common_gizmos_data ? m_common_gizmos_data->object_clipper() : nullptr;
@@ -676,7 +683,8 @@ bool GLGizmosManager::open_gizmo_by_shortcut(Shortcut shortcut)
 
 bool GLGizmosManager::on_delete_key()
 {
-    const bool processed = (m_current == Cut || m_current == Measure || m_current == Assembly) && gizmo_event(SLAGizmoEventType::Delete);
+    const bool processed = (m_current == Cut || m_current == Measure || m_current == Assembly || m_current == DrainHoles) &&
+                           gizmo_event(SLAGizmoEventType::Delete);
     if (processed)
         m_parent.set_as_dirty();
     return processed;
@@ -720,6 +728,8 @@ bool GLGizmosManager::gizmo_event(SLAGizmoEventType action, const Vec2d& mouse_p
         return dynamic_cast<GLGizmoMeshBoolean*>(m_gizmos[MeshBoolean].get())->gizmo_event(action, mouse_position, shift_down, alt_down, control_down);
     else if (m_current == BrimEars)
         return dynamic_cast<GLGizmoBrimEars*>(m_gizmos[BrimEars].get())->gizmo_event(action, mouse_position, shift_down, alt_down, control_down);
+    else if (m_current == DrainHoles)
+        return dynamic_cast<GLGizmoDrainHoles*>(m_gizmos[DrainHoles].get())->gizmo_event(action, mouse_position, shift_down, alt_down, control_down);
     else
         return false;
 }

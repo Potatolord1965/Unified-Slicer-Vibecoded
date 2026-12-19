@@ -106,6 +106,7 @@ public:
         Assembly,
         Simplify,
         BrimEars,
+        DrainHoles, // resin only
         //SlaSupports,
         // BBS
         //FaceRecognition,
