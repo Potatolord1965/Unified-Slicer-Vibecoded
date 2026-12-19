@@ -19,6 +19,7 @@
 #include "libslic3r/Format/AnycubicSLA.hpp"
 #include "libslic3r/Format/AnycubicZip.hpp"
 #include "libslic3r/Format/ChituboxCTB.hpp"
+#include "libslic3r/Format/ChituboxCTBEncrypted.hpp"
 #include "libslic3r/Format/CrealityCXDLP.hpp"
 #include "libslic3r/Format/CrealityCXDLPv4.hpp"
 #include "libslic3r/Format/ElegooGOO.hpp"
@@ -34,6 +35,12 @@
 using namespace Slic3r;
 
 namespace {
+
+// The encrypted CTB signature: the SHA-256 hash of checksum 0xCAFEBABE, AES encrypted under Chitubox's key,
+// computed with another implementation (Python's cryptography).
+const std::vector<uint8_t> CTB_SIGNATURE = {0x05, 0xA3, 0x72, 0x41, 0x6A, 0xDC, 0x7B, 0x35, 0xCD, 0x50, 0x8A,
+                                            0xB1, 0x0A, 0xC3, 0x6B, 0xC4, 0x51, 0xE6, 0x40, 0xED, 0x11, 0x76,
+                                            0x02, 0x20, 0xBE, 0x73, 0xBF, 0x8D, 0x96, 0x2C, 0xAE, 0xD6};
 
 // Decodes the black, white and gray runs goo_encode_layer writes.
 std::vector<uint8_t> goo_decode(const std::vector<uint8_t> &rle)
@@ -196,6 +203,18 @@ TEST_CASE("CTB layer encoding round-trips", "[sla_archive]")
     CHECK(data == rle);
 }
 
+TEST_CASE("Encrypted CTB uses Chitubox's AES key", "[sla_archive]")
+{
+    const std::vector<uint8_t> expected = CTB_SIGNATURE;
+    std::vector<uint8_t>       data     = expected;
+    ctb_aes_crypt(data, false);
+    CHECK(data != expected);
+    ctb_aes_crypt(data, true);
+    CHECK(data == expected);
+    std::vector<uint8_t> odd(17);
+    CHECK_THROWS(ctb_aes_crypt(odd, true));
+}
+
 TEST_CASE("GOO V5 layer partitions round-trip", "[sla_archive]")
 {
     const size_t         w = 300, h = 200;
@@ -304,6 +323,7 @@ TEST_CASE("Resin print files get their format's extension", "[sla_archive]")
     CHECK(sla_archive_fix_extension("cube.sl1", slafPP1M) == "cube.pp1m");
     CHECK(sla_archive_fix_extension("cube.3mf", slafPreForm) == "cube.preform.3mf");
     CHECK(sla_archive_fix_extension("cube.preform.3mf", slafPreForm) == "cube.preform.3mf");
+    CHECK(sla_archive_fix_extension("cube.sl1", slafCTBE5) == "cube.ctb");
 }
 
 TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
@@ -328,7 +348,7 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
     const auto dir = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path();
     boost::filesystem::create_directories(dir);
 
-    for (SLAArchiveFormat format : {slafSL1, slafPWMX, slafPMSQ, slafPWMB, slafPM3N, slafPM5S, slafGOO, slafCXDLP, slafCXDLPV4, slafCTB, slafGOO5, slafPM4N, slafPM7, slafPWSZ}) {
+    for (SLAArchiveFormat format : {slafSL1, slafPWMX, slafPMSQ, slafPWMB, slafPM3N, slafPM5S, slafGOO, slafCXDLP, slafCXDLPV4, slafCTB, slafGOO5, slafPM4N, slafPM7, slafPWSZ, slafCTBE4, slafCTBE5}) {
         config.set_key_value("sla_archive_format", new ConfigOptionEnum<SLAArchiveFormat>(format));
         SLAPrint print;
         print.apply(model, config);
@@ -443,6 +463,75 @@ TEST_CASE("A sliced cube exports in every resin format", "[sla_archive]")
                 if (i + 1 == layers)
                     CHECK(address + size == data.size());
             }
+        }
+        else if (format == slafCTBE4 || format == slafCTBE5) {
+            auto u32 = [](const std::vector<uint8_t> &d, size_t at) { return uint32_t(d[at]) | uint32_t(d[at + 1]) << 8 | uint32_t(d[at + 2]) << 16 | uint32_t(d[at + 3]) << 24; };
+            const uint32_t version = format == slafCTBE4 ? 4 : 5;
+            CHECK(u32(data, 0) == 0x12FD0107);
+            CHECK(u32(data, 4) == 288);
+            CHECK(u32(data, 8) == 48);
+            CHECK(u32(data, 16) == version);
+            // The settings decrypt into the print's.
+            std::vector<uint8_t> settings(data.begin() + 48, data.begin() + 48 + 288);
+            ctb_aes_crypt(settings, false);
+            CHECK(u32(settings, 0) == 0xCAFEBABE);
+            CHECK(u32(settings, 4) == 0);
+            CHECK(u32(settings, 56) == 240);
+            CHECK(u32(settings, 60) == 160);
+            const uint32_t layers = u32(settings, 64);
+            REQUIRE(layers == print.print_layers().size());
+            CHECK(u32(settings, 244) == layers - 1);
+            const uint32_t key = u32(settings, 128);
+            CHECK(key != 0);
+            // Previews 400x300 and 200x125, each a 16-byte record pointing at the data right after it.
+            const uint32_t large = u32(settings, 68), small = u32(settings, 72);
+            CHECK(large == 48 + 288);
+            CHECK(u32(data, large) == 400);
+            CHECK(u32(data, large + 8) == large + 16);
+            CHECK(small == large + 16 + u32(data, large + 12));
+            CHECK(u32(data, small) == 200);
+            // The machine name, then the 320-byte disclaimer and, in version 5, the resin parameters.
+            const uint32_t machine = u32(settings, 160);
+            CHECK(machine == small + 16 + u32(data, small + 12));
+            const uint32_t disclaimer = u32(settings, 264);
+            CHECK(disclaimer == machine + u32(settings, 164));
+            CHECK(u32(settings, 268) == 320);
+            CHECK(std::string(data.begin() + disclaimer, data.begin() + disclaimer + 13) == "Layout and re");
+            const uint32_t resin = u32(settings, 276);
+            uint32_t       pointers = disclaimer + 320;
+            if (version == 5) {
+                REQUIRE(resin == pointers);
+                pointers = resin + 40 + u32(data, resin + 12) + u32(data, resin + 20) + u32(data, resin + 28);
+                CHECK(u32(data, resin + 8) + u32(data, resin + 28) == pointers); // the machine name comes last
+            } else
+                CHECK(resin == 0);
+            CHECK(u32(settings, 8) == pointers);
+            // Each pointer leads to an 88-byte layer record followed by its data, which unscrambles into a
+            // full image; the layers follow each other.
+            uint32_t address = pointers + 16 * layers;
+            for (uint32_t i = 0; i < layers; ++i) {
+                CHECK(u32(data, pointers + 16 * i) == address);
+                CHECK(u32(data, pointers + 16 * i + 4) == 0);
+                CHECK(u32(data, pointers + 16 * i + 8) == 88);
+                CHECK(u32(data, address) == 88);
+                CHECK(u32(data, address + 16) == address + 88);
+                CHECK(u32(data, address + 36) == 0); // not AES encrypted
+                const uint32_t size = u32(data, address + 24);
+                std::vector<uint8_t> rle(data.begin() + address + 88, data.begin() + address + 88 + size);
+                ctb_crypt_layer(key, i, rle);
+                CHECK(ctb_decode(rle).size() == 240 * 160);
+                address += 88 + size;
+            }
+            // Version 5's eight extra bytes, then the signature the header points at and four closing bytes.
+            if (version == 5) {
+                CHECK(u32(data, address) == 0x422052FA);
+                address += 8;
+            }
+            CHECK(u32(data, 24) == address);
+            REQUIRE(u32(data, 20) == 32);
+            CHECK(std::vector<uint8_t>(data.begin() + address, data.begin() + address + 32) == CTB_SIGNATURE);
+            REQUIRE(address + 32 + 4 == data.size());
+            CHECK(u32(data, address + 32) == 0x6D4232B3);
         }
         else if (is_anycubic_zip(format)) {
             // A zip holding the settings, the layer table, the scene and one image per layer.
@@ -731,6 +820,12 @@ TEST_CASE("Two-stage motion and waits reach the formats that store them", "[sla_
     CHECK(cxdlpv4.lift2(false) == Catch::Approx(4.f));
     CHECK(cxdlpv4.retract2(false) == Catch::Approx(1.f));
     CHECK(cxdlpv4.off_time_s(false) == Catch::Approx(goo.off_time_s(false)));
+
+    // So does encrypted CTB.
+    const MSLAPrintSettings ctbe = settings(slafCTBE5);
+    CHECK(ctbe.lift2(false) == Catch::Approx(4.f));
+    CHECK(ctbe.retract2(false) == Catch::Approx(1.f));
+    CHECK(ctbe.off_time_s(false) == Catch::Approx(goo.off_time_s(false)));
 
     // A format without a second stage lifts the whole way at the first speed, and CTB keeps the waits in its
     // light-off delay.

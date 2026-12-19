@@ -25,6 +25,7 @@
 #include "AnycubicSLA.hpp"
 #include "AnycubicZip.hpp"
 #include "ChituboxCTB.hpp"
+#include "ChituboxCTBEncrypted.hpp"
 #include "CrealityCXDLP.hpp"
 #include "CrealityCXDLPv4.hpp"
 #include "ElegooGOO.hpp"
@@ -67,6 +68,8 @@ std::unique_ptr<SLAArchive> create_sla_archive(SLAArchiveFormat format, const SL
     case slafCXDLP: return std::make_unique<CrealityCXDLPArchive>(cfg);
     case slafCXDLPV4: return std::make_unique<CrealityCXDLPv4Archive>(cfg);
     case slafCTB: return std::make_unique<ChituboxCTBArchive>(cfg);
+    case slafCTBE4: return std::make_unique<ChituboxCTBEncryptedArchive>(cfg, 4);
+    case slafCTBE5: return std::make_unique<ChituboxCTBEncryptedArchive>(cfg, 5);
     case slafPreForm: return std::make_unique<PreForm3MFArchive>(cfg);
     case slafSL1:
     default: return std::make_unique<SL1Archive>(cfg);
@@ -88,7 +91,9 @@ std::string sla_archive_extension(SLAArchiveFormat format)
     case slafGOO5: return ".goo";
     case slafPMSQ: return ".pmsq";
     case slafCXDLP: return ".cxdlp";
-    case slafCTB: return ".ctb";
+    case slafCTB:
+    case slafCTBE4:
+    case slafCTBE5: return ".ctb";
     case slafPWMA: return ".pwma";
     case slafPM3: return ".pm3";
     case slafPM3M: return ".pm3m";
@@ -200,7 +205,8 @@ MSLAPrintSettings msla_print_settings(const SLAPrint &print, size_t layer_count)
     s.retract2_speed       = std::max(f("retract_speed2"), 1.f);
     const SLAArchiveFormat format = print.printer_config().sla_archive_format.value;
     // The formats that store a second motion stage and the waits after exposure and lift.
-    const bool full_motion = format == slafGOO || format == slafGOO5 || format == slafCXDLPV4 || is_anycubic_zip(format);
+    const bool full_motion = format == slafGOO || format == slafGOO5 || format == slafCXDLPV4 || format == slafCTBE4 ||
+                             format == slafCTBE5 || is_anycubic_zip(format);
     if (!full_motion) {
         // The others lift the whole distance at the first stage's speed.
         s.lift_mm += s.lift2_mm;

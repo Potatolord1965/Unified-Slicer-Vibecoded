@@ -134,6 +134,7 @@ rasterized layers and writes the file:
 | `goo5` | Elegoo Jupiter 2 | `ElegooGOO5Archive`, after UVtools' GooV5File (version 5.1): little endian, the V3 header followed by index tables for layer records, layer images and the resin, each layer cut into two vertical halves of 3-bit gray VUF runs, an MD5 of the file at the end |
 | `cxdlpv4` | Creality Halot Mage, Mage Pro, X1 | `CrealityCXDLPv4Archive` (version 4), after UVtools: a CXDLP magic over a Chitubox-like little-endian layout with 7-bit run-length layers (on the X1, whose 15120 x 6230 display UVtools also keys on, rows of 3-bit gray pixel pairs), unencrypted, two-stage motion and waits per layer, CRC-32 (started at 0, not inverted) at the end |
 | `ctb` | Phrozen Sonic Mini 4K, Sonic 4K, Sonic Mighty 4K, Creality LD-002H, LD-006, Elegoo Saturn, QIDI I-Box Mono, Peopoly Phenom Noir | `ChituboxCTBArchive` (version 3), after UVtools: 7-bit run-length layers with a per-file XOR scramble key, not the encrypted v4+ format |
+| `ctb4e`, `ctb5e` (`.ctb`) | Newer ChiTu boards (Elegoo Mars 3, Saturn 2/8K/S, Phrozen Sonic 8K models, EPAX, Nova3D Whale3 Pro); no bundled profile uses them yet | `ChituboxCTBEncryptedArchive` (version 4 or 5), after UVtools' CTBEncryptedFile: the same 7-bit run-length layers and XOR scramble as version 3, with the settings block and the signature (SHA-256 of the checksum) encrypted with AES-256-CBC under the key built into Chitubox; layer data itself is not AES encrypted. Version 5 adds the resin parameters. Two-stage motion and the waits are stored per layer |
 | `preform` (`.preform.3mf`) | Formlabs Form 4 | `PreForm3MFArchive`: no layers; a 3MF of the plate's models (one object per instance, placed as on the plate, without supports) for PreForm |
 
 The output name always ends in the format's extension (`sla_archive_fix_extension`), because printers
@@ -149,7 +150,7 @@ distance is the first, slow stage while the layer peels, `lift_distance2` (and `
 continues at its own speed, and the retract covers the same total distance, fast first and the last
 `retract_distance2` at `retract_speed2`. `wait_after_exposure` and `wait_after_lift` rest the plate after
 curing and at the top of the lift. `msla_print_settings` reduces these to what each format can store: only
-GOO, `goo5`, `cxdlpv4` and the Anycubic zip formats store a second stage and the two waits, so the other
+GOO, `goo5`, `cxdlpv4`, encrypted CTB and the Anycubic zip formats store a second stage and the two waits, so the other
 formats lift the whole distance at the first stage's speed. CTB counts the waits in its light-off delay,
 while the binary Anycubic and version-3 Creality formats have no place for them and leave them out.
 Distances of zero move in one stage, so profiles without these keys
@@ -163,7 +164,8 @@ profile hands the models on instead: `PreForm3MFArchive::rasterizes()` is false,
 draws nothing, and the Formlabs print profile turns supports, pad and hollowing off, since PreForm
 adds its own. The preview's time and resin estimate is hidden for them.
 
-Encrypted formats (Chitubox `.ctb` v4+, newer Elegoo and Anycubic Ultra printers) are not written.
+Encrypted CTB uses Chitubox's own key, as UVtools and mslicer do; Chitubox licenses its format to other
+slicers (Lychee uses its SDK), so this writer is a reimplementation without that licence.
 
 ## Projects
 
@@ -225,7 +227,7 @@ The FDM calibrations in that menu are disabled while a resin printer is selected
 ### Several exposure times in one print
 
 When the printer's print file stores each layer's exposure (`SLAArchive::stores_layer_exposures()`: GOO,
-GOO5 and CTB), Calibration > Resin exposure opens a dialog like the FDM temperature tower's: presets of
+GOO5 and CTB, encrypted or not), Calibration > Resin exposure opens a dialog like the FDM temperature tower's: presets of
 five times around the selected resin's exposure (±20% or ±40%) fill editable shortest time, longest time
 and step fields. A new project gets one test plate per time, each with its time in seconds raised on its
 back edge and the per-object option `exposure_time_override` set to it. Other print files have one

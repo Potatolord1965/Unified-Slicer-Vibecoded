@@ -555,6 +555,8 @@ enum SLAArchiveFormat {
     slafPP1,
     slafPP1M,
     slafPreForm,
+    slafCTBE4,
+    slafCTBE5,
 };
 
 enum SLADisplayOrientation {

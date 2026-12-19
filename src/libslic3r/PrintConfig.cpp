@@ -892,7 +892,9 @@ static const t_config_enum_values s_keys_map_SLAArchiveFormat = {
     { "pwsz", slafPWSZ },
     { "pp1", slafPP1 },
     { "pp1m", slafPP1M },
-    { "preform", slafPreForm }
+    { "preform", slafPreForm },
+    { "ctb4e", slafCTBE4 },
+    { "ctb5e", slafCTBE5 }
 };
 CONFIG_OPTION_ENUM_DEFINE_STATIC_MAPS(SLAArchiveFormat)
 
@@ -10774,7 +10776,7 @@ void PrintConfigDef::init_sla_params()
     def->enum_keys_map = &ConfigOptionEnum<SLAArchiveFormat>::get_enum_values();
     def->enum_values = { "SL1", "pwmo", "pwms", "pwmx", "goo", "pmsq", "cxdlp", "ctb",
                          "pwma", "pm3", "pm3m", "pwmb", "pmx2", "pm3r", "pm3n", "px6s", "pm5", "pm5s", "m5sp", "cxdlpv4", "goo5", "pm4n",
-                         "pm4u", "pm7", "pm7m", "pwsz", "pp1", "pp1m", "preform" };
+                         "pm4u", "pm7", "pm7m", "pwsz", "pp1", "pp1m", "preform", "ctb4e", "ctb5e" };
     def->enum_labels = { "Prusa SL1/SL1S (.sl1)", "Anycubic Photon Mono (.pwmo)", "Anycubic Photon Mono SE (.pwms)",
                          "Anycubic Photon Mono X (.pwmx)", "Elegoo (.goo)", "Anycubic Photon Mono SQ (.pmsq)",
                          "Creality Halot (.cxdlp)", "Chitubox (.ctb)",
@@ -10798,7 +10800,9 @@ void PrintConfigDef::init_sla_params()
                          "Anycubic Photon Mono M7 Pro (.pwsz)",
                          "Anycubic Photon P1 (.pp1)",
                          "Anycubic Photon P1 Max (.pp1m)",
-                         "Formlabs PreForm (.3mf)" };
+                         "Formlabs PreForm (.3mf)",
+                         "Chitubox encrypted (.ctb, version 4)",
+                         "Chitubox encrypted (.ctb, version 5)" };
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionEnum<SLAArchiveFormat>(slafSL1));
 
