@@ -117,6 +117,11 @@ meshes: the solid mesh to slice, and for the view and supports the mesh with the
 With supports off, `sla::find_islands` marks the areas of a layer that share no area with the layer
 below; they would print in mid-air, and the slice step warns about them.
 
+Light bleeds past the edges of each exposed area, so parts that come within 0.5 mm of each other on
+a layer cure into one. After the slices are merged, `SLAPrint::Steps::warn_close_parts` grows each
+object copy's model, support and pad slices by that gap layer by layer, and warns once for each pair
+of copies that overlaps, naming the lowest such layer.
+
 A resin print has no G-code legend either. After slicing, the preview shows a "Resin print" box, in the FDM legend's place at the top right, with the
 print's time, resin volume, weight, cost and layer count (`GLCanvas3D::_render_sla_print_info`). The numbers
 come from `sla_print_estimate` (`Format/SLAArchiveFormats.cpp`), the same values the MSLA formats write into

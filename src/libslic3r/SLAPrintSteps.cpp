@@ -822,63 +822,71 @@ void SLAPrint::Steps::slice_supports(SLAPrintObject &po) {
     report_status(-2, "", SlicingStatus::RELOAD_SLA_PREVIEW);
 }
 
+// get polygons of one instance of the object, in print bed coordinates
+static ExPolygons get_instance_polygons(const SliceRecord& record, SliceOrigin o, size_t instance_idx)
+{
+    if (!record.print_obj()) return {};
+
+    ExPolygons polygons;
+    auto &input_polygons = record.get_slice(o);
+    const SLAPrintObject::Instance &instance = record.print_obj()->instances()[instance_idx];
+    bool is_lefthanded = record.print_obj()->is_left_handed();
+    polygons.reserve(input_polygons.size());
+
+    for (const ExPolygon& polygon : input_polygons) {
+        if(polygon.contour.empty()) continue;
+
+        ExPolygon poly;
+
+        // We need to reverse if is_lefthanded is true but
+        bool needreverse = is_lefthanded;
+
+        // should be a move
+        poly.contour.points.reserve(polygon.contour.size() + 1);
+
+        auto& cntr = polygon.contour.points;
+        if(needreverse)
+            for(auto it = cntr.rbegin(); it != cntr.rend(); ++it)
+                poly.contour.points.emplace_back(it->x(), it->y());
+        else
+            for(auto& p : cntr)
+                poly.contour.points.emplace_back(p.x(), p.y());
+
+        for(auto& h : polygon.holes) {
+            poly.holes.emplace_back();
+            auto& hole = poly.holes.back();
+            hole.points.reserve(h.points.size() + 1);
+
+            if(needreverse)
+                for(auto it = h.points.rbegin(); it != h.points.rend(); ++it)
+                    hole.points.emplace_back(it->x(), it->y());
+            else
+                for(auto& p : h.points)
+                    hole.points.emplace_back(p.x(), p.y());
+        }
+
+        if(is_lefthanded) {
+            for(auto& p : poly.contour) p.x() = -p.x();
+            for(auto& h : poly.holes) for(auto& p : h) p.x() = -p.x();
+        }
+
+        poly.rotate(double(instance.rotation));
+        poly.translate(Point{instance.shift.x(), instance.shift.y()});
+
+        polygons.emplace_back(std::move(poly));
+    }
+
+    return polygons;
+}
+
 // get polygons for all instances in the object
 static ExPolygons get_all_polygons(const SliceRecord& record, SliceOrigin o)
 {
     if (!record.print_obj()) return {};
 
     ExPolygons polygons;
-    auto &input_polygons = record.get_slice(o);
-    auto &instances = record.print_obj()->instances();
-    bool is_lefthanded = record.print_obj()->is_left_handed();
-    polygons.reserve(input_polygons.size() * instances.size());
-
-    for (const ExPolygon& polygon : input_polygons) {
-        if(polygon.contour.empty()) continue;
-
-        for (size_t i = 0; i < instances.size(); ++i)
-        {
-            ExPolygon poly;
-
-            // We need to reverse if is_lefthanded is true but
-            bool needreverse = is_lefthanded;
-
-            // should be a move
-            poly.contour.points.reserve(polygon.contour.size() + 1);
-
-            auto& cntr = polygon.contour.points;
-            if(needreverse)
-                for(auto it = cntr.rbegin(); it != cntr.rend(); ++it)
-                    poly.contour.points.emplace_back(it->x(), it->y());
-            else
-                for(auto& p : cntr)
-                    poly.contour.points.emplace_back(p.x(), p.y());
-
-            for(auto& h : polygon.holes) {
-                poly.holes.emplace_back();
-                auto& hole = poly.holes.back();
-                hole.points.reserve(h.points.size() + 1);
-
-                if(needreverse)
-                    for(auto it = h.points.rbegin(); it != h.points.rend(); ++it)
-                        hole.points.emplace_back(it->x(), it->y());
-                else
-                    for(auto& p : h.points)
-                        hole.points.emplace_back(p.x(), p.y());
-            }
-
-            if(is_lefthanded) {
-                for(auto& p : poly.contour) p.x() = -p.x();
-                for(auto& h : poly.holes) for(auto& p : h) p.x() = -p.x();
-            }
-
-            poly.rotate(double(instances[i].rotation));
-            poly.translate(Point{instances[i].shift.x(), instances[i].shift.y()});
-
-            polygons.emplace_back(std::move(poly));
-        }
-    }
-
+    for (size_t i = 0; i < record.print_obj()->instances().size(); ++i)
+        append(polygons, get_instance_polygons(record, o, i));
     return polygons;
 }
 
@@ -925,6 +933,83 @@ void SLAPrint::Steps::initialize_printer_input()
             it->add(slicerecord);
         }
     }
+}
+
+// Parts closer than this on a layer cure into one: light bleeds past the edges
+// of the exposed areas and gels the thin film of resin between them in the vat.
+static constexpr double MinPartGap = 0.5; // mm
+
+// Warns about each pair of objects, or copies of one object, whose models,
+// supports or pads come closer than MinPartGap on some layer.
+void SLAPrint::Steps::warn_close_parts()
+{
+    // Every copy of every object is a part. first_part[po] is the index of po's first copy.
+    std::map<const SLAPrintObject *, size_t> first_part;
+    std::vector<std::pair<const SLAPrintObject *, size_t>> parts;
+    for (const SLAPrintObject *po : m_print->m_objects) {
+        first_part[po] = parts.size();
+        for (size_t i = 0; i < po->instances().size(); ++i)
+            parts.emplace_back(po, i);
+    }
+    if (parts.size() < 2)
+        return;
+
+    const auto  &input = m_print->m_printer_input;
+    const coord_t gap  = scaled(MinPartGap);
+    // The lowest layer on which each pair of parts comes too close.
+    std::map<std::pair<size_t, size_t>, size_t> close;
+    sla::ccr::SpinningMutex mutex;
+    sla::ccr::for_each(size_t(0), input.size(), [&](size_t layer) {
+        if (canceled())
+            return;
+        // The part's areas on this layer and their bounding box grown by the gap.
+        struct Area { size_t part; ExPolygons polygons; BoundingBox grown_box; };
+        std::vector<Area> areas;
+        for (const SliceRecord &record : input[layer].slices()) {
+            const SLAPrintObject *po = record.print_obj();
+            if (po == nullptr)
+                continue;
+            for (size_t i = 0; i < po->instances().size(); ++i) {
+                ExPolygons polygons = get_instance_polygons(record, soModel, i);
+                append(polygons, get_instance_polygons(record, soSupport, i));
+                if (polygons.empty())
+                    continue;
+                BoundingBox box = get_extents(polygons);
+                box.offset(gap);
+                areas.push_back({first_part.at(po) + i, std::move(polygons), box});
+            }
+        }
+        for (size_t a = 0; a < areas.size(); ++a) {
+            ExPolygons grown;
+            for (size_t b = a + 1; b < areas.size(); ++b) {
+                if (!areas[a].grown_box.overlap(areas[b].grown_box))
+                    continue;
+                if (grown.empty())
+                    grown = offset_ex(areas[a].polygons, float(gap));
+                if (intersection_ex(grown, areas[b].polygons).empty())
+                    continue;
+                std::lock_guard<sla::ccr::SpinningMutex> lock(mutex);
+                auto [it, added] = close.emplace(std::minmax(areas[a].part, areas[b].part), layer);
+                if (!added)
+                    it->second = std::min(it->second, layer);
+            }
+        }
+    });
+    throw_if_canceled();
+
+    auto part_name = [&parts](size_t part) {
+        const auto &[po, instance] = parts[part];
+        return po->instances().size() < 2 ? po->model_object()->name :
+            // TRN %1% is an object's name, %2% the number of one of its copies on the plate.
+            Slic3r::format(L("%1% (copy %2%)"), po->model_object()->name, instance + 1);
+    };
+    for (const auto &[pair, layer] : close)
+        m_print->active_step_add_warning(PrintStateBase::WarningLevel::NON_CRITICAL,
+            // TRN %1% and %2% are object names, %3% a distance in millimeters, %4% a layer number.
+            Slic3r::format(L("%1% and %2%, or their supports, come closer than %3% mm from layer %4% up. "
+                             "Parts this close cure together in the vat. Move them further apart."),
+                           part_name(pair.first), part_name(pair.second), float_to_string_decimal_point(MinPartGap, 1),
+                           layer + 1));
 }
 
 // Merging the slices from all the print objects into one slice grid and
@@ -1100,6 +1185,8 @@ void SLAPrint::Steps::merge_slices_and_eval_stats() {
 
     print_statistics.fast_layers_count = fast_layers;
     print_statistics.slow_layers_count = slow_layers;
+
+    warn_close_parts();
 
     report_status(-2, "", SlicingStatus::RELOAD_SLA_PREVIEW);
 }
