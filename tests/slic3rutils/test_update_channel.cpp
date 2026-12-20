@@ -23,12 +23,21 @@ std::string pick(const nlohmann::json& releases, const std::string& current)
 
 } // namespace
 
-TEST_CASE("Only \"beta\" selects the beta channel", "[UpdateChannel]")
+TEST_CASE("\"beta\" and \"stable\" choose the channel of any build", "[UpdateChannel]")
 {
-    CHECK(UpdateChannel::is_beta("beta"));
-    CHECK(UpdateChannel::is_beta("Beta"));
-    CHECK_FALSE(UpdateChannel::is_beta(""));
-    CHECK_FALSE(UpdateChannel::is_beta("stable"));
+    CHECK(UpdateChannel::follows_beta("beta", "1.4.1"));
+    CHECK(UpdateChannel::follows_beta("Beta", "1.4.1"));
+    CHECK_FALSE(UpdateChannel::follows_beta("stable", "1.4.1"));
+    CHECK_FALSE(UpdateChannel::follows_beta("Stable", "1.5.0-beta.3"));
+}
+
+TEST_CASE("Without a channel set, pre-release builds follow the beta channel", "[UpdateChannel]")
+{
+    // The stable feed never offers a pre-release, so a beta left on it would never update.
+    CHECK(UpdateChannel::follows_beta("", "1.5.0-beta.3"));
+    CHECK(UpdateChannel::follows_beta("something else", "1.5.0-beta.1"));
+    CHECK_FALSE(UpdateChannel::follows_beta("", "1.4.1"));
+    CHECK_FALSE(UpdateChannel::follows_beta("", "not a version"));
 }
 
 TEST_CASE("The beta channel offers the newest release, pre-releases included", "[UpdateChannel]")
@@ -38,6 +47,12 @@ TEST_CASE("The beta channel offers the newest release, pre-releases included", "
                                                            release("v1.4.1", false), release("v1.4.0", false)});
     CHECK(pick(releases, "1.4.1") == "v1.5.0");
     CHECK(pick(releases, "1.4.0") == "v1.5.0");
+    // One beta to the next.
+    const nlohmann::json betas = nlohmann::json::array({release("v1.5.0-beta.3", true), release("v1.5.0-beta.1", true),
+                                                        release("v1.4.1", false)});
+    CHECK(pick(betas, "1.5.0-beta.1") == "v1.5.0-beta.3");
+    CHECK(pick(betas, "1.5.0-beta.2") == "v1.5.0-beta.3");
+    CHECK(pick(betas, "1.5.0-beta.3").empty());
 }
 
 TEST_CASE("The beta channel offers nothing that isn't newer", "[UpdateChannel]")
