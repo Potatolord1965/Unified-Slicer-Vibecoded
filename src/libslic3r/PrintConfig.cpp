@@ -11449,6 +11449,34 @@ void PrintConfigDef::init_sla_params()
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionFloat(2.0));
 
+    def = this->add("hollowing_infill", coBool);
+    def->label = L("Infill lattice");
+    def->category = L("Hollowing");
+    def->tooltip = L("Fill the hollow with a lattice of thin columns and beams that holds up the walls and the "
+                     "ceiling of the hollow. The lattice is open everywhere, so resin drains through it.");
+    def->mode = comSimple;
+    def->set_default_value(new ConfigOptionBool(false));
+
+    def = this->add("hollowing_infill_spacing", coFloat);
+    def->label = L("Lattice spacing");
+    def->category = L("Hollowing");
+    def->tooltip = L("Distance between the columns of the infill lattice, and between its layers of beams.");
+    def->sidetext = L("mm");
+    def->min = 2;
+    def->max = 50;
+    def->mode = comSimple;
+    def->set_default_value(new ConfigOptionFloat(8.));
+
+    def = this->add("hollowing_infill_thickness", coFloat);
+    def->label = L("Lattice strut thickness");
+    def->category = L("Hollowing");
+    def->tooltip = L("Width of the columns and beams of the infill lattice.");
+    def->sidetext = L("mm");
+    def->min = 0.3;
+    def->max = 5;
+    def->mode = comSimple;
+    def->set_default_value(new ConfigOptionFloat(1.2));
+
     def = this->add("hollowing_drain_holes", coBool);
     def->label = L("Add drain holes automatically");
     def->category = L("Hollowing");

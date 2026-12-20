@@ -257,3 +257,96 @@ TEST_CASE("A hollowed cube warns, then drains or fills", "[sla_trapped]")
     CHECK(filled.trapped_volumes().empty());
     CHECK(filled.step_state_with_warnings(slaposObjectSlice).warnings.empty());
 }
+
+TEST_CASE("The infill lattice has columns, and beams every spacing", "[sla_trapped]")
+{
+    const ExPolygons interior = {ExPolygon(square(1., 1., 18.))};
+    auto             area     = [](const ExPolygons &polys) {
+        double a = 0.;
+        for (const ExPolygon &p : polys)
+            a += p.area();
+        return a * SCALING_FACTOR * SCALING_FACTOR;
+    };
+
+    // Between the beams: a 1 mm column at each of the 3 x 3 nodes inside.
+    const ExPolygons columns = sla::interior_lattice(interior, 2.5f, 5., 1.);
+    CHECK(columns.size() == 9);
+    CHECK(area(columns) == Catch::Approx(9.).epsilon(0.001));
+
+    // On a beam layer: 3 beams each way across the interior, grown by the overlap, in one piece.
+    const ExPolygons beams = sla::interior_lattice(interior, 10.2f, 5., 1.);
+    REQUIRE(beams.size() == 1);
+    CHECK(area(beams) == Catch::Approx(6. * 18.1 - 9.).epsilon(0.001));
+
+    CHECK(sla::interior_lattice({}, 5.f, 5., 1.).empty());
+}
+
+TEST_CASE("A hollowed cube with infill drains through the lattice", "[sla_trapped]")
+{
+    Model model;
+    model.add_object("cube", "", TriangleMesh(its_make_cube(20., 20., 20.)))->add_instance();
+    model.objects.front()->instances.front()->set_offset(Vec3d(20., 10., 0.));
+
+    DynamicPrintConfig config;
+    config.apply(SLAFullPrintConfig::defaults());
+    config.set_key_value("printer_technology", new ConfigOptionEnum<PrinterTechnology>(ptSLA));
+    config.set_key_value("supports_enable", new ConfigOptionBool(false));
+    config.set_key_value("pad_enable", new ConfigOptionBool(false));
+    config.set_key_value("hollowing_enable", new ConfigOptionBool(true));
+    config.set_key_value("layer_height", new ConfigOptionFloat(0.1));
+    config.set_key_value("display_orientation", new ConfigOptionEnum<SLADisplayOrientation>(sladoLandscape));
+    config.set_key_value("display_width", new ConfigOptionFloat(60.));
+    config.set_key_value("display_height", new ConfigOptionFloat(40.));
+    config.set_key_value("display_pixels_x", new ConfigOptionInt(240));
+    config.set_key_value("display_pixels_y", new ConfigOptionInt(160));
+    config.set_key_value("printable_area", new ConfigOptionPoints({Vec2d(0, 0), Vec2d(60, 0), Vec2d(60, 40), Vec2d(0, 40)}));
+
+    auto trapped = [](const SLAPrintObject &po) {
+        double volume = 0.;
+        for (const sla::TrappedVolume &v : po.trapped_volumes())
+            volume += v.volume;
+        return volume;
+    };
+    auto cured = [](const SLAPrintObject &po) {
+        double area = 0.;
+        for (const SliceRecord &layer : po.get_slice_index())
+            for (const ExPolygon &p : layer.get_slice(soModel))
+                area += p.area();
+        return area * SCALING_FACTOR * SCALING_FACTOR;
+    };
+
+    SLAPrint print;
+    print.apply(model, config);
+    print.process();
+    REQUIRE(print.objects().size() == 1);
+    const double hollow       = trapped(*print.objects().front());
+    const double hollow_cured = cured(*print.objects().front());
+    REQUIRE(hollow > 1500.);
+
+    config.set_key_value("hollowing_infill", new ConfigOptionBool(true));
+    config.set_key_value("hollowing_infill_spacing", new ConfigOptionFloat(4.));
+    config.set_key_value("hollowing_infill_thickness", new ConfigOptionFloat(1.));
+    print.apply(model, config);
+    print.process();
+    const SLAPrintObject &lattice = *print.objects().front();
+    // The struts cure inside the hollow and take up some of its volume,
+    // which stays one open pocket.
+    CHECK(cured(lattice) > hollow_cured + 50.);
+    CHECK(trapped(lattice) < hollow);
+    CHECK(trapped(lattice) > 0.5 * hollow);
+    CHECK(lattice.trapped_volumes().size() == 1);
+
+    // One drain hole empties all of it.
+    config.set_key_value("hollowing_drain_holes", new ConfigOptionBool(true));
+    print.apply(model, config);
+    print.process();
+    const SLAPrintObject &drained = *print.objects().front();
+    CHECK_FALSE(drained.drain_holes().empty());
+    CHECK(trapped(drained) < 0.1 * hollow);
+
+    // Off by default: turning hollowing off leaves no lattice either.
+    config.set_key_value("hollowing_enable", new ConfigOptionBool(false));
+    print.apply(model, config);
+    print.process();
+    CHECK(print.objects().front()->trapped_volumes().empty());
+}

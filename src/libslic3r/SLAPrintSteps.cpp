@@ -463,11 +463,18 @@ void SLAPrint::Steps::slice_model(SLAPrintObject &po)
 
         std::vector<ExPolygons> interior_slices = slice_mesh_ex(interiormesh, slice_grid, params, thr);
 
+        const SLAPrintObjectConfig &cfg = po.m_config;
+        const bool   infill  = cfg.hollowing_infill.getBool();
+        const double spacing = cfg.hollowing_infill_spacing.getFloat();
+        const double strut   = cfg.hollowing_infill_thickness.getFloat();
         sla::ccr::for_each(size_t(0), interior_slices.size(),
-                           [&po, &interior_slices] (size_t i) {
+                           [&po, &interior_slices, &slice_grid, infill, spacing, strut] (size_t i) {
                               const ExPolygons &slice = interior_slices[i];
                               po.m_model_slices[i] =
                                   diff_ex(po.m_model_slices[i], slice);
+                              if (infill && !slice.empty())
+                                  po.m_model_slices[i] = union_ex(po.m_model_slices[i],
+                                      sla::interior_lattice(slice, slice_grid[i], spacing, strut));
                            });
     }
 

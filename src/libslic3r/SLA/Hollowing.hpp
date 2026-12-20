@@ -102,6 +102,15 @@ void cut_drainholes(std::vector<ExPolygons> & obj_slices,
                     const sla::DrainHoles &   holes,
                     std::function<void(void)> thr);
 
+// One layer of the cubic lattice that fills a hollowed model's interior: a
+// square column at every node of a grid of the given spacing, and on the
+// layers within half a strut of a multiple of the spacing in Z, beams along X
+// and Y joining them. Every cell stays open to its neighbours, so the resin
+// drains through the lattice as through the plain hollow. The lattice is
+// clipped to the interior grown by a sliver, so that it fuses with the walls.
+// interior: the interior's slice at height z. spacing, strut: in mm.
+ExPolygons interior_lattice(const ExPolygons &interior, float z, double spacing, double strut);
+
 inline void swap_normals(indexed_triangle_set &its)
 {
     for (auto &face : its.indices)

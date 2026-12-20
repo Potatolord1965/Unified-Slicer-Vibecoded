@@ -114,6 +114,17 @@ reaches the FFF prints only), so these warnings show as slicing notifications.
 Hollowing subtracts the interior's slices from the model's slices. `drill_holes` only prepares the
 meshes: the solid mesh to slice, and for the view and supports the mesh with the interior's surface.
 
+With `hollowing_infill`, the slice step adds a lattice back into the hollow, as Lychee and CHITUBOX do, to
+hold up the walls and the hollow's ceiling. `sla::interior_lattice` builds each layer of it from the
+interior's slice: a square column of `hollowing_infill_thickness` at every node of an XY grid of
+`hollowing_infill_spacing`, and on the layers within half a strut of a multiple of the spacing in Z, beams
+along X and Y through the nodes. It is a 2D construction per layer rather than a mesh, so it costs no
+boolean and is not in the view mesh, so the preview, which cuts that mesh, does not show it; the exported layers do. The grid is fixed in the object's
+mesh coordinates, so it does not move when the object does. The lattice is clipped to the interior grown
+by 0.05 mm, so it fuses with the walls (at least 1 mm thick) without reaching outside. Every cell opens to
+its neighbours, so the hollow stays one pocket: the trapped resin check, the drain holes and filling see
+it as before, and the drain holes are cut through the struts too.
+
 With supports off, `sla::find_islands` marks the areas of a layer that share no area with the layer
 below; they would print in mid-air, and the slice step warns about them.
 

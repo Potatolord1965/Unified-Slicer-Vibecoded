@@ -2610,6 +2610,14 @@ PRINT_CONFIG_CLASS_DEFINE(
     // Indirectly controls the minimum size of created cavities.
     ((ConfigOptionFloat, hollowing_closing_distance))
 
+    // Fill the hollow with an open cubic lattice of columns and beams.
+    ((ConfigOptionBool, hollowing_infill))
+
+    // Lattice cell size and strut width.
+    ((ConfigOptionFloat, hollowing_infill_spacing))
+
+    ((ConfigOptionFloat, hollowing_infill_thickness))
+
     // Drill a drain hole into every pocket that traps resin.
     ((ConfigOptionBool, hollowing_drain_holes))
 
