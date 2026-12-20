@@ -30,7 +30,6 @@
 
 #include <glad/gl.h>
 #include <imgui.h>
-#include <Eigen/Geometry>
 
 #include <algorithm>
 #include <array>
@@ -141,9 +140,11 @@ Transform3d GLGizmoDrainHoles::hole_matrix(const sla::DrainHole &hole) const
     const Transform3d trafo = instance_matrix();
     const Vec3d       pos   = trafo * hole.pos.cast<double>();
     const Vec3d       dir   = (trafo.linear().inverse().transpose() * hole.normal.cast<double>()).normalized();
-    Eigen::Quaterniond q;
-    q.setFromTwoVectors(Vec3d::UnitZ(), dir);
-    return Geometry::translation_transform(pos - dir * double(sla::HoleStickOutLength)) * Transform3d(q) *
+    Vec3d    axis;
+    double   angle = 0.;
+    Matrix3d rotation;
+    Geometry::rotation_from_two_vectors(Vec3d::UnitZ(), dir, axis, angle, &rotation);
+    return Geometry::translation_transform(pos - dir * double(sla::HoleStickOutLength)) * Transform3d(rotation) *
            Geometry::scale_transform(Vec3d(hole.radius, hole.radius, double(hole.height + sla::HoleStickOutLength)));
 }
 
