@@ -393,6 +393,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/MainFrame.cpp
     GUI/OtherSlicerImportDialog.cpp
     GUI/OtherSlicerImportDialog.hpp
+    GUI/ResinProfileImportDialog.cpp
+    GUI/ResinProfileImportDialog.hpp
     GUI/MainFrame.hpp
     GUI/MarkdownTip.cpp
     GUI/MarkdownTip.hpp
@@ -845,6 +847,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/ElegooLink.hpp
     Utils/SdcpStatus.cpp
     Utils/SdcpStatus.hpp
+    Utils/SdcpV1.cpp
+    Utils/SdcpV1.hpp
     Utils/EmbossStyleManager.cpp
     Utils/EmbossStyleManager.hpp
     Utils/ESP3D.cpp

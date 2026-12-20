@@ -722,6 +722,16 @@ Vec2ds SLAPrint::archive_thumbnail_sizes() const
     return m_printer ? m_printer->thumbnail_sizes() : Vec2ds{};
 }
 
+bool SLAPrint::set_plate_origin(const Vec3d &origin)
+{
+    std::scoped_lock<std::mutex> lock(this->state_mutex());
+    if (origin == m_plate_origin)
+        return false;
+    m_plate_origin = origin;
+    // The layers are merged in the plate's coordinates.
+    return this->invalidate_step(slapsMergeSlicesAndEval);
+}
+
 bool SLAPrint::invalidate_step(SLAPrintStep step)
 {
     bool invalidated = Inherited::invalidate_step(step);

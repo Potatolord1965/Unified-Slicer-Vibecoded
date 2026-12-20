@@ -508,6 +508,10 @@ public:
     // List of existing PrintObject IDs, to remove notifications for non-existent IDs.
     std::vector<ObjectID> print_object_ids() const override;
     ApplyStatus         apply(const Model &model, DynamicPrintConfig config, bool extruder_applied = false) override;
+    // The plater lays its plates out side by side in one scene, and apply() takes the instances' positions
+    // from it; the print file is in the plate's own coordinates. Returns true if the rasterization was invalidated.
+    bool                set_plate_origin(const Vec3d &origin);
+    const Vec3d&        plate_origin() const { return m_plate_origin; }
     void                set_task(const TaskParams &params) override;
     void                process(long long *time_cost_with_cache = nullptr, bool use_cache = false) override;
     // The last (or running) process() was a support preview: a task with to_object_step == slaposPad and no
@@ -636,6 +640,10 @@ private:
     // Ready-made data for rasterization.
     std::vector<PrintLayer>         m_printer_input;
     std::vector<RasterLayer>        m_raster_layers;
+
+    // Where the plate being printed sits in the plater's scene, see set_plate_origin().
+    Vec3d                           m_plate_origin = Vec3d::Zero();
+    Point                           plate_origin_scaled() const { return Point::new_scale(m_plate_origin.x(), m_plate_origin.y()); }
 
     // The archive object which collects the raster images after slicing. Created by apply()
     // for the format the printer profile names.

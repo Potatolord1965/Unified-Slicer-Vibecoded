@@ -1,4 +1,5 @@
 #include "SdcpStatus.hpp"
+#include "SdcpV1.hpp"
 
 #include <algorithm>
 #include <boost/beast/core/stream_traits.hpp>
@@ -133,9 +134,17 @@ std::string sdcp_request(int cmd)
 
 } // namespace
 
+// How long to wait for an SDCP V1 printer's discovery reply before trying SDCP 3.0.
+constexpr std::chrono::milliseconds V1_DISCOVERY_TIMEOUT{1000};
+
 bool sdcp_query_status(const std::string& host, SdcpStatus& out, std::chrono::milliseconds timeout)
 {
-    // The printer answers the request, then pushes its status.
+    // An SDCP V1 printer (Saturn 3 Ultra and older) puts its status in its discovery reply.
+    if (SdcpV1Printer printer; sdcp_discover(host, printer, std::min(timeout, V1_DISCOVERY_TIMEOUT)) == SdcpProtocol::V1) {
+        out = printer.status;
+        return true;
+    }
+    // An SDCP 3.0 printer answers the request, then pushes its status.
     const bool ok = sdcp_exchange(host, sdcp_request(0), [&out](const std::string& message) { return sdcp_parse_status(message, out); }, timeout);
     if (!ok)
         BOOST_LOG_TRIVIAL(debug) << "SDCP: no status from " << host;
@@ -144,6 +153,13 @@ bool sdcp_query_status(const std::string& host, SdcpStatus& out, std::chrono::mi
 
 bool sdcp_send_command(const std::string& host, SdcpCommand command, std::chrono::milliseconds timeout)
 {
+    // An SDCP V1 printer takes commands through a broker of ours, which takes it a few seconds to join.
+    if (SdcpV1Printer printer; sdcp_discover(host, printer, std::min(timeout, V1_DISCOVERY_TIMEOUT)) == SdcpProtocol::V1) {
+        SdcpV1Session session(host, printer);
+        const bool    ok = session.connect() && session.command(command);
+        BOOST_LOG_TRIVIAL(info) << "SDCP V1: command " << int(command) << " to " << host << (ok ? " accepted" : " not accepted");
+        return ok;
+    }
     namespace pt  = boost::property_tree;
     const int cmd = int(command);
     bool      ack = false;

@@ -365,9 +365,9 @@ void BackgroundSlicingProcess::process_sla()
 
             const std::string export_path = m_sla_print->print_statistics().finalize_output_path(m_export_path);
 
-            // BBS: add plate id for thumbnail generation
+            // The thumbnails show the plate being exported.
             ThumbnailsList thumbnails = this->render_thumbnails(
-                ThumbnailsParams{sla_thumbnail_sizes(*m_sla_print), true, true, true, true, 0});
+                ThumbnailsParams{sla_thumbnail_sizes(*m_sla_print), true, true, true, true, m_current_plate->get_index()});
             m_sla_print->export_print(export_path, thumbnails);
 
             // m_print->set_status(100, (boost::format(_utf8(L("Masked SLA file exported to %1%"))) % export_path).str());
@@ -792,7 +792,11 @@ Print::ApplyStatus BackgroundSlicingProcess::apply(const Model& model, const Dyn
     // TODO: add partplate config
     DynamicPrintConfig new_config = config;
     new_config.apply(*m_current_plate->config());
+    // The one SLAPrint slices every plate, each in its own coordinates.
+    const bool moved = m_print == m_sla_print && m_sla_print->set_plate_origin(m_current_plate->get_origin());
     Print::ApplyStatus invalidated = m_print->apply(model, new_config);
+    if (moved)
+        invalidated = PrintBase::APPLY_STATUS_INVALIDATED;
 
     // Orca: prevent resetting under gcode viewer mode
     // UNLAYERED_MOD: ...and for a loaded SLICED 3MF (an exported .gcode.3mf, as a slicing service may
@@ -1074,7 +1078,7 @@ void BackgroundSlicingProcess::prepare_upload()
             m_upload_job.upload_data.upload_path.string());
 
         ThumbnailsList thumbnails = this->render_thumbnails(
-            ThumbnailsParams{sla_thumbnail_sizes(*m_sla_print), true, true, true, true, 0});
+            ThumbnailsParams{sla_thumbnail_sizes(*m_sla_print), true, true, true, true, m_current_plate->get_index()});
         m_sla_print->export_print(source_path.string(), thumbnails, m_upload_job.upload_data.upload_path.string());
     }
 

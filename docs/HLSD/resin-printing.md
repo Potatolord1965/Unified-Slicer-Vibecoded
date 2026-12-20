@@ -53,6 +53,27 @@ A resin machine model carries `"machine_tech": "SLA"`. The setup wizard passes i
 page as `technology`, which labels the card "Resin printer" instead of listing nozzles and lets a
 search for "resin" find every resin printer.
 
+### Resin profiles from Lychee and CHITUBOX
+
+File > Import > Import Resin Profiles from Lychee or CHITUBOX reads exported profiles
+(`ResinProfiles` in `ResinProfileImport.cpp`; the GUI is `ResinProfileImportDialog.cpp`) and saves
+each resin as a user resin profile on top of the selected resin, so it keeps that resin's printer and
+print compatibility. A resin printer has to be selected. Only the keys the resin profile has are set
+(exposure, bottom layers, the two motion stages, the waits, density, scale compensation); what the
+source turns on with no place here (transition layers, light power, tilting vats, per-bottom waits...)
+is listed to the person after the import, by the source's own key names.
+
+- CHITUBOX `.cfgx` is JSON: the printer under `printerinfo`, each resin a `slice` of a `material`,
+  every value under `currentvalue`, stored as single precision floats (read back as the shortest
+  decimal of that float). Speeds are mm/min. Wait mode 1 maps the three rest times to the three
+  waits; otherwise the light-off delay counts the moves too, as our CTB writer counts it, so the
+  wait before exposure is the delay less the time the plate moves (`motion_time_s`).
+- Lychee `.lyr` (resins) and `.lyp` (printers with their resins) are MessagePack with every byte
+  raised by a fixed 36-byte key. Numbers are `{value, unit}`; a unit not known here leaves the
+  setting out rather than guess. With Two Step Motion Control the second distance adds to the first,
+  and the slower of the two retract speeds is used near the film. This layout comes from another
+  open-source importer and has not been checked against a file Lychee wrote.
+
 ## Preview
 
 A resin print has no G-code. `Preview::load_print_as_sla` loads the object, support and pad shells
@@ -96,6 +117,11 @@ meshes: the solid mesh to slice, and for the view and supports the mesh with the
 With supports off, `sla::find_islands` marks the areas of a layer that share no area with the layer
 below; they would print in mid-air, and the slice step warns about them.
 
+Light bleeds past the edges of each exposed area, so parts that come within 0.5 mm of each other on
+a layer cure into one. After the slices are merged, `SLAPrint::Steps::warn_close_parts` grows each
+object copy's model, support and pad slices by that gap layer by layer, and warns once for each pair
+of copies that overlaps, naming the lowest such layer.
+
 A resin print has no G-code legend either. After slicing, the preview shows a "Resin print" box, in the FDM legend's place at the top right, with the
 print's time, resin volume, weight, cost and layer count (`GLCanvas3D::_render_sla_print_info`). The numbers
 come from `sla_print_estimate` (`Format/SLAArchiveFormats.cpp`), the same values the MSLA formats write into
@@ -136,6 +162,14 @@ objects, or on the current plate's objects when nothing is selected or the plate
 `Print`; `PartPlate::update_slice_context` keeps the technology the plater selected, so a resin
 printer always slices through the plater's `SLAPrint`. FFF-only checks in the canvas (filament,
 nozzle, wipe tower) are skipped for resin printers.
+
+The plater lays its plates out side by side in one scene, so an instance's position includes its
+plate's origin. `BackgroundSlicingProcess::apply` passes the current plate's origin to
+`SLAPrint::set_plate_origin`, and the layers are merged and rasterized in the plate's own
+coordinates; the PreForm 3MF places the models the same way. A new origin redoes the merged layers.
+Slicing all plates slices them one after another through this `SLAPrint`, so only the last plate's
+layers stay in memory: another plate is sliced again when it is selected (in Preview) or exported, and exporting or sending always
+works on the current plate's layers. The file's thumbnails show the current plate.
 
 `sla_archive_format` on the printer profile names the print file format, and `SLAPrint::apply` creates
 the matching `SLAArchive` (`create_sla_archive` in `Format/SLAArchiveFormats.cpp`), which collects the
@@ -216,6 +250,21 @@ SL1/SL1S (`SL1Host`); the networked Elegoo Saturn and Mars printers use ElegooLi
 them on port 3030: chunked upload to `/uploadFile/upload`, then a start-print command on the
 `/websocket` socket with only the file name and the first layer.
 
+Older Elegoo printers (Saturn 3 Ultra, Mars 4 Ultra and other ChiTu boards) speak SDCP V1 instead, which
+has no websocket (`SdcpV1.hpp`). ElegooLink first sends `M99999` to UDP port 3000: a V1 printer answers
+with its attributes and status (an SDCP 3.0 printer answers in another shape, and one that does not answer
+gets the websocket path). The V1 printer is controlled over MQTT, but it is the client: the slicer opens a
+small broker and a file server on free ports for the one job, sends `M66666 <broker port>` to the printer,
+and the printer connects back to the sender's address and subscribes to `/sdcp/request/<MainboardID>`.
+Requests are QoS 1 publishes on that topic, answered on `/sdcp/response/`; status arrives on
+`/sdcp/status/`. The upload request (256) carries the file's size, MD5 and a URL on the file server with
+`${ipaddr}`, which the printer replaces with the address it connected to, and the printer downloads the
+file and reports the transfer in its status. Start (128), pause (129), stop (130) and resume (131) are
+requests too, and 64 disconnects the printer at the end. The broker and file server only accept
+connections from the printer's address. Because the printer connects in, a firewall that blocks incoming
+connections to the slicer stops V1 sending. The protocol follows cassini (MIT) and mslicer's
+`remote_print`.
+
 Creality Halot printers use the "Creality Halot" host type (`HalotLink`), the protocol HALOT BOX uses: a
 websocket on port 18188. The upload is a `START_FILE` command with the file's name and size followed by
 the file as one binary message; the printer answers with `START_FILE`/`START_DATA` progress and `CHECK_DATA`
@@ -225,8 +274,9 @@ base64-encoded. Creality does not publish the protocol; it follows the MIT-licen
 library. The connection test asks for the print status, which also checks the password.
 
 Resin printers with a connection are listed under USB & LAN on the Device tab. SDCP printers report
-their state there (`sdcp_query_status`), and opening one shows `SdcpPrinterDialog`, its status with
-pause, resume and stop, since these printers have no web page. Other resin hosts are probed for a
+their state there (`sdcp_query_status`: a V1 printer's discovery reply, else the websocket), and opening
+one shows `SdcpPrinterDialog`, its status with pause, resume and stop, since these printers have no web
+page. A V1 printer's command opens a broker session as above. Other resin hosts are probed for a
 reachable port like any network printer.
 
 A Formlabs printer's profile sets the `preform` host type itself, so it needs no connection: its Print
