@@ -54,6 +54,7 @@ add_executable(${_TEST_NAME}_tests
     test_post_processor.cpp
     test_printhost.cpp
     test_halot_link.cpp
+    test_sdcp_v1.cpp
     test_slicing_pipeline_bindings.cpp
     test_slicing_pipeline_config.cpp
     test_plugin_sort.cpp

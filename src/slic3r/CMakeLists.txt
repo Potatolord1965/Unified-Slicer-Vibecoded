@@ -845,6 +845,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/ElegooLink.hpp
     Utils/SdcpStatus.cpp
     Utils/SdcpStatus.hpp
+    Utils/SdcpV1.cpp
+    Utils/SdcpV1.hpp
     Utils/EmbossStyleManager.cpp
     Utils/EmbossStyleManager.hpp
     Utils/ESP3D.cpp

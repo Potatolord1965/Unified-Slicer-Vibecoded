@@ -216,6 +216,21 @@ SL1/SL1S (`SL1Host`); the networked Elegoo Saturn and Mars printers use ElegooLi
 them on port 3030: chunked upload to `/uploadFile/upload`, then a start-print command on the
 `/websocket` socket with only the file name and the first layer.
 
+Older Elegoo printers (Saturn 3 Ultra, Mars 4 Ultra and other ChiTu boards) speak SDCP V1 instead, which
+has no websocket (`SdcpV1.hpp`). ElegooLink first sends `M99999` to UDP port 3000: a V1 printer answers
+with its attributes and status (an SDCP 3.0 printer answers in another shape, and one that does not answer
+gets the websocket path). The V1 printer is controlled over MQTT, but it is the client: the slicer opens a
+small broker and a file server on free ports for the one job, sends `M66666 <broker port>` to the printer,
+and the printer connects back to the sender's address and subscribes to `/sdcp/request/<MainboardID>`.
+Requests are QoS 1 publishes on that topic, answered on `/sdcp/response/`; status arrives on
+`/sdcp/status/`. The upload request (256) carries the file's size, MD5 and a URL on the file server with
+`${ipaddr}`, which the printer replaces with the address it connected to, and the printer downloads the
+file and reports the transfer in its status. Start (128), pause (129), stop (130) and resume (131) are
+requests too, and 64 disconnects the printer at the end. The broker and file server only accept
+connections from the printer's address. Because the printer connects in, a firewall that blocks incoming
+connections to the slicer stops V1 sending. The protocol follows cassini (MIT) and mslicer's
+`remote_print`.
+
 Creality Halot printers use the "Creality Halot" host type (`HalotLink`), the protocol HALOT BOX uses: a
 websocket on port 18188. The upload is a `START_FILE` command with the file's name and size followed by
 the file as one binary message; the printer answers with `START_FILE`/`START_DATA` progress and `CHECK_DATA`
@@ -225,8 +240,9 @@ base64-encoded. Creality does not publish the protocol; it follows the MIT-licen
 library. The connection test asks for the print status, which also checks the password.
 
 Resin printers with a connection are listed under USB & LAN on the Device tab. SDCP printers report
-their state there (`sdcp_query_status`), and opening one shows `SdcpPrinterDialog`, its status with
-pause, resume and stop, since these printers have no web page. Other resin hosts are probed for a
+their state there (`sdcp_query_status`: a V1 printer's discovery reply, else the websocket), and opening
+one shows `SdcpPrinterDialog`, its status with pause, resume and stop, since these printers have no web
+page. A V1 printer's command opens a broker session as above. Other resin hosts are probed for a
 reachable port like any network printer.
 
 A Formlabs printer's profile sets the `preform` host type itself, so it needs no connection: its Print

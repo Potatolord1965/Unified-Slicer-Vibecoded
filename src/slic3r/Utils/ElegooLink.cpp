@@ -40,6 +40,7 @@
 
 #include "OctoPrint.hpp"
 #include "PrintHost.hpp"
+#include "SdcpV1.hpp"
 #include "WebSocketClient.hpp"
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/I18N.hpp"
@@ -159,9 +160,14 @@ namespace Slic3r {
             return "http://" + host + ":" + SDCP_PORT + "/uploadFile/upload";
         }
 
-        // A resin printer answers on the SDCP websocket.
+        // How long an SDCP V1 printer gets to answer its discovery before SDCP 3.0 is tried.
+        constexpr std::chrono::milliseconds SDCP_V1_DISCOVERY_TIMEOUT{1500};
+
+        // A resin printer answers on the SDCP websocket, or on UDP for one that speaks SDCP V1 (Saturn 3 Ultra and older).
         bool sdcp_test(const std::string& host, wxString& msg)
         {
+            if (SdcpV1Printer printer; sdcp_discover(host, printer, SDCP_V1_DISCOVERY_TIMEOUT) == SdcpProtocol::V1)
+                return true;
             try {
                 WebSocketClient client;
                 client.connect(host, SDCP_PORT, "/websocket");
@@ -353,6 +359,59 @@ namespace Slic3r {
                 return path.filename().string();
         #endif
             }
+
+        wxString sdcp_v1_error_message(const SdcpV1Session& session)
+        {
+            switch (session.error()) {
+            case SdcpV1Error::Network: return _L("Could not reach the printer over the network.");
+            case SdcpV1Error::NoConnection:
+                return _L("The printer did not connect back to Unified Slicer. Allow Unified Slicer through your firewall on "
+                          "private networks, then try again.");
+            case SdcpV1Error::NoAnswer: return _L("The printer stopped answering.");
+            // TRN %1% is the error code the printer sent.
+            case SdcpV1Error::Refused: return GUI::format_wxstr(_L("The printer refused the request (code %1%)."), session.ack());
+            case SdcpV1Error::TransferFailed: return _L("The printer could not download the file.");
+            case SdcpV1Error::ChecksumFailed: return _L("The file arrived damaged on the printer. Try sending it again.");
+            case SdcpV1Error::TransferStalled: return _L("The printer stopped downloading the file.");
+            case SdcpV1Error::Cancelled:
+            case SdcpV1Error::None: break;
+            }
+            return {};
+        }
+
+        // An SDCP V1 printer downloads the file from a server of ours, then is told to print it.
+        bool upload_sdcp_v1(const std::string&        host,
+                            const SdcpV1Printer&      printer,
+                            const PrintHostUpload&    upload_data,
+                            const PrintHost::ProgressFn& progress_fn,
+                            const PrintHost::ErrorFn&    error_fn)
+        {
+            std::string       source   = path_to_utf8(upload_data.source_path);
+            const std::string filename = filename_to_utf8(upload_data.upload_path);
+            std::string       md5;
+            if (!bbl_calc_md5(source, md5)) {
+                error_fn(_L("Failed to open file for upload."));
+                return false;
+            }
+            BOOST_LOG_TRIVIAL(info) << "ElegooLink: sending " << filename << " to SDCP V1 printer " << printer.machine_name << " at " << host;
+            SdcpV1Session session(host, printer);
+            const std::string empty;
+            const bool        ok = session.connect() &&
+                            session.upload(source, filename, md5,
+                                           [&progress_fn, &empty](std::size_t sent, std::size_t total) {
+                                               bool cancel = false;
+                                               progress_fn(Http::Progress(0, 0, total, sent, empty), cancel);
+                                               return cancel;
+                                           }) &&
+                            (upload_data.post_action != PrintHostPostUploadAction::StartPrint || session.start_print(filename));
+            if (!ok) {
+                if (const wxString msg = sdcp_v1_error_message(session); !msg.empty())
+                    error_fn(msg);
+                else
+                    BOOST_LOG_TRIVIAL(info) << "ElegooLink: upload canceled";
+            }
+            return ok;
+        }
 
     } //namespace
 
@@ -659,8 +718,11 @@ namespace Slic3r {
 
         info_fn(L"resolve", boost::nowide::widen(resolved_addr.to_string()));
 
-        if (printer_type == ElegooPrinterType::Resin)
+        if (printer_type == ElegooPrinterType::Resin) {
+            if (SdcpV1Printer printer; sdcp_discover(resolved_addr.to_string(), printer, SDCP_V1_DISCOVERY_TIMEOUT) == SdcpProtocol::V1)
+                return upload_sdcp_v1(resolved_addr.to_string(), printer, upload_data, prorgess_fn, error_fn);
             return loopUpload(sdcp_upload_url(resolved_addr.to_string()), upload_data, prorgess_fn, error_fn, info_fn);
+        }
 
         if (printer_type == ElegooPrinterType::CC2) {
             wxString cc2_msg = GUI::from_u8(resolved_addr.to_string());
@@ -696,12 +758,15 @@ namespace Slic3r {
             return OctoPrint::upload_inner_with_host(std::move(upload_data), prorgess_fn, error_fn, info_fn);
 
         if (printer_type == ElegooPrinterType::Resin) {
+            const std::string host = Http::get_host_from_url(m_host);
+            if (SdcpV1Printer printer; sdcp_discover(host, printer, SDCP_V1_DISCOVERY_TIMEOUT) == SdcpProtocol::V1)
+                return upload_sdcp_v1(host, printer, upload_data, prorgess_fn, error_fn);
             wxString msg;
-            if (!sdcp_test(Http::get_host_from_url(m_host), msg)) {
+            if (!sdcp_test(host, msg)) {
                 error_fn(std::move(msg));
                 return false;
             }
-            return loopUpload(sdcp_upload_url(Http::get_host_from_url(m_host)), upload_data, prorgess_fn, error_fn, info_fn);
+            return loopUpload(sdcp_upload_url(host), upload_data, prorgess_fn, error_fn, info_fn);
         }
 
         if (printer_type == ElegooPrinterType::CC2) {
