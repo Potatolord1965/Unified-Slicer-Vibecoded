@@ -822,8 +822,8 @@ void SLAPrint::Steps::slice_supports(SLAPrintObject &po) {
     report_status(-2, "", SlicingStatus::RELOAD_SLA_PREVIEW);
 }
 
-// get polygons of one instance of the object, in print bed coordinates
-static ExPolygons get_instance_polygons(const SliceRecord& record, SliceOrigin o, size_t instance_idx)
+// get polygons of one instance of the object, relative to the plate at plate_origin
+static ExPolygons get_instance_polygons(const SliceRecord& record, SliceOrigin o, size_t instance_idx, const Point &plate_origin)
 {
     if (!record.print_obj()) return {};
 
@@ -871,7 +871,7 @@ static ExPolygons get_instance_polygons(const SliceRecord& record, SliceOrigin o
         }
 
         poly.rotate(double(instance.rotation));
-        poly.translate(Point{instance.shift.x(), instance.shift.y()});
+        poly.translate(instance.shift - plate_origin);
 
         polygons.emplace_back(std::move(poly));
     }
@@ -879,14 +879,14 @@ static ExPolygons get_instance_polygons(const SliceRecord& record, SliceOrigin o
     return polygons;
 }
 
-// get polygons for all instances in the object
-static ExPolygons get_all_polygons(const SliceRecord& record, SliceOrigin o)
+// get polygons for all instances in the object, relative to the plate at plate_origin
+static ExPolygons get_all_polygons(const SliceRecord& record, SliceOrigin o, const Point &plate_origin)
 {
     if (!record.print_obj()) return {};
 
     ExPolygons polygons;
     for (size_t i = 0; i < record.print_obj()->instances().size(); ++i)
-        append(polygons, get_instance_polygons(record, o, i));
+        append(polygons, get_instance_polygons(record, o, i, plate_origin));
     return polygons;
 }
 
@@ -970,8 +970,8 @@ void SLAPrint::Steps::warn_close_parts()
             if (po == nullptr)
                 continue;
             for (size_t i = 0; i < po->instances().size(); ++i) {
-                ExPolygons polygons = get_instance_polygons(record, soModel, i);
-                append(polygons, get_instance_polygons(record, soSupport, i));
+                ExPolygons polygons = get_instance_polygons(record, soModel, i, m_print->plate_origin_scaled());
+                append(polygons, get_instance_polygons(record, soSupport, i, m_print->plate_origin_scaled()));
                 if (polygons.empty())
                     continue;
                 BoundingBox box = get_extents(polygons);
@@ -1098,10 +1098,10 @@ void SLAPrint::Steps::merge_slices_and_eval_stats() {
 
         for(const SliceRecord& record : layer.slices()) {
 
-            ExPolygons modelslices = get_all_polygons(record, soModel);
+            ExPolygons modelslices = get_all_polygons(record, soModel, m_print->plate_origin_scaled());
             for(ExPolygon& p_tmp : modelslices) model_polygons.emplace_back(std::move(p_tmp));
 
-            ExPolygons supportslices = get_all_polygons(record, soSupport);
+            ExPolygons supportslices = get_all_polygons(record, soSupport, m_print->plate_origin_scaled());
             for(ExPolygon& p_tmp : supportslices) supports_polygons.emplace_back(std::move(p_tmp));
 
         }
@@ -1221,8 +1221,8 @@ void SLAPrint::Steps::split_layers_by_exposure()
         std::map<float, ExPolygons> by_time;
         for (const SliceRecord &record : input[i].slices()) {
             ExPolygons &areas = by_time[own_time(*record.print_obj())];
-            append(areas, get_all_polygons(record, soModel));
-            append(areas, get_all_polygons(record, soSupport));
+            append(areas, get_all_polygons(record, soModel, m_print->plate_origin_scaled()));
+            append(areas, get_all_polygons(record, soSupport, m_print->plate_origin_scaled()));
         }
         if (by_time.size() < 2) {
             out.push_back({i, by_time.empty() ? 0.f : by_time.begin()->first, {}});

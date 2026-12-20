@@ -163,6 +163,14 @@ objects, or on the current plate's objects when nothing is selected or the plate
 printer always slices through the plater's `SLAPrint`. FFF-only checks in the canvas (filament,
 nozzle, wipe tower) are skipped for resin printers.
 
+The plater lays its plates out side by side in one scene, so an instance's position includes its
+plate's origin. `BackgroundSlicingProcess::apply` passes the current plate's origin to
+`SLAPrint::set_plate_origin`, and the layers are merged and rasterized in the plate's own
+coordinates; the PreForm 3MF places the models the same way. A new origin redoes the merged layers.
+Slicing all plates slices them one after another through this `SLAPrint`, so only the last plate's
+layers stay in memory: another plate is sliced again when it is selected (in Preview) or exported, and exporting or sending always
+works on the current plate's layers. The file's thumbnails show the current plate.
+
 `sla_archive_format` on the printer profile names the print file format, and `SLAPrint::apply` creates
 the matching `SLAArchive` (`create_sla_archive` in `Format/SLAArchiveFormats.cpp`), which collects the
 rasterized layers and writes the file:
