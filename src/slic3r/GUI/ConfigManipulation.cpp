@@ -1518,6 +1518,11 @@ void ConfigManipulation::toggle_print_sla_options(DynamicPrintConfig* config)
     toggle_field("support_points_density_relative", supports_en, -1, support_reason);
     toggle_field("support_points_minimal_distance", supports_en, -1, support_reason);
 
+    const bool     variable_en     = config->opt_bool("sla_variable_layer_height");
+    const wxString variable_reason = _L("Enable variable layer height to edit this setting.");
+    toggle_field("sla_min_layer_height", variable_en, -1, variable_reason);
+    toggle_field("sla_max_layer_height", variable_en, -1, variable_reason);
+
     bool pad_en = config->opt_bool("pad_enable");
     const wxString pad_reason = _L("Enable the pad to edit this setting.");
 

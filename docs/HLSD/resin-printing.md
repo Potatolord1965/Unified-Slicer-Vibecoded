@@ -200,6 +200,31 @@ rasterized layers and writes the file:
 | `ctb5e` (`.ctb`), `ctb4e` | Elegoo Mars 3, Saturn 2, Saturn 8K, Saturn S, Jupiter; Phrozen Sonic Mini 8K, Sonic Mighty 8K, Sonic Mega 8K, Sonic Mighty Revo (version 5; version 4 is selectable for older firmware). Their profiles come from UVtools' printer definitions and use the generic resins of their family | `ChituboxCTBEncryptedArchive` (version 4 or 5), after UVtools' CTBEncryptedFile: the same 7-bit run-length layers and XOR scramble as version 3, with the settings block and the signature (SHA-256 of the checksum) encrypted with AES-256-CBC under the key built into Chitubox; layer data itself is not AES encrypted. Version 5 adds the resin parameters. Two-stage motion and the waits are stored per layer |
 | `preform` (`.preform.3mf`) | Formlabs Form 4 | `PreForm3MFArchive`: no layers; a 3MF of the plate's models (one object per instance, placed as on the plate, without supports) for PreForm |
 
+### Variable layer height
+
+Resin objects take the same layer height profile as FFF objects (`ModelObject::layer_height_profile`, edited
+with the Variable layer height tool: by hand, adaptive or smoothed), when the print option
+`sla_variable_layer_height` is on (off by default). The tool is offered for resin printers only with the
+option on, and edits with `sla_slicing_parameters()`: the print's `layer_height`, the resin's
+`initial_layer_height`, and `sla_min_layer_height`/`sla_max_layer_height` as the limits.
+
+A resin layer is one exposure of the whole plate, so all objects must share one set of layers. `SLAPrint::apply`
+builds them once for the print (`update_layer_tops()`, `sla_variable_layer_tops()`), in heights above the plate:
+the first layer is `initial_layer_height` thick; each next layer is the thinnest that the objects at its bottom ask
+for, where an object without a profile (or with the option off in its own settings) asks for the uniform
+`layer_height`, and a height with no model, such as among the supports, also takes `layer_height`. An object's
+profile is read in its own Z, from the bottom of the model (lifted by its support elevation) to its top. When the
+layers change, every object's slicing is redone. `slice_model()` slices each object on these layers instead of
+the uniform grid, so the support slices, merged layers and preview follow them.
+
+Only print files that store each layer's height take them (`SLAArchive::stores_layer_heights()`: GOO, GOO5 and
+CTB, encrypted or not, whose layer records carry the layer's Z and whose per-layer-settings flag the writers then
+set; UVtools lists Z as a per-layer setting for these). `msla_print_settings()` fills
+`MSLAPrintSettings::print_layer_z` from the merged layers' levels, and `layer_z()` returns it. The Anycubic
+formats (which UVtools marks as unreliable with per-layer settings), CXDLP, CXDLP v4 and SL1 store one layer
+height: with them the print is sliced at the uniform height and a warning says so. PreForm slices the models
+itself, so the profile is not used there and no warning is shown.
+
 The output name always ends in the format's extension (`sla_archive_fix_extension`), because printers
 pick files by extension. The format also fixes the thumbnail sizes it stores.
 
@@ -331,5 +356,5 @@ that time's islands, at the same height. This is the "multiple exposures" method
 finder: exposures are not cumulative, each sub-layer gets its full time. Every sub-layer keeps the full
 lift, so the plate peels between them. Bottom layers are never split and use the bottom exposure. The
 writers take each layer's time and height from `MSLAPrintSettings::exposure()` and `layer_z()` and set the
-format's per-layer-settings flag only when the print has sub-layers. With a print file that cannot store
+format's per-layer-settings flag only when the print has sub-layers (or variable layer heights, below). With a print file that cannot store
 per-layer times, the override is ignored and a warning says so.

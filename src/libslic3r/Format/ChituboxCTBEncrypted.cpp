@@ -149,7 +149,7 @@ void ChituboxCTBEncryptedArchive::export_print(const std::string    &fname,
     set.u32(uint32_t(machine.size()));
     set.u8(0x0F); // anti-aliasing flag: the layers hold gray levels
     set.u16(0);
-    set.u8(s.has_layer_exposures() ? CTBE_PER_LAYER_SETTINGS : 0); // for layers with their own exposure time
+    set.u8(s.has_layer_settings() ? CTBE_PER_LAYER_SETTINGS : 0); // for layers with their own exposure time or height
     set.u32(uint32_t(std::chrono::duration_cast<std::chrono::minutes>(std::chrono::system_clock::now().time_since_epoch()).count()));
     set.u32(1);                        // anti-aliasing level
     set.f32(s.wait_before_exposure);   // rest after retract

@@ -31,6 +31,7 @@
 #include <exception>
 #include <unordered_set>
 #include <numeric>
+#include <limits>
 
 #include <tbb/parallel_for.h>
 #include <boost/filesystem/path.hpp>
@@ -48,6 +49,8 @@
 #include "PlaceholderParser.hpp"
 #include "Exception.hpp"
 #include "Format/SLAArchiveFormats.hpp"
+#include "BoundingBox.hpp"
+#include "Slicing.hpp"
 
 namespace Slic3r { class Polygon; }
 
@@ -465,6 +468,9 @@ SLAPrint::ApplyStatus SLAPrint::apply(const Model &model, DynamicPrintConfig con
                 }
                 model_object.sla_points_status = model_object_new.sla_points_status;
 
+                // A changed profile shows in the layers update_layer_tops() makes of it.
+                model_object.layer_height_profile.assign(model_object_new.layer_height_profile);
+
                 // Invalidate hollowing if drain holes have changed
                 if (model_object.sla_drain_holes != model_object_new.sla_drain_holes)
                 {
@@ -527,6 +533,8 @@ SLAPrint::ApplyStatus SLAPrint::apply(const Model &model, DynamicPrintConfig con
         if (new_objects)
             update_apply_status(false);
     }
+
+    update_apply_status(this->update_layer_tops());
 
     if(m_objects.empty()) {
         m_printer_input = {};
@@ -1054,6 +1062,11 @@ bool SLAPrintObject::invalidate_state_by_config_options(const std::vector<t_conf
             || opt_key == "pad_object_connector_penetration"
             ) {
             steps.emplace_back(slaposPad);
+        } else if (
+               opt_key == "sla_variable_layer_height"
+            || opt_key == "sla_min_layer_height"
+            || opt_key == "sla_max_layer_height") {
+            // Only the shared layers change, which SLAPrint::update_layer_tops() compares.
         } else if (opt_key == "exposure_time_override") {
             // Only how the layers are split into exposures changes.
             invalidated |= m_print->invalidate_step(slapsMergeSlicesAndEval);
@@ -1094,6 +1107,114 @@ bool SLAPrintObject::invalidate_step(SLAPrintObjectStep step)
         invalidated |= m_print->invalidate_step(slapsMergeSlicesAndEval);
     }
     return invalidated;
+}
+
+bool SLAPrint::update_layer_tops()
+{
+    const bool variable = std::any_of(m_objects.begin(), m_objects.end(), [](const SLAPrintObject *po) {
+        return po->config().sla_variable_layer_height.getBool() && !po->model_object()->layer_height_profile.empty();
+    });
+    const bool supported = m_printer && m_printer->stores_layer_heights();
+
+    std::vector<coord_t> tops;
+    if (variable && supported) {
+        const double z_scale = this->relative_correction().z();
+        std::vector<SLALayerHeightObject> objects;
+        objects.reserve(m_objects.size());
+        for (const SLAPrintObject *po : m_objects) {
+            const ModelObject &mo = *po->model_object();
+            SLALayerHeightObject o;
+            o.bottom = po->get_elevation();
+            o.height = mo.instance_bounding_box(0, true).size().z() * z_scale;
+            if (po->config().sla_variable_layer_height.getBool())
+                o.profile = mo.layer_height_profile.get();
+            objects.push_back(std::move(o));
+        }
+        // slice_model() takes the uniform layer height of the first object too.
+        tops = sla_variable_layer_tops(m_material_config.initial_layer_height.getFloat(),
+                                       m_objects.front()->config().layer_height.getFloat(),
+                                       m_default_object_config.sla_min_layer_height.getFloat(),
+                                       m_default_object_config.sla_max_layer_height.getFloat(), objects);
+    }
+
+    bool invalidated = false;
+    if (tops != m_layer_tops) {
+        m_layer_tops = std::move(tops);
+        // Every object is sliced on the shared layers.
+        for (SLAPrintObject *po : m_objects)
+            invalidated |= po->invalidate_step(slaposObjectSlice);
+    }
+    // A format that hands the models on (PreForm) leaves the layers to the program that slices them.
+    const bool unsupported = variable && !supported && m_printer && m_printer->rasterizes();
+    if (unsupported != m_layer_heights_unsupported) {
+        m_layer_heights_unsupported = unsupported;
+        // The step that warns about it.
+        invalidated |= this->invalidate_step(slapsMergeSlicesAndEval);
+    }
+    return invalidated;
+}
+
+// The layer height the profile asks for at the model's Z: interpolated between its points, as FFF slicing does.
+static double profile_layer_height(const std::vector<double> &profile, double z)
+{
+    size_t i = 0;
+    while (i + 2 < profile.size() && profile[i + 2] <= z)
+        i += 2;
+    if (i + 2 >= profile.size() || z <= profile[i])
+        return profile[i + 1];
+    return lerp(profile[i + 1], profile[i + 3], (z - profile[i]) / (profile[i + 2] - profile[i]));
+}
+
+std::vector<coord_t> sla_variable_layer_tops(double first_layer, double layer_height, double min_height, double max_height,
+                                             const std::vector<SLALayerHeightObject> &objects)
+{
+    // The tool keeps the uniform height within the limits, as FFF slicing does.
+    min_height = std::max(std::min(min_height, layer_height), 0.001);
+    max_height = std::max(max_height, layer_height);
+
+    double top = 0.;
+    for (const SLALayerHeightObject &o : objects)
+        top = std::max(top, o.bottom + o.height);
+    const coord_t end = scaled(top);
+
+    std::vector<coord_t> tops{scaled(first_layer)};
+    while (tops.back() < end) {
+        const double z      = unscaled(tops.back());
+        double       height = std::numeric_limits<double>::max();
+        for (const SLALayerHeightObject &o : objects) {
+            if (z < o.bottom - EPSILON || z >= o.bottom + o.height || o.height <= 0.)
+                continue;
+            const bool has_profile = o.profile.size() >= 2 && o.profile.size() % 2 == 0 && o.profile[o.profile.size() - 2] > 0.;
+            const double wanted = has_profile ?
+                std::clamp(profile_layer_height(o.profile, (z - o.bottom) / o.height * o.profile[o.profile.size() - 2]),
+                           min_height, max_height) :
+                layer_height;
+            height = std::min(height, wanted);
+        }
+        if (height == std::numeric_limits<double>::max())
+            height = layer_height;
+        tops.push_back(tops.back() + std::max(scaled(height), coord_t(1)));
+    }
+    return tops;
+}
+
+SlicingParameters sla_slicing_parameters(const DynamicPrintConfig &config, double object_height)
+{
+    auto value = [&config](const char *key, double def) { return config.has(key) ? config.option(key)->getFloat() : def; };
+
+    SlicingParameters params;
+    params.layer_height                     = value("layer_height", 0.05);
+    params.first_print_layer_height         = value("initial_layer_height", params.layer_height);
+    params.first_object_layer_height        = params.first_print_layer_height;
+    params.min_layer_height                 = std::min(value("sla_min_layer_height", params.layer_height), params.layer_height);
+    params.max_layer_height                 = std::max(value("sla_max_layer_height", params.layer_height), params.layer_height);
+    params.max_suport_layer_height          = params.max_layer_height;
+    params.object_print_z_min               = 0.;
+    params.object_print_z_max               = object_height;
+    params.object_print_z_uncompensated_max = object_height;
+    params.object_shrinkage_compensation_z  = 1.;
+    params.valid                            = true;
+    return params;
 }
 
 bool SLAPrintObject::invalidate_all_steps()

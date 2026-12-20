@@ -2471,6 +2471,12 @@ PRINT_CONFIG_CLASS_DEFINE(
 
     ((ConfigOptionFloat, layer_height))
 
+    // Slice at the layer heights of the object's variable layer height profile (ModelObject::layer_height_profile),
+    // within sla_min_layer_height and sla_max_layer_height. See docs/HLSD/resin-printing.md.
+    ((ConfigOptionBool,  sla_variable_layer_height))
+    ((ConfigOptionFloat, sla_min_layer_height))
+    ((ConfigOptionFloat, sla_max_layer_height))
+
     // The object's own exposure time, 0 for the material's: set by the resin exposure test.
     ((ConfigOptionFloat, exposure_time_override))
 

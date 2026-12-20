@@ -10439,6 +10439,9 @@ void TabSLAPrint::build()
     auto optgroup = page->new_optgroup(L("Layers"), L"param_layer_height");
     optgroup->append_single_option_line("layer_height");
     optgroup->append_single_option_line("faded_layers");
+    optgroup->append_single_option_line("sla_variable_layer_height");
+    optgroup->append_single_option_line("sla_min_layer_height");
+    optgroup->append_single_option_line("sla_max_layer_height");
 
     page = add_options_page(L("Support"), "custom-gcode_support");
     optgroup = page->new_optgroup(L("Supports"), L"param_support");

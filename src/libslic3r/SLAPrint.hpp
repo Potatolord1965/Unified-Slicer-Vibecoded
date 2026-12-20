@@ -20,6 +20,7 @@
 #include <utility>
 #include "PrintBase.hpp"
 #include "PrintConfig.hpp"
+#include "Slicing.hpp"
 #include "SLA/Hollowing.hpp"
 #include "SLA/JobController.hpp"
 #include "SLA/Pad.hpp"
@@ -457,6 +458,10 @@ public:
     // exposure times takes (SLAPrint::raster_layers()).
     virtual bool stores_layer_exposures() const { return false; }
 
+    // Whether the format stores the height of each layer, which variable layer height takes
+    // (sla_variable_layer_height). The others store one layer height for the whole print.
+    virtual bool stores_layer_heights() const { return false; }
+
     // Fn have to be thread safe: void(sla::RasterBase& raster, size_t lyrid);
     template<class Fn, class CancelFn, class EP = ExecutionTBB>
     void draw_layers(
@@ -614,6 +619,10 @@ public:
     const std::vector<RasterLayer> &raster_layers() const { return m_raster_layers; }
     size_t raster_layer_count() const { return m_raster_layers.empty() ? m_printer_input.size() : m_raster_layers.size(); }
 
+    // The tops of the print's layers above the plate, scaled, when its objects are sliced at variable
+    // layer heights (sla_variable_layer_height); empty when every layer but the first is layer_height thick.
+    const std::vector<coord_t> &variable_layer_tops() const { return m_layer_tops; }
+
     // Write the print file in the format the printer profile names (sla_archive_format).
     void export_print(const std::string &fname, const ThumbnailsList &thumbnails, const std::string &projectname = "") const;
     // The thumbnail sizes the print file stores. Empty means the sizes the printer profile lists.
@@ -627,6 +636,10 @@ private:
     // Invalidate steps based on a set of parameters changed.
     bool invalidate_state_by_config_options(const std::vector<t_config_option_key> &opt_keys, bool &invalidate_all_model_objects);
 
+    // Makes the layers the objects share from their variable layer height profiles, and invalidates the
+    // slicing of every object when they changed. Returns true if anything was invalidated.
+    bool update_layer_tops();
+
     SLAPrintConfig                  m_print_config;
     SLAPrinterConfig                m_printer_config;
     SLAMaterialConfig               m_material_config;
@@ -636,6 +649,11 @@ private:
     std::atomic<bool>               m_support_preview_requested { false };
     std::atomic<bool>               m_support_preview_run { false };
     std::vector<bool>               m_stepmask;
+
+    // One grid of layers for all objects, see variable_layer_tops(). Set by apply().
+    std::vector<coord_t>            m_layer_tops;
+    // Some object asks for variable layer heights, but the print file can't store them.
+    bool                            m_layer_heights_unsupported = false;
 
     // Ready-made data for rasterization.
     std::vector<PrintLayer>         m_printer_input;
@@ -670,6 +688,28 @@ private:
 };
 
 // Helper functions:
+
+// An object's part in the layers of a resin print with variable layer height.
+struct SLALayerHeightObject
+{
+    double bottom = 0.; // where the model starts, in mm above the plate
+    double height = 0.; // the model's printed height in mm
+    // The object's variable layer height profile, as in ModelObject::layer_height_profile: pairs of the
+    // model's Z and the layer height there, from its bottom to its top. Empty for an object printed at
+    // the uniform layer height.
+    std::vector<double> profile;
+};
+
+// The tops of the layers of a resin print sliced at variable layer heights, scaled, above the plate. All
+// objects share these layers, so that each layer is one exposure. The first layer is first_layer thick.
+// Each next layer is the thinnest that the objects at its bottom ask for: their profile's height, within
+// min_height and max_height, or layer_height for an object without a profile and where no object is,
+// such as among the supports. The last layer is the first to reach the top of the tallest object.
+std::vector<coord_t> sla_variable_layer_tops(double first_layer, double layer_height, double min_height, double max_height,
+                                             const std::vector<SLALayerHeightObject> &objects);
+
+// The slicing parameters the Variable layer height tool edits a resin object's profile with.
+SlicingParameters sla_slicing_parameters(const DynamicPrintConfig &config, double object_height);
 
 bool is_zero_elevation(const SLAPrintObjectConfig &c);
 
