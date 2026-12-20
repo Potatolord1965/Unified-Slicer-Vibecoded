@@ -6150,7 +6150,12 @@ void TabPrinter::build_sla()
     optgroup->append_single_option_line("absolute_correction");
     optgroup->append_single_option_line("elefant_foot_compensation");
     optgroup->append_single_option_line("elefant_foot_min_width");
+
+    optgroup = page->new_optgroup(L("Anti-aliasing"), L"param_advanced");
+    optgroup->append_single_option_line("sla_antialiasing");
     optgroup->append_single_option_line("gamma_correction");
+    optgroup->append_single_option_line("sla_min_grey_level");
+    optgroup->append_single_option_line("sla_image_blur");
 
     optgroup = page->new_optgroup(L("Exposure"), L"param_advanced");
     optgroup->append_single_option_line("min_exposure_time");
@@ -7678,7 +7683,11 @@ void TabPrinter::update_fff()
 }
 
 void TabPrinter::update_sla()
-{ ; }
+{
+    // The gamma only shapes the anti-aliased edges.
+    const auto *antialiasing = m_config->option<ConfigOptionBool>("sla_antialiasing");
+    toggle_option("gamma_correction", antialiasing == nullptr || antialiasing->value);
+}
 
 void Tab::update_ui_items_related_on_parent_preset(const Preset* selected_preset_parent)
 {

@@ -252,6 +252,8 @@ set(lisbslic3r_sources
     Format/AnycubicZip.hpp
     Format/ChituboxCTB.cpp
     Format/ChituboxCTB.hpp
+    Format/ChituboxCTBEncrypted.cpp
+    Format/ChituboxCTBEncrypted.hpp
     Format/CrealityCXDLP.cpp
     Format/CrealityCXDLP.hpp
     Format/CrealityCXDLPv4.cpp

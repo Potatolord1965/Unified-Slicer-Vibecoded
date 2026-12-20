@@ -320,6 +320,8 @@ src/slic3r/Utils/PreFormLink.cpp
 src/slic3r/GUI/Jobs/OAuthJob.cpp
 src/slic3r/GUI/Gizmos/GLGizmoBrimEars.cpp
 src/slic3r/GUI/Gizmos/GLGizmoBrimEars.hpp
+src/slic3r/GUI/Gizmos/GLGizmoDrainHoles.cpp
+src/slic3r/GUI/Gizmos/GLGizmoDrainHoles.hpp
 src/slic3r/GUI/PartSkipDialog.cpp
 src/slic3r/GUI/PartSkipDialog.hpp
 src/slic3r/GUI/SkipPartCanvas.cpp

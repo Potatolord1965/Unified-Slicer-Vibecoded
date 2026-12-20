@@ -555,6 +555,8 @@ enum SLAArchiveFormat {
     slafPP1,
     slafPP1M,
     slafPreForm,
+    slafCTBE4,
+    slafCTBE5,
 };
 
 enum SLADisplayOrientation {
@@ -2672,6 +2674,9 @@ PRINT_CONFIG_CLASS_DEFINE(
     ((ConfigOptionFloat,                      elefant_foot_compensation))
     ((ConfigOptionFloat,                      elefant_foot_min_width))
     ((ConfigOptionFloat,                      gamma_correction))
+    ((ConfigOptionBool,                       sla_antialiasing))
+    ((ConfigOptionInt,                        sla_min_grey_level))
+    ((ConfigOptionInt,                        sla_image_blur))
     ((ConfigOptionFloat,                      fast_tilt_time))
     ((ConfigOptionFloat,                      slow_tilt_time))
     ((ConfigOptionFloat,                      area_fill))
