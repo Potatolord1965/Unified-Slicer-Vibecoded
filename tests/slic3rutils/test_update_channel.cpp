@@ -23,7 +23,7 @@ std::string pick(const nlohmann::json& releases, const std::string& current)
 
 } // namespace
 
-TEST_CASE("\"beta\" and \"stable\" choose the channel of any build", "[UpdateChannel]")
+TEST_CASE("The beta and stable settings choose the channel of any build", "[UpdateChannel]")
 {
     CHECK(UpdateChannel::follows_beta("beta", "1.4.1"));
     CHECK(UpdateChannel::follows_beta("Beta", "1.4.1"));
