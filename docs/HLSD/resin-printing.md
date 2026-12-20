@@ -142,7 +142,7 @@ plate's origin. `BackgroundSlicingProcess::apply` passes the current plate's ori
 `SLAPrint::set_plate_origin`, and the layers are merged and rasterized in the plate's own
 coordinates; the PreForm 3MF places the models the same way. A new origin redoes the merged layers.
 Slicing all plates slices them one after another through this `SLAPrint`, so only the last plate's
-layers stay in memory: going back to another plate slices it again, and exporting or sending always
+layers stay in memory: another plate is sliced again when it is selected (in Preview) or exported, and exporting or sending always
 works on the current plate's layers. The file's thumbnails show the current plate.
 
 `sla_archive_format` on the printer profile names the print file format, and `SLAPrint::apply` creates
