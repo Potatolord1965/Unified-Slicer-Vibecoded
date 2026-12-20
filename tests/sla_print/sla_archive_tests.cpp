@@ -25,7 +25,9 @@
 #include "libslic3r/Format/CrealityCXDLPv4.hpp"
 #include "libslic3r/Format/ElegooGOO.hpp"
 #include "libslic3r/Format/SLAArchiveFormats.hpp"
+#include "libslic3r/BoundingBox.hpp"
 #include "libslic3r/ExPolygon.hpp"
+#include "libslic3r/Point.hpp"
 #include "libslic3r/Polygon.hpp"
 #include "libslic3r/SLA/RasterBase.hpp"
 #include "libslic3r/Model.hpp"
@@ -1029,4 +1031,87 @@ TEST_CASE("A Formlabs printer gets the plate's models as a 3MF for PreForm", "[s
         max_x          = std::max(max_x, x);
     }
     CHECK(std::abs((max_x - min_x) - 30.) < 1e-3);
+}
+
+TEST_CASE("Every plate prints in its own coordinates", "[sla_archive]")
+{
+    // The plater lays plates out side by side: a cube on a later plate sits at that plate's origin plus
+    // its place on the plate.
+    const Vec3d plate_origin(216., -180., 0.);
+    auto slice = [](const Vec3d &origin, SLAArchiveFormat format) {
+        Model model;
+        model.add_object("cube", "", TriangleMesh(its_make_cube(10., 10., 2.)))->add_instance()->set_offset(origin + Vec3d(20., 20., 0.));
+
+        DynamicPrintConfig config;
+        config.apply(SLAFullPrintConfig::defaults());
+        config.set_key_value("printer_technology", new ConfigOptionEnum<PrinterTechnology>(ptSLA));
+        config.set_key_value("supports_enable", new ConfigOptionBool(false));
+        config.set_key_value("pad_enable", new ConfigOptionBool(false));
+        config.set_key_value("layer_height", new ConfigOptionFloat(0.05));
+        config.set_key_value("display_orientation", new ConfigOptionEnum<SLADisplayOrientation>(sladoLandscape));
+        config.set_key_value("display_width", new ConfigOptionFloat(60.));
+        config.set_key_value("display_height", new ConfigOptionFloat(40.));
+        config.set_key_value("display_pixels_x", new ConfigOptionInt(240));
+        config.set_key_value("display_pixels_y", new ConfigOptionInt(160));
+        config.set_key_value("printable_area", new ConfigOptionPoints({Vec2d(0, 0), Vec2d(60, 0), Vec2d(60, 40), Vec2d(0, 40)}));
+        config.set_key_value("sla_archive_format", new ConfigOptionEnum<SLAArchiveFormat>(format));
+
+        auto print = std::make_unique<SLAPrint>();
+        CHECK(print->set_plate_origin(origin) == (origin != Vec3d::Zero()));
+        print->apply(model, config);
+        print->process();
+        REQUIRE(print->finished());
+        return print;
+    };
+    auto bounds = [](const SLAPrint &print) {
+        BoundingBox bb;
+        for (const SLAPrint::PrintLayer &layer : print.print_layers())
+            for (const ExPolygon &island : layer.transformed_slices())
+                bb.merge(get_extents(island.contour));
+        return bb;
+    };
+
+    SECTION("The layers are where the first plate's are")
+    {
+        const std::unique_ptr<SLAPrint> first = slice(Vec3d::Zero(), slafSL1);
+        const std::unique_ptr<SLAPrint> later = slice(plate_origin, slafSL1);
+        const BoundingBox expected = bounds(*first);
+        REQUIRE(expected.defined);
+        const BoundingBox actual = bounds(*later);
+        CHECK(actual.min == expected.min);
+        CHECK(actual.max == expected.max);
+
+        // Moving the plate redoes the layers; the same origin keeps them.
+        CHECK_FALSE(later->set_plate_origin(plate_origin));
+        CHECK(later->finished());
+        CHECK(later->set_plate_origin(Vec3d::Zero()));
+        CHECK_FALSE(later->finished());
+    }
+
+    SECTION("PreForm gets the models where they are on their plate")
+    {
+        const std::unique_ptr<SLAPrint> later = slice(plate_origin, slafPreForm);
+        const auto dir = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path();
+        boost::filesystem::create_directories(dir);
+        const std::string path = (dir / ("cube" + sla_archive_extension(slafPreForm))).string();
+        later->export_print(path, {});
+
+        mz_zip_archive zip;
+        mz_zip_zero_struct(&zip);
+        REQUIRE(open_zip_reader(&zip, path));
+        size_t      size = 0;
+        void       *data = mz_zip_reader_extract_file_to_heap(&zip, "3D/3dmodel.model", &size, 0);
+        const std::string xml = data != nullptr ? std::string(static_cast<const char *>(data), size) : std::string();
+        mz_free(data);
+        close_zip_reader(&zip);
+        REQUIRE(!xml.empty());
+
+        for (const char *axis : {" x=\"", " y=\""})
+            for (size_t at = xml.find(axis); at != std::string::npos; at = xml.find(axis, at + 1)) {
+                const double v = std::stod(xml.substr(at + 4));
+                CHECK(v > -1e-3);
+                CHECK(v < 40. + 1e-3);
+            }
+        boost::filesystem::remove_all(dir);
+    }
 }

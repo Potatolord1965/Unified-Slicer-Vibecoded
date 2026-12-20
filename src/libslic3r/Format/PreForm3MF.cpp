@@ -11,6 +11,7 @@
 #include "SLAArchiveFormats.hpp"
 #include "libslic3r/Exception.hpp"
 #include "libslic3r/Model.hpp"
+#include "libslic3r/Point.hpp"
 #include "libslic3r/GCode/ThumbnailData.hpp"
 #include "libslic3r/SLA/RasterBase.hpp"
 #include "libslic3r/SLAPrint.hpp"
@@ -46,6 +47,9 @@ void PreForm3MFArchive::export_print(const std::string &fname, const SLAPrint &p
             TriangleMesh mesh = mo->raw_mesh();
             // A mirroring instance turns the faces inside out unless their winding is fixed.
             mesh.transform(mi->get_matrix(), true);
+            // Placed as on its plate, which the plater's scene shows at the plate's origin.
+            const Vec3d &origin = print.plate_origin();
+            mesh.translate(-float(origin.x()), -float(origin.y()), 0.f);
             const indexed_triangle_set &its = mesh.its;
             if (its.indices.empty())
                 continue;

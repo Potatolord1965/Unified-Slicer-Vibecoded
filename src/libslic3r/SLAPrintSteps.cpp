@@ -822,8 +822,8 @@ void SLAPrint::Steps::slice_supports(SLAPrintObject &po) {
     report_status(-2, "", SlicingStatus::RELOAD_SLA_PREVIEW);
 }
 
-// get polygons for all instances in the object
-static ExPolygons get_all_polygons(const SliceRecord& record, SliceOrigin o)
+// get polygons for all instances in the object, relative to the plate at plate_origin
+static ExPolygons get_all_polygons(const SliceRecord& record, SliceOrigin o, const Point &plate_origin)
 {
     if (!record.print_obj()) return {};
 
@@ -873,7 +873,7 @@ static ExPolygons get_all_polygons(const SliceRecord& record, SliceOrigin o)
             }
 
             poly.rotate(double(instances[i].rotation));
-            poly.translate(Point{instances[i].shift.x(), instances[i].shift.y()});
+            poly.translate(instances[i].shift - plate_origin);
 
             polygons.emplace_back(std::move(poly));
         }
@@ -1013,10 +1013,10 @@ void SLAPrint::Steps::merge_slices_and_eval_stats() {
 
         for(const SliceRecord& record : layer.slices()) {
 
-            ExPolygons modelslices = get_all_polygons(record, soModel);
+            ExPolygons modelslices = get_all_polygons(record, soModel, m_print->plate_origin_scaled());
             for(ExPolygon& p_tmp : modelslices) model_polygons.emplace_back(std::move(p_tmp));
 
-            ExPolygons supportslices = get_all_polygons(record, soSupport);
+            ExPolygons supportslices = get_all_polygons(record, soSupport, m_print->plate_origin_scaled());
             for(ExPolygon& p_tmp : supportslices) supports_polygons.emplace_back(std::move(p_tmp));
 
         }
@@ -1134,8 +1134,8 @@ void SLAPrint::Steps::split_layers_by_exposure()
         std::map<float, ExPolygons> by_time;
         for (const SliceRecord &record : input[i].slices()) {
             ExPolygons &areas = by_time[own_time(*record.print_obj())];
-            append(areas, get_all_polygons(record, soModel));
-            append(areas, get_all_polygons(record, soSupport));
+            append(areas, get_all_polygons(record, soModel, m_print->plate_origin_scaled()));
+            append(areas, get_all_polygons(record, soSupport, m_print->plate_origin_scaled()));
         }
         if (by_time.size() < 2) {
             out.push_back({i, by_time.empty() ? 0.f : by_time.begin()->first, {}});
