@@ -2,6 +2,7 @@
 
 #include "GLGizmoBase.hpp"
 
+#include "libslic3r/Config.hpp"
 #include "libslic3r/ObjectID.hpp"
 #include "libslic3r/Point.hpp"
 #include "libslic3r/SLA/Hollowing.hpp"
@@ -17,6 +18,7 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <wx/event.h>
