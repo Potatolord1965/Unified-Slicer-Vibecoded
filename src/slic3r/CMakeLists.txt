@@ -393,6 +393,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/MainFrame.cpp
     GUI/OtherSlicerImportDialog.cpp
     GUI/OtherSlicerImportDialog.hpp
+    GUI/ResinProfileImportDialog.cpp
+    GUI/ResinProfileImportDialog.hpp
     GUI/MainFrame.hpp
     GUI/MarkdownTip.cpp
     GUI/MarkdownTip.hpp
