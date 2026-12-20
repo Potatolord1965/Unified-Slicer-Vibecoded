@@ -158,7 +158,7 @@ void UnifiedUpdater::set_auto_install(bool enable)
 bool UnifiedUpdater::beta_channel_enabled()
 {
     AppConfig* cfg = wxGetApp().app_config;
-    return cfg != nullptr && UpdateChannel::is_beta(cfg->get(UpdateChannel::CONFIG_KEY));
+    return UpdateChannel::follows_beta(cfg != nullptr ? cfg->get(UpdateChannel::CONFIG_KEY) : std::string(), current_version());
 }
 
 std::string UnifiedUpdater::updates_dir() const { return (fs::path(data_dir()) / "updates").string(); }

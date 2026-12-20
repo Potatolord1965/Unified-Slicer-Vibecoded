@@ -18,10 +18,12 @@ A release can be tested on chosen installs before everyone gets it. `release_uni
 (`releases/latest`) keeps returning the previous release.
 
 An install follows the beta channel when its app config (`UnifiedSlicer.conf` in the data dir) has
-`"update_channel": "beta"` in its `app` section. It then lists the releases instead and takes the
-newest non-draft one newer than its own version, pre-releases included (`UpdateChannel`). Everything
-after that, signature checks included, is the same as on the stable channel. There is no switch in
-the app; any other value, or none, is the stable channel.
+`"update_channel": "beta"` in its `app` section, or when it is a pre-release build (`X.Y.Z-beta.N`)
+and `update_channel` is not `"stable"`. A pre-release build left on the stable feed would never be
+offered the next beta, so it would have to be reinstalled by hand. A beta install then lists the
+releases instead and takes the newest non-draft one newer than its own version, pre-releases
+included (`UpdateChannel`). Everything after that, signature checks included, is the same as on the
+stable channel. There is no switch in the app.
 
 This is a staging channel, not access control: a pre-release's files are public on the releases
 page. To ship a tested beta to everyone, edit the release on GitHub so it is no longer a pre-release

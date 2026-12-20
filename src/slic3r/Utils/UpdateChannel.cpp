@@ -17,7 +17,15 @@ boost::optional<Semver> parse_tag(std::string tag)
     return Semver::parse(tag);
 }
 
-bool is_beta(const std::string& value) { return boost::iequals(value, BETA); }
+bool follows_beta(const std::string& value, const std::string& current_version)
+{
+    if (boost::iequals(value, BETA))
+        return true;
+    if (boost::iequals(value, STABLE))
+        return false;
+    const auto mine = Semver::parse(current_version);
+    return mine && mine->prerelease() != nullptr;
+}
 
 const nlohmann::json* newest_beta_release(const nlohmann::json& releases, const std::string& current_version)
 {
