@@ -13,6 +13,7 @@
 #include <ios>
 #include <libslic3r/SLA/RasterBase.hpp>
 #include <libslic3r/SLA/AGGRaster.hpp>
+#include "libslic3r/ExPolygon.hpp"
 
 // minz image write:
 #include <memory>
