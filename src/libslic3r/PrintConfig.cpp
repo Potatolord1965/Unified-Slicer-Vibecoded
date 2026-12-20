@@ -11012,6 +11012,34 @@ void PrintConfigDef::init_sla_params()
     def->min = 0;
     def->set_default_value(new ConfigOptionFloat(10));
 
+    def = this->add("sla_variable_layer_height", coBool);
+    def->label = L("Variable layer height");
+    def->category = L("Quality");
+    def->tooltip = L("Slice resin prints at the layer heights set with the Variable layer height tool: thinner layers "
+                     "where the model needs detail, thicker ones elsewhere. All objects on the plate share one set of "
+                     "layers, so where objects overlap in height the thinnest layer wins. Only print files that store "
+                     "each layer's height can do this; the others print at the uniform layer height.");
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionBool(false));
+
+    def = this->add("sla_min_layer_height", coFloat);
+    def->label = L("Min layer height");
+    def->category = L("Quality");
+    def->tooltip = L("The thinnest layer that variable layer height uses.");
+    def->sidetext = L("mm");
+    def->min = 0.01;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(0.025));
+
+    def = this->add("sla_max_layer_height", coFloat);
+    def->label = L("Max layer height");
+    def->category = L("Quality");
+    def->tooltip = L("The thickest layer that variable layer height uses.");
+    def->sidetext = L("mm");
+    def->min = 0.01;
+    def->mode = comAdvanced;
+    def->set_default_value(new ConfigOptionFloat(0.1));
+
     def = this->add("exposure_time_override", coFloat);
     def->label = L("Object exposure time");
     def->category = L("Exposure");
@@ -11448,6 +11476,34 @@ void PrintConfigDef::init_sla_params()
     def->max = 10;
     def->mode = comAdvanced;
     def->set_default_value(new ConfigOptionFloat(2.0));
+
+    def = this->add("hollowing_infill", coBool);
+    def->label = L("Infill lattice");
+    def->category = L("Hollowing");
+    def->tooltip = L("Fill the hollow with a lattice of thin columns and beams that holds up the walls and the "
+                     "ceiling of the hollow. The lattice is open everywhere, so resin drains through it.");
+    def->mode = comSimple;
+    def->set_default_value(new ConfigOptionBool(false));
+
+    def = this->add("hollowing_infill_spacing", coFloat);
+    def->label = L("Lattice spacing");
+    def->category = L("Hollowing");
+    def->tooltip = L("Distance between the columns of the infill lattice, and between its layers of beams.");
+    def->sidetext = L("mm");
+    def->min = 2;
+    def->max = 50;
+    def->mode = comSimple;
+    def->set_default_value(new ConfigOptionFloat(8.));
+
+    def = this->add("hollowing_infill_thickness", coFloat);
+    def->label = L("Lattice strut thickness");
+    def->category = L("Hollowing");
+    def->tooltip = L("Width of the columns and beams of the infill lattice.");
+    def->sidetext = L("mm");
+    def->min = 0.3;
+    def->max = 5;
+    def->mode = comSimple;
+    def->set_default_value(new ConfigOptionFloat(1.2));
 
     def = this->add("hollowing_drain_holes", coBool);
     def->label = L("Add drain holes automatically");

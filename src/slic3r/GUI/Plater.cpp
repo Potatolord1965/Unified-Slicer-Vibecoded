@@ -15347,7 +15347,12 @@ bool Plater::priv::can_arrange() const
 
 bool Plater::priv::layers_height_allowed() const
 {
-    if (printer_technology != ptFFF)
+    // Resin prints use the profile only with variable layer height on (sla_variable_layer_height).
+    if (printer_technology == ptSLA) {
+        const DynamicPrintConfig &sla_print = wxGetApp().preset_bundle->sla_prints.get_edited_preset().config;
+        if (!sla_print.has("sla_variable_layer_height") || !sla_print.opt_bool("sla_variable_layer_height"))
+            return false;
+    } else if (printer_technology != ptFFF)
         return false;
 
     int obj_idx = get_selected_object_idx();
@@ -15364,7 +15369,7 @@ void Plater::priv::on_action_layersediting(SimpleEvent&)
     // Sub-layer splitting divides each layer by the mix ratio, so a variable layer height profile
     // makes those sub-layer heights uneven and degrades the blend. ConfigManipulation warns for the
     // opposite order, when the option is switched on while a variable profile already exists.
-    if (!view3D->is_layers_editing_enabled()) {
+    if (!view3D->is_layers_editing_enabled() && printer_technology == ptFFF) {
         const auto& print_config = wxGetApp().preset_bundle->prints.get_edited_preset().config;
         if (print_config.opt_bool("enable_mixed_color_sublayer")) {
             if (wxGetApp().app_config->get("no_warn_mixed_sublayer_variable_layer") != "1") {

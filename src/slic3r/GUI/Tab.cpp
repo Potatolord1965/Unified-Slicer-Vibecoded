@@ -10439,6 +10439,9 @@ void TabSLAPrint::build()
     auto optgroup = page->new_optgroup(L("Layers"), L"param_layer_height");
     optgroup->append_single_option_line("layer_height");
     optgroup->append_single_option_line("faded_layers");
+    optgroup->append_single_option_line("sla_variable_layer_height");
+    optgroup->append_single_option_line("sla_min_layer_height");
+    optgroup->append_single_option_line("sla_max_layer_height");
 
     page = add_options_page(L("Support"), "custom-gcode_support");
     optgroup = page->new_optgroup(L("Supports"), L"param_support");
@@ -10534,6 +10537,9 @@ void TabSLAPrint::build()
     optgroup->append_single_option_line("hollowing_min_thickness");
     optgroup->append_single_option_line("hollowing_quality");
     optgroup->append_single_option_line("hollowing_closing_distance");
+    optgroup->append_single_option_line("hollowing_infill");
+    optgroup->append_single_option_line("hollowing_infill_spacing");
+    optgroup->append_single_option_line("hollowing_infill_thickness");
     optgroup = page->new_optgroup(L("Air pockets"), L"param_advanced");
     optgroup->append_single_option_line("hollowing_drain_holes");
     optgroup->append_single_option_line("hollowing_hole_diameter");

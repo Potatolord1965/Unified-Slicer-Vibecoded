@@ -871,7 +871,10 @@ void GLCanvas3D::LayersEditing::update_slicing_parameters()
 {
     if (m_slicing_parameters == nullptr) {
         m_slicing_parameters = new SlicingParameters();
-        *m_slicing_parameters = PrintObject::slicing_parameters(*m_config, *m_model_object, m_object_max_z, m_shrinkage_compensation);
+        const ConfigOptionEnum<PrinterTechnology> *technology = m_config->option<ConfigOptionEnum<PrinterTechnology>>("printer_technology");
+        *m_slicing_parameters = technology != nullptr && technology->value == ptSLA ?
+                                    sla_slicing_parameters(*m_config, m_object_max_z) :
+                                    PrintObject::slicing_parameters(*m_config, *m_model_object, m_object_max_z, m_shrinkage_compensation);
     }
 
 }
@@ -7889,7 +7892,8 @@ bool GLCanvas3D::_init_main_toolbar()
     item.left.toggable = true; // ORCA Closes popup if other toolbar icon clicked and it allows closing popup when clicked its button
     item.left.action_callback = [this]() { if (m_canvas != nullptr) wxPostEvent(m_canvas, SimpleEvent(EVT_GLTOOLBAR_LAYERSEDITING)); };
     item.visibility_callback = [this]()->bool {
-        bool res = current_printer_technology() == ptFFF;
+        // Resin prints take the profile with variable layer height on, see Plater::priv::layers_height_allowed().
+        bool res = current_printer_technology() == ptFFF || current_printer_technology() == ptSLA;
         // turns off if changing printer technology
         if (!res && m_main_toolbar.is_item_visible("layersediting") && m_main_toolbar.is_item_pressed("layersediting"))
             force_main_toolbar_left_action(get_main_toolbar_item_id("layersediting"));

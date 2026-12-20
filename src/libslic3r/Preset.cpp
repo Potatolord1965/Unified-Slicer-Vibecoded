@@ -1756,6 +1756,9 @@ static std::vector<std::string> s_Preset_printer_options {
 
 static std::vector<std::string> s_Preset_sla_print_options {
     "layer_height",
+    "sla_variable_layer_height",
+    "sla_min_layer_height",
+    "sla_max_layer_height",
     "faded_layers",
     "supports_enable",
     "support_head_front_diameter",
@@ -1794,6 +1797,9 @@ static std::vector<std::string> s_Preset_sla_print_options {
     "hollowing_min_thickness",
     "hollowing_quality",
     "hollowing_closing_distance",
+    "hollowing_infill",
+    "hollowing_infill_spacing",
+    "hollowing_infill_thickness",
     "hollowing_drain_holes",
     "hollowing_hole_diameter",
     "hollowing_fill_pockets",

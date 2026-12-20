@@ -418,10 +418,24 @@ void SLAPrint::Steps::slice_model(SLAPrintObject &po)
     size_t cap = size_t(1 + (maxZs - minZs - ilhs) / lhs);
     po.m_slice_index.reserve(cap);
 
-    po.m_slice_index.emplace_back(minZs + ilhs, minZf + ilh / 2.f, ilh);
+    const std::vector<coord_t> &tops = m_print->m_layer_tops;
+    if (tops.empty()) {
+        po.m_slice_index.emplace_back(minZs + ilhs, minZf + ilh / 2.f, ilh);
 
-    for(coord_t h = minZs + ilhs + lhs; h <= maxZs; h += lhs)
-        po.m_slice_index.emplace_back(h, unscaled<float>(h) - lh / 2.f, lh);
+        for(coord_t h = minZs + ilhs + lhs; h <= maxZs; h += lhs)
+            po.m_slice_index.emplace_back(h, unscaled<float>(h) - lh / 2.f, lh);
+    } else {
+        // Variable layer height: the layers all objects share, from the object's ground up to its top.
+        coord_t below = minZs;
+        for (coord_t top : tops) {
+            const coord_t h = minZs + top;
+            if (!po.m_slice_index.empty() && h > maxZs)
+                break;
+            const float height = unscaled<float>(h - below);
+            po.m_slice_index.emplace_back(h, unscaled<float>(h) - height / 2.f, height);
+            below = h;
+        }
+    }
 
     // Just get the first record that is from the model:
     auto slindex_it =
@@ -463,11 +477,18 @@ void SLAPrint::Steps::slice_model(SLAPrintObject &po)
 
         std::vector<ExPolygons> interior_slices = slice_mesh_ex(interiormesh, slice_grid, params, thr);
 
+        const SLAPrintObjectConfig &cfg = po.m_config;
+        const bool   infill  = cfg.hollowing_infill.getBool();
+        const double spacing = cfg.hollowing_infill_spacing.getFloat();
+        const double strut   = cfg.hollowing_infill_thickness.getFloat();
         sla::ccr::for_each(size_t(0), interior_slices.size(),
-                           [&po, &interior_slices] (size_t i) {
+                           [&po, &interior_slices, &slice_grid, infill, spacing, strut] (size_t i) {
                               const ExPolygons &slice = interior_slices[i];
                               po.m_model_slices[i] =
                                   diff_ex(po.m_model_slices[i], slice);
+                              if (infill && !slice.empty())
+                                  po.m_model_slices[i] = union_ex(po.m_model_slices[i],
+                                      sla::interior_lattice(slice, slice_grid[i], spacing, strut));
                            });
     }
 
@@ -1015,6 +1036,11 @@ void SLAPrint::Steps::warn_close_parts()
 // Merging the slices from all the print objects into one slice grid and
 // calculating print statistics from the merge result.
 void SLAPrint::Steps::merge_slices_and_eval_stats() {
+
+    if (m_print->m_layer_heights_unsupported)
+        m_print->active_step_add_warning(PrintStateBase::WarningLevel::NON_CRITICAL,
+            L("Some objects use variable layer height, but this printer's print file stores one layer height for "
+              "all layers. Every object prints at the uniform layer height."));
 
     initialize_printer_input();
 

@@ -1518,6 +1518,11 @@ void ConfigManipulation::toggle_print_sla_options(DynamicPrintConfig* config)
     toggle_field("support_points_density_relative", supports_en, -1, support_reason);
     toggle_field("support_points_minimal_distance", supports_en, -1, support_reason);
 
+    const bool     variable_en     = config->opt_bool("sla_variable_layer_height");
+    const wxString variable_reason = _L("Enable variable layer height to edit this setting.");
+    toggle_field("sla_min_layer_height", variable_en, -1, variable_reason);
+    toggle_field("sla_max_layer_height", variable_en, -1, variable_reason);
+
     bool pad_en = config->opt_bool("pad_enable");
     const wxString pad_reason = _L("Enable the pad to edit this setting.");
 
@@ -1539,6 +1544,13 @@ void ConfigManipulation::toggle_print_sla_options(DynamicPrintConfig* config)
     toggle_field("pad_object_connector_stride", zero_elev, -1, pad_around_object_reason);
     toggle_field("pad_object_connector_width", zero_elev, -1, pad_around_object_reason);
     toggle_field("pad_object_connector_penetration", zero_elev, -1, pad_around_object_reason);
+
+    bool hollow_en = config->opt_bool("hollowing_enable");
+    toggle_field("hollowing_infill", hollow_en, -1, _L("Enable hollowing to edit this setting."));
+    bool infill_en = hollow_en && config->opt_bool("hollowing_infill");
+    const wxString infill_reason = _L("Enable hollowing and its infill lattice to edit this setting.");
+    toggle_field("hollowing_infill_spacing", infill_en, -1, infill_reason);
+    toggle_field("hollowing_infill_thickness", infill_en, -1, infill_reason);
 }
 
 int ConfigManipulation::show_spiral_mode_settings_dialog(bool is_object_config)

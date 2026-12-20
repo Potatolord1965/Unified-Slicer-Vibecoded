@@ -80,9 +80,14 @@ struct MSLAPrintSettings
     // every layer is a print layer at the material's time.
     std::vector<uint32_t> layer_print_index;
     std::vector<float>    layer_exposure_s;
+    // For a print sliced at variable layer heights (SLAPrint::variable_layer_tops()), the top of each print
+    // layer above the build plate. Empty when the layers are layer_height_mm thick.
+    std::vector<float>    print_layer_z;
 
-    // Whether the layers carry their own exposure times, which the formats then flag as per-layer settings.
+    // Whether the layers carry their own exposure times.
     bool   has_layer_exposures() const { return !layer_print_index.empty(); }
+    // Whether the layers carry their own exposure times or heights, which the formats flag as per-layer settings.
+    bool   has_layer_settings() const { return has_layer_exposures() || !print_layer_z.empty(); }
     size_t print_layer(size_t layer) const { return has_layer_exposures() ? layer_print_index[layer] : layer; }
     bool   is_bottom(size_t layer) const { return print_layer(layer) < bottom_layers; }
     // The layer's exposure time.
@@ -108,7 +113,11 @@ struct MSLAPrintSettings
     // The seconds the layer takes: its exposure and the time the light is off after it.
     float layer_time_s(size_t layer) const { return exposure(layer) + off_time_s(is_bottom(layer)); }
     // The height of the top of the layer above the build plate.
-    float layer_z(size_t layer) const { return bottom_height_mm + float(print_layer(layer)) * layer_height_mm; }
+    float layer_z(size_t layer) const
+    {
+        const size_t i = print_layer(layer);
+        return i < print_layer_z.size() ? print_layer_z[i] : bottom_height_mm + float(i) * layer_height_mm;
+    }
 };
 
 MSLAPrintSettings msla_print_settings(const SLAPrint &print, size_t layer_count);

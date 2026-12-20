@@ -5,6 +5,7 @@
 #include <cmath>
 #include <array>
 #include "libslic3r/Point.hpp"
+#include "libslic3r/Polygon.hpp"
 #include <cstddef>
 #include <cstdlib>
 #include "libslic3r/ExPolygon.hpp"
@@ -318,6 +319,41 @@ void cut_drainholes(std::vector<ExPolygons> & obj_slices,
     
     for (size_t i = 0; i < until; ++i)
         obj_slices[i] = diff_ex(obj_slices[i], hole_slices[i]);
+}
+
+ExPolygons interior_lattice(const ExPolygons &interior, float z, double spacing, double strut)
+{
+    if (interior.empty() || spacing <= 0. || strut <= 0.)
+        return {};
+
+    // Deep enough to fuse with the walls, which are at least 1 mm thick.
+    constexpr double Overlap = 0.05;
+    const ExPolygons   clip = offset_ex(interior, float(scaled(Overlap)));
+    const BoundingBox  bb   = get_extents(clip);
+    const coord_t      half = scaled(strut / 2.);
+    const auto         node = [spacing](coord_t c) { return int(std::floor(unscaled(c) / spacing)); };
+    const auto         at   = [spacing](int i) { return coord_t(scaled(i * spacing)); };
+    const auto rect = [](coord_t x0, coord_t y0, coord_t x1, coord_t y1) {
+        return Polygon({Point(x0, y0), Point(x1, y0), Point(x1, y1), Point(x0, y1)});
+    };
+
+    const int ix0 = node(bb.min.x()), ix1 = node(bb.max.x()) + 1;
+    const int iy0 = node(bb.min.y()), iy1 = node(bb.max.y()) + 1;
+    const bool beams = std::abs(double(z) - std::round(double(z) / spacing) * spacing) <= strut / 2.;
+
+    Polygons struts;
+    if (beams) {
+        for (int i = ix0; i <= ix1; ++i)
+            struts.emplace_back(rect(at(i) - half, bb.min.y() - half, at(i) + half, bb.max.y() + half));
+        for (int j = iy0; j <= iy1; ++j)
+            struts.emplace_back(rect(bb.min.x() - half, at(j) - half, bb.max.x() + half, at(j) + half));
+    } else {
+        for (int i = ix0; i <= ix1; ++i)
+            for (int j = iy0; j <= iy1; ++j)
+                struts.emplace_back(rect(at(i) - half, at(j) - half, at(i) + half, at(j) + half));
+    }
+
+    return intersection_ex(union_(struts), clip);
 }
 
 void hollow_mesh(TriangleMesh &mesh, const HollowingConfig &cfg, int flags)

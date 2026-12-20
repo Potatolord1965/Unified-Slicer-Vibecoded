@@ -13,6 +13,13 @@ on:
     branches:
       - main
       - release/*
+  # Checks a branch that has no pull request against the given base revision.
+  workflow_dispatch:
+    inputs:
+      base:
+        description: 'Revision the changed lines are found against (a commit SHA on the branch)'
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -23,11 +30,11 @@ permissions:
 env:
   REPO: ${{ github.repository }}
   WORKFLOW: build_all.yml
-  BASE_REF: ${{ github.base_ref }}
+  BASE_REF: ${{ github.base_ref || 'main' }}
   JOB: build_linux (${{ vars.SELF_HOSTED && 'orca-lnx-server' || 'ubuntu-24.04' }})
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -45,18 +52,21 @@ jobs:
         uses: actions/checkout@v7
         with:
           lfs: 'false'
-          # The PR merge commit plus its first parent, the base it is diffed against.
-          fetch-depth: 2
+          # The PR merge commit plus its first parent, the base it is diffed against;
+          # the whole history for a dispatched run, whose base can be further back.
+          fetch-depth: ${{ github.event_name == 'workflow_dispatch' && '0' || '2' }}
 
       - name: Look for changed files
         id: changes
+        env:
+          BASE: ${{ inputs.base || 'HEAD^1' }}
         run: |
-          if git -c core.quotePath=false diff --name-only HEAD^1 -- src tests | grep -qE '\.(cpp|cc|cxx|hpp|h|hxx)$'; then
+          if git -c core.quotePath=false diff --name-only "$BASE" -- src tests | grep -qE '\.(cpp|cc|cxx|hpp|h|hxx)$'; then
             echo "cpp=true" >> "$GITHUB_OUTPUT"
           else
             echo "No C++ changes under src/ or tests/."
           fi
-          if ! git diff --quiet HEAD^1 -- deps; then
+          if ! git diff --quiet "$BASE" -- deps; then
             echo "deps=true" >> "$GITHUB_OUTPUT"
           fi
           echo "deps-key=linux-clang-cache-orcaslicer_deps-build-${{ hashFiles('deps/**') }}" >> "$GITHUB_OUTPUT"
@@ -79,7 +89,7 @@ jobs:
         if: steps.changes.outputs.cpp == 'true' && steps.deps_cache.outputs.cache-hit != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: bash scripts/ci_deps_cache.sh ${{ steps.changes.outputs.deps == 'true' && 'own' || 'check' }}
 
       # Linux Build Deps takes about 35 minutes on GitHub-hosted runners. The
@@ -90,7 +100,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           KEY: ${{ steps.changes.outputs.deps-key }}
-          CACHE_REF: ${{ steps.changes.outputs.deps == 'true' && github.ref || format('refs/heads/{0}', github.base_ref) }}
+          CACHE_REF: ${{ steps.changes.outputs.deps == 'true' && github.ref || format('refs/heads/{0}', github.base_ref || 'main') }}
           KEY_INPUTS: ${{ steps.wait_check.outputs.key-inputs }}
           WAIT_FOR: ${{ steps.wait_check.outputs.wait-for }}
           WAIT_SINCE: ${{ steps.wait_check.outputs.wait-since }}
@@ -155,5 +165,5 @@ jobs:
       - name: Run clang-tidy on the changed lines
         if: steps.changes.outputs.cpp == 'true'
         run: >
-          python3 scripts/clang_tidy_diff.py -p build-tidy --base HEAD^1
+          python3 scripts/clang_tidy_diff.py -p build-tidy --base "${{ inputs.base || 'HEAD^1' }}"
           --clang-tidy "$RUNNER_TEMP/clang-tidy/bin/clang-tidy" -j "$(nproc)"
