@@ -53,6 +53,27 @@ A resin machine model carries `"machine_tech": "SLA"`. The setup wizard passes i
 page as `technology`, which labels the card "Resin printer" instead of listing nozzles and lets a
 search for "resin" find every resin printer.
 
+### Resin profiles from Lychee and CHITUBOX
+
+File > Import > Import Resin Profiles from Lychee or CHITUBOX reads exported profiles
+(`ResinProfiles` in `ResinProfileImport.cpp`; the GUI is `ResinProfileImportDialog.cpp`) and saves
+each resin as a user resin profile on top of the selected resin, so it keeps that resin's printer and
+print compatibility. A resin printer has to be selected. Only the keys the resin profile has are set
+(exposure, bottom layers, the two motion stages, the waits, density, scale compensation); what the
+source turns on with no place here (transition layers, light power, tilting vats, per-bottom waits...)
+is listed to the person after the import, by the source's own key names.
+
+- CHITUBOX `.cfgx` is JSON: the printer under `printerinfo`, each resin a `slice` of a `material`,
+  every value under `currentvalue`, stored as single precision floats (read back as the shortest
+  decimal of that float). Speeds are mm/min. Wait mode 1 maps the three rest times to the three
+  waits; otherwise the light-off delay counts the moves too, as our CTB writer counts it, so the
+  wait before exposure is the delay less the time the plate moves (`motion_time_s`).
+- Lychee `.lyr` (resins) and `.lyp` (printers with their resins) are MessagePack with every byte
+  raised by a fixed 36-byte key. Numbers are `{value, unit}`; a unit not known here leaves the
+  setting out rather than guess. With Two Step Motion Control the second distance adds to the first,
+  and the slower of the two retract speeds is used near the film. This layout comes from another
+  open-source importer and has not been checked against a file Lychee wrote.
+
 ## Preview
 
 A resin print has no G-code. `Preview::load_print_as_sla` loads the object, support and pad shells

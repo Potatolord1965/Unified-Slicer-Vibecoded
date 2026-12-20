@@ -438,6 +438,8 @@ set(lisbslic3r_sources
     Orient.hpp
     OtherSlicerImport.cpp
     OtherSlicerImport.hpp
+    ResinProfileImport.cpp
+    ResinProfileImport.hpp
     ParallelResolve.hpp
     ParameterUtils.cpp
     ParameterUtils.hpp
