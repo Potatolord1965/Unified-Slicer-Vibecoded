@@ -189,6 +189,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/Gizmos/GLGizmoAlignment.hpp
     GUI/Gizmos/GLGizmoBrimEars.cpp
     GUI/Gizmos/GLGizmoBrimEars.hpp
+    GUI/Gizmos/GLGizmoDrainHoles.cpp
+    GUI/Gizmos/GLGizmoDrainHoles.hpp
     GUI/Gizmos/GLGizmoCut.cpp
     GUI/Gizmos/GLGizmoCutChunks.cpp
     GUI/Gizmos/GLGizmoCutChunks.hpp
