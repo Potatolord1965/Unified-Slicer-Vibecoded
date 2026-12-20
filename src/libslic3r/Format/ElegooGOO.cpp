@@ -213,7 +213,7 @@ size_t write_goo_header(MSLABuffer              &out,
     out.f32(s.retract2_speed_stored(false));
     out.u16(255); // bottom light PWM
     out.u16(255); // light PWM
-    out.u8(s.has_layer_exposures() ? 1 : 0); // per-layer settings, for layers with their own exposure time
+    out.u8(s.has_layer_settings() ? 1 : 0); // per-layer settings, for layers with their own exposure time or height
     out.u32(s.print_time_s);
     out.f32(s.volume_ml * 1000.f); // mm3
     out.f32(s.weight_g);

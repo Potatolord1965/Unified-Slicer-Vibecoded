@@ -204,6 +204,12 @@ MSLAPrintSettings msla_print_settings(const SLAPrint &print, size_t layer_count)
         // The bottom layers are never split, so their count holds in raster layers too.
         s.bottom_layers = uint32_t(std::clamp<size_t>(s.bottom_layers, 0, print.print_layers().size()));
     }
+    // Variable layer heights: each print layer's top, which is its level above the plate.
+    if (!print.variable_layer_tops().empty() && layer_count > 0) {
+        s.print_layer_z.reserve(print.print_layers().size());
+        for (const SLAPrint::PrintLayer &layer : print.print_layers())
+            s.print_layer_z.push_back(unscaled<float>(layer.level()));
+    }
     s.lift_mm              = f("lift_distance");
     s.lift_speed           = std::max(f("lift_speed"), 1.f);
     s.bottom_lift_mm       = f("bottom_lift_distance");
