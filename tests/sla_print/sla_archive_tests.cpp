@@ -1057,7 +1057,9 @@ TEST_CASE("Every plate prints in its own coordinates", "[sla_archive]")
         config.set_key_value("sla_archive_format", new ConfigOptionEnum<SLAArchiveFormat>(format));
 
         auto print = std::make_unique<SLAPrint>();
-        CHECK(print->set_plate_origin(origin) == (origin != Vec3d::Zero()));
+        // Nothing is sliced yet, so there is nothing to invalidate.
+        CHECK_FALSE(print->set_plate_origin(origin));
+        CHECK(print->plate_origin() == origin);
         print->apply(model, config);
         print->process();
         REQUIRE(print->finished());
