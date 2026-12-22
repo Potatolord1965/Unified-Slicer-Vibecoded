@@ -28,6 +28,7 @@
 #include "Widgets/WebView.hpp"
 #include "libslic3r/AppConfig.hpp"
 #include "slic3r/Utils/ElegooCloud.hpp"
+#include "slic3r/Utils/Http.hpp"
 
 namespace Slic3r { namespace GUI {
 
@@ -159,17 +160,16 @@ void ElegooLoginDialog::handle_script_message(wxWebViewEvent& evt)
     const wxString    id     = wxString::FromUTF8(msg.contains("id") && msg["id"].is_string() ? msg["id"].get<std::string>() : "");
     if (type != "request")
         return;
-    // The sign-in is accepted from Elegoo's own page only, not from one the window was led to.
-    if (!ElegooCloud::is_elegoo_page(m_browser->GetCurrentURL().utf8_string())) {
-        BOOST_LOG_TRIVIAL(warning) << "Elegoo sign-in: message from a foreign page ignored";
+    // The sign-in is accepted from Elegoo's own pages only, not from one the window was led to.
+    // The account report can come from any of them, as in ElegooSlicer: the sign-in can finish on
+    // another Elegoo host than the login URL, and the tokens reported are checked with Elegoo's API.
+    const std::string url = m_browser->GetCurrentURL().utf8_string();
+    if (!ElegooCloud::is_elegoo_page(url)) {
+        BOOST_LOG_TRIVIAL(warning) << "Elegoo sign-in: message from a foreign page ignored (" << Http::https_host(url) << ")";
         return;
     }
     if (method == "report.userInfo") {
-        // The account itself is taken from the sign-in site only, not from any Elegoo page.
-        if (!ElegooCloud::is_login_page(m_browser->GetCurrentURL().utf8_string())) {
-            BOOST_LOG_TRIVIAL(warning) << "Elegoo sign-in: account report from outside the sign-in site ignored";
-            return;
-        }
+        BOOST_LOG_TRIVIAL(info) << "Elegoo sign-in: account report from " << Http::https_host(url);
         const json params = msg.value("params", json::object());
         check_sign_in([params](std::string& error) { return ElegooCloud::instance().accept_login_report(params, error); },
                       [this, id, method](bool ok, const std::string& error) {

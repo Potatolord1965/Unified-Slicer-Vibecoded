@@ -148,8 +148,6 @@ public:
     // Whether `url` is an https page of Elegoo's own sites (nexprint, elegoo): the only pages the
     // sign-in and online-models protocols are served to.
     static bool        is_elegoo_page(const std::string& url);
-    // Whether `url` is an https page of the sign-in site itself, the only one an account is taken from.
-    static bool        is_login_page(const std::string& url);
     // Fills the account from the tokens a login page reported ("report.userInfo" params), and
     // checks them with the cloud (blocking).
     bool accept_login_report(const nlohmann::json& params, std::string& error);

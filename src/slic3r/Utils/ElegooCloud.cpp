@@ -882,13 +882,6 @@ std::string ElegooCloud::login_user_agent(bool dark)
            SLIC3R_APP_KEY + "/" + SLIC3R_VERSION;
 }
 
-bool ElegooCloud::is_login_page(const std::string& url)
-{
-    // LOGIN_GLOBAL's site, which serves both regions.
-    const std::string host = Http::https_host(url);
-    return host == "www.nexprint.com" || host == "nexprint.com" || host == "www.nexprint.cn" || host == "nexprint.cn";
-}
-
 bool ElegooCloud::is_elegoo_page(const std::string& url)
 {
     const std::string host = Http::https_host(url);
