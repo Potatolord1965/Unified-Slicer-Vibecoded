@@ -4,10 +4,12 @@
 #include "libslic3r/SVG.hpp"
 #include "libslic3r/MTUtils.hpp"
 #include "libslic3r/PresetBundle.hpp"
+#include "libslic3r/Preset.hpp"
 #include "libslic3r/ModelArrange.hpp"
 #include "libslic3r/IMEXArrange.hpp"
 
 #include "slic3r/GUI/PartPlate.hpp"
+#include "slic3r/GUI/Plater.hpp"
 #include "slic3r/GUI/GLCanvas3D.hpp"
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
@@ -1034,6 +1036,12 @@ arrangement::ArrangeParams init_arrange_params(Plater *p)
         if (!plate_same_as_global)
             params.min_obj_distance = 0;
     }
+
+    // Unified: resin parts have no brim, so auto spacing would pack them edge to edge, and parts or
+    // their supports closer than 0.5 mm cure together in the vat. Auto spacing leaves room for
+    // supports and pads instead (min_object_distance of a resin printer).
+    if (p->printer_technology() == ptSLA && params.min_obj_distance == 0)
+        params.min_obj_distance = scaled(min_object_distance(wxGetApp().preset_bundle->printers.get_edited_preset().config));
 
     if (params.is_seq_print) {
         params.bed_shrink_x = BED_SHRINK_SEQ_PRINT;

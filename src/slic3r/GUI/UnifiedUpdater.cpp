@@ -51,6 +51,17 @@ constexpr const char* INSTALL_LOG_NAME    = "apply_update.log";
 constexpr size_t      MAX_PACKAGE_SIZE    = size_t(2) * 1024 * 1024 * 1024 - 1;
 constexpr size_t      MAX_SMALL_ASSET     = 64 * 1024;
 
+// True for "UnifiedSlicer-<version>-win64.zip" when <version> is newer than this build.
+bool package_newer_than_this_build(const std::string& package)
+{
+    const std::string prefix = "UnifiedSlicer-", suffix = "-win64.zip";
+    if (package.size() <= prefix.size() + suffix.size() || !boost::istarts_with(package, prefix) || !boost::iends_with(package, suffix))
+        return false;
+    const auto version = UpdateChannel::parse_tag(package.substr(prefix.size(), package.size() - prefix.size() - suffix.size()));
+    const auto mine    = Semver::parse(UNIFIED_VERSION);
+    return version && mine && *mine < *version;
+}
+
 std::string network_error(const std::string& error, unsigned status) { return error.empty() ? "HTTP " + std::to_string(status) : error; }
 
 #ifdef _WIN32
@@ -120,11 +131,12 @@ std::wstring install_helper(DWORD pid, const fs::path& script, const fs::path& z
     s += L"            $i = $line.IndexOf(' failed: ')\n";
     s += L"            if ($i -ge 0) { $detail = $line.Substring($i + 9) }\n";
     s += L"        }\n";
-    s += L"        Log ('failed: ' + $detail)\n";
+    s += L"        Log (" + ps_literal(L"failed " + fs::path(zip_name).wstring() + L": ") + L" + $detail)\n";
     s += L"    }\n";
     s += L"} catch {\n";
     // Start-Process only throws for the elevated run when UAC was declined.
-    s += L"    if (" + flag_elevate + L") { Log " + ps_literal(L"declined " + fs::path(zip_name).wstring()) + L" } else { Log ('failed: ' + $_) }\n";
+    s += L"    if (" + flag_elevate + L") { Log " + ps_literal(L"declined " + fs::path(zip_name).wstring()) + L" } else { Log (" +
+         ps_literal(L"failed " + fs::path(zip_name).wstring() + L": ") + L" + $_) }\n";
     s += L"}\n";
     s += L"if (" + flag_restart + L") { Start-Process -FilePath " + ps_literal(exe.wstring()) + L" }\n";
     return s;
@@ -169,7 +181,10 @@ std::string UnifiedUpdater::package_path() const
     return m_release.zip_name.empty() ? std::string() : (fs::path(updates_dir()) / m_release.zip_name).string();
 }
 
-// The install helper appends "installed", "failed: <reason>" or "declined <package>".
+// The install helper appends "installed", "failed <package>: <reason>" or "declined <package>".
+// A failure is only reported while this build is older than the package that failed: once a later
+// update or a manual install brought this version or newer, the failure is history. Lines from
+// helpers before the package name was logged ("failed: <reason>") are always history by then.
 void UnifiedUpdater::read_last_install_log()
 {
     try {
@@ -181,11 +196,14 @@ void UnifiedUpdater::read_last_install_log()
         while (std::getline(in, line))
             if (!line.empty())
                 last = line;
-        const size_t failed   = last.find(" failed: ");
+        const size_t failed   = last.find(" failed ");
         const size_t declined = last.find(" declined ");
-        if (failed != std::string::npos)
-            m_last_install_error = last.substr(failed + 9);
-        else if (declined != std::string::npos)
+        if (failed != std::string::npos) {
+            const size_t colon   = last.find(": ", failed);
+            const auto   package = colon == std::string::npos ? std::string() : last.substr(failed + 8, colon - failed - 8);
+            if (package_newer_than_this_build(package))
+                m_last_install_error = last.substr(colon + 2);
+        } else if (declined != std::string::npos)
             m_declined_package = last.substr(declined + 10);
     } catch (const std::exception&) {}
 }

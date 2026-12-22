@@ -121,6 +121,8 @@ void UpdateScreen::refresh()
         m_headline->SetLabel(wxString::Format(_L("Unified Slicer %s is available"), next));
     else if (state == State::Checking)
         m_headline->SetLabel(_L("Checking for updates..."));
+    else if (state == State::Failed)
+        m_headline->SetLabel(_L("Could not check for updates"));
     else
         m_headline->SetLabel(_L("Unified Slicer is up to date"));
 

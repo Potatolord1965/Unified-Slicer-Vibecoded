@@ -10441,6 +10441,8 @@ std::vector<size_t> Plater::priv::load_model_objects(const ModelObjectPtrs& mode
     bool scaled_down = false;
     std::vector<size_t> obj_idxs;
     unsigned int obj_count = model.objects.size();
+    // The tip belongs to the exposure test just added; whatever loads next isn't one.
+    notification_manager->close_notification_of_type(NotificationType::ResinExposureTestHint);
 
 #ifdef AUTOPLACEMENT_ON_LOAD
     ModelInstancePtrs new_instances;
@@ -10951,6 +10953,7 @@ void Plater::priv::reset(bool apply_presets_change, bool reload_presets)
     Plater::TakeSnapshot snapshot(q, _u8L("Reset Project"), UndoRedo::SnapshotType::ProjectSeparator);
 
     clear_warnings();
+    notification_manager->close_notification_of_type(NotificationType::ResinExposureTestHint);
 
     const std::string closed_project_name = into_u8(get_project_filename());
     if (!closed_project_name.empty() || !model.objects.empty()) {
@@ -23410,7 +23413,7 @@ void Plater::add_resin_exposure_test()
     object->config.set_key_value("pad_enable", new ConfigOptionBool(false));
     changed_object(obj_idx);
     get_notification_manager()->push_notification(
-        NotificationType::CustomNotification, NotificationManager::NotificationLevel::HintNotificationLevel,
+        NotificationType::ResinExposureTestHint, NotificationManager::NotificationLevel::HintNotificationLevel,
         // TRN Shown after the resin exposure test is added to the plate.
         _u8L("Print the test with your resin's exposure time, then compare it with the guide."),
         // TRN Link in the notification shown after the resin exposure test is added.
@@ -23475,7 +23478,7 @@ bool Plater::add_resin_exposure_tests(const std::vector<double> &exposures)
     }
     changed_objects(added);
     get_notification_manager()->push_notification(
-        NotificationType::CustomNotification, NotificationManager::NotificationLevel::HintNotificationLevel,
+        NotificationType::ResinExposureTestHint, NotificationManager::NotificationLevel::HintNotificationLevel,
         // TRN Shown after a resin exposure test with several exposure times is added to the plate.
         _u8L("Each plate prints at the exposure time on its back edge. Compare them with the guide."),
         // TRN Link in the notification shown after the resin exposure test is added.
@@ -24291,6 +24294,13 @@ void Plater::open_platesettings_dialog(wxCommandEvent& evt) {
     int plate_index = evt.GetInt();
     PlateSettingsDialog dlg(this, _L("Plate Settings"), evt.GetString() == "only_layer_sequence");
     PartPlate* curr_plate = p->partplate_list.get_curr_plate();
+    // A resin plate's dialog only shows its name: the FDM choices it hides stay off the plate.
+    if (printer_technology() == ptSLA) {
+        dlg.set_plate_name(from_u8(curr_plate->get_plate_name()));
+        dlg.ShowModal();
+        rename_plate(p->partplate_list.get_curr_plate_index(), dlg.get_plate_name().ToUTF8().data());
+        return;
+    }
     dlg.sync_bed_type(curr_plate->get_bed_type());
 
     auto curr_print_seq = curr_plate->get_print_seq();

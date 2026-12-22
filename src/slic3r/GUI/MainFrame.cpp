@@ -2960,7 +2960,7 @@ wxMenu* MainFrame::generate_help_menu()
 
     // About
 #ifndef __APPLE__
-    wxString about_title = wxString::Format(_L("&About %s"), SLIC3R_APP_FULL_NAME);
+    wxString about_title = wxString::Format(_L("&About %s"), SLIC3R_APP_NAME);
     append_menu_item(helpMenu, wxID_ANY, about_title, about_title,
             [](wxCommandEvent&) { Slic3r::GUI::about(); });
 #endif
@@ -3610,7 +3610,7 @@ void MainFrame::init_menubar_as_editor()
 #endif
 
 #ifdef __APPLE__
-    wxString about_title = wxString::Format(_L("&About %s"), SLIC3R_APP_FULL_NAME);
+    wxString about_title = wxString::Format(_L("&About %s"), SLIC3R_APP_NAME);
     append_menu_item(
         parent_menu, wxID_ANY, _L(about_title), "",
         [](wxCommandEvent &) { Slic3r::GUI::about();},
@@ -3749,7 +3749,8 @@ void MainFrame::init_menubar_as_editor()
         [this](wxCommandEvent&) { run_calibration(CalibKind::InputShapingDamp); },
         "", nullptr,
         [this]() { return m_plater->is_view3D_shown() && m_plater->printer_technology() == ptFFF; }, this);
-    m_topbar->GetCalibMenu()->AppendSubMenu(input_shaping_menu, _L("Input Shaping"));
+    append_submenu(m_topbar->GetCalibMenu(), input_shaping_menu, wxID_ANY, _L("Input Shaping"), _L("Input Shaping"), "",
+        [this]() { return m_plater->is_view3D_shown() && m_plater->printer_technology() == ptFFF; }, this);
 
     // VFA
     append_menu_item(m_topbar->GetCalibMenu(), wxID_ANY, _L("VFA"), _L("VFA"),
@@ -3866,7 +3867,8 @@ void MainFrame::init_menubar_as_editor()
         [this](wxCommandEvent&) { run_calibration(CalibKind::InputShapingDamp); },
         "", nullptr,
         [this]() { return m_plater->is_view3D_shown() && m_plater->printer_technology() == ptFFF; }, this);
-    calib_menu->AppendSubMenu(input_shaping_menu, _L("Input Shaping"));
+    append_submenu(calib_menu, input_shaping_menu, wxID_ANY, _L("Input Shaping"), _L("Input Shaping"), "",
+        [this]() { return m_plater->is_view3D_shown() && m_plater->printer_technology() == ptFFF; }, this);
 
     // VFA
     append_menu_item(calib_menu, wxID_ANY, _L("VFA"), _L("VFA"),

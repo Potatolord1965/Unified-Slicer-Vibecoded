@@ -567,6 +567,17 @@ PlateSettingsDialog::PlateSettingsDialog(wxWindow* parent, const wxString& title
         m_other_layers_seq_panel->Show();
         Layout();
         Fit();
+    } else if (wxGetApp().plater()->printer_technology() == ptSLA) {
+        // Unified: a resin plate has no bed type, print sequence, spiral vase or filament order, only its name.
+        for (auto item : top_sizer->GetChildren()) {
+            if (item->GetWindow())
+                item->GetWindow()->Show(false);
+        }
+        plate_name_txt->Show();
+        m_ti_plate_name->Show();
+        m_other_layers_seq_panel->Show(false);
+        Layout();
+        m_sizer_main->Fit(this);
     }
 }
 
