@@ -2294,6 +2294,10 @@ static std::vector<Vec2d> get_path_of_change_filament(const Print& print)
                         wipe_tower_z = m_last_wipe_tower_print_z + m_tool_changes[m_layer_idx].front().layer_height;
                     } else if (m_layer_joined)
                         wipe_tower_z = joined_tower_z();
+                    // UNLAYERED_MOD: nonplanar layers -- after curved shells the head waits at their safe height,
+                    // but the tower layer is planar: print it at the layer's own Z, not at the current (raised) one.
+                    else if (gcodegen.m_np_guard && gcodegen.writer().get_position().z() > gcodegen.m_nominal_z + EPSILON)
+                        wipe_tower_z = gcodegen.m_nominal_z;
 
                     if (!ignore_sparse) {
                         gcode += append_tcr2(gcodegen, m_tool_changes[m_layer_idx][m_tool_change_idx++], extruder_id, wipe_tower_z);
