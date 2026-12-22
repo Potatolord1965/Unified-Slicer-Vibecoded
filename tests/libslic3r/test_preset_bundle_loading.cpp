@@ -905,6 +905,46 @@ TEST_CASE("Local reload reconciles filament slots and purge volumes while retain
     CHECK(f.bundle.project_config.option<ConfigOptionStrings>("filament_colour")->values == std::vector<std::string>{"#123456"});
 }
 
+TEST_CASE("Switching printers keeps the filament list and colours when asked", "[Preset][Bundle]")
+{
+    LocalReloadFixture f;
+    write_preset_with_inherits(f.bundle.printers.default_preset().config, f.directory / PRESET_PRINTER_NAME / "Printer B.json",
+                               "Printer B", "");
+    write_preset_with_inherits(f.bundle.filaments.default_preset().config, f.directory / PRESET_FILAMENT_NAME / "Filament B.json",
+                               "Filament B", "");
+    REQUIRE(f.bundle.reload_local_bundle("", f.id, &f.error));
+
+    const std::string filament   = f.prefix + "Filament";
+    const std::string filament_b = f.prefix + "Filament B";
+    const std::string printer_b  = f.prefix + "Printer B";
+    f.bundle.filament_presets    = {filament, filament};
+    f.bundle.project_config.option<ConfigOptionStrings>("filament_colour")->values = {"#111111", "#222222"};
+
+    // What Printer B used last time.
+    AppConfig config;
+    config.set_printer_setting(printer_b, PRESET_PRINT_NAME, f.prefix + "Print");
+    config.set_printer_setting(printer_b, PRESET_FILAMENT_NAME, filament_b);
+    config.set_printer_setting(printer_b, "filament_01", filament_b);
+    config.set_printer_setting(printer_b, "filament_colors", "#AAAAAA,#BBBBBB");
+    REQUIRE(f.bundle.printers.select_preset_by_name(printer_b, true));
+
+    SECTION("kept")
+    {
+        f.bundle.update_selections(config, true);
+        CHECK(f.bundle.filament_presets == std::vector<std::string>{filament, filament});
+        CHECK(f.bundle.project_config.option<ConfigOptionStrings>("filament_colour")->values ==
+              std::vector<std::string>{"#111111", "#222222"});
+        CHECK(f.bundle.project_config.option<ConfigOptionInts>("filament_map")->values == std::vector<int>{1, 1});
+    }
+    SECTION("loaded from the printer's last selection")
+    {
+        f.bundle.update_selections(config, false);
+        CHECK(f.bundle.filament_presets == std::vector<std::string>{filament_b, filament_b});
+        CHECK(f.bundle.project_config.option<ConfigOptionStrings>("filament_colour")->values ==
+              std::vector<std::string>{"#AAAAAA", "#BBBBBB"});
+    }
+}
+
 TEST_CASE("Local reload rejects a non-FFF printer selection without changing live presets", "[Preset][Bundle][Regression]")
 {
     const bool from_source = GENERATE(false, true);

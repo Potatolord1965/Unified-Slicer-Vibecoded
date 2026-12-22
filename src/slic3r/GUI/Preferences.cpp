@@ -1798,6 +1798,9 @@ void PreferencesDialog::create_items()
     auto item_remember_printer = create_item_checkbox(_L("Remember printer configuration"), _L("If enabled, Unified Slicer will remember and switch filament/process configuration for each printer automatically."), "remember_printer_config");
     g_sizer->Add(item_remember_printer);
 
+    auto item_keep_filaments = create_item_checkbox(_L("Keep filaments when switching printers"), _L("If enabled, the filament list and colors stay the same when you switch printers. Filaments the new printer can't use are swapped for the closest match. If disabled, the filaments last used on that printer are loaded."), "keep_filaments_on_printer_switch");
+    g_sizer->Add(item_keep_filaments);
+
     auto item_filament_preset_grouping = create_item_combobox(_L("Group user filament presets"), _L("Group user filament presets based on selection"),
         "group_filament_presets", {_L("All"), _L("None"), _L("By type"), _L("By vendor")}, [](wxString value) {wxGetApp().plater()->sidebar().update_presets(Preset::TYPE_FILAMENT);});
     g_sizer->Add(item_filament_preset_grouping);

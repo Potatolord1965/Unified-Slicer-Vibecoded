@@ -547,6 +547,10 @@ void AppConfig::set_defaults()
         set_bool("remember_printer_config", true);
     }
 
+    if (get("keep_filaments_on_printer_switch").empty()) {
+        set_bool("keep_filaments_on_printer_switch", true);
+    }
+
     if (get("group_filament_presets").empty()) {
         set("group_filament_presets", "1"); // All "0" / None "1" / By Type "2" / By Vendor "3"
     }
