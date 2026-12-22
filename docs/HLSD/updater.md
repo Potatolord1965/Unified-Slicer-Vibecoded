@@ -62,6 +62,13 @@ with `-EncodedCommand`, so there is no script file to swap, and run without admi
 waits for the app's process to end and runs `resources/updater/apply_update.ps1` from the install
 folder, through UAC (`runas`) when that folder is not writable (Program Files).
 
+Several copies of the app can be open, and each starts a helper on exit. A named mutex
+(`Local\UnifiedSlicerUpdate`) lets one helper run at a time; another exits at once. A helper also
+installs only once no other process runs the same executable (a process whose path it can't read
+counts), waiting up to 30 seconds for one that is still closing, because a running copy locks its
+files and `robocopy` would leave the install half-copied. If one is still open, the helper leaves
+the update to the last copy to close; after "Restart and update" it logs the failure and restarts.
+
 `apply_update.ps1` copies the package into a new folder inside the install folder and checks its
 hash there, so a program without the same rights can't change it between the check and the copy.
 It extracts it, copies it over the install folder with `robocopy`, and deletes what the previous
