@@ -8281,8 +8281,113 @@ LayerResult GCode::process_layer(
     m_skirt_group_done.resize(print.skirt_brim_groups().size());
     // BELT_MOD -- belt brim: which (LayerToPrint index, instance) coincident bands went down this layer.
     std::set<std::pair<size_t, size_t>> belt_brim_emitted;
+    // UNLAYERED_MOD: nonplanar layers -- the curved shells deferred from extrude_infill, each curved layer as
+    // its own layer: layer tags, the layer change G-code, progress and fan as for a planar layer change. The
+    // head first rises above everything printed (the custom G-code may move it), then the travel guard brings
+    // it down onto the next path.
+    // With a wipe tower every filament change of the layer is planned on the tower, so the shells deferred during
+    // one filament's turn are printed at the end of that turn, before the tower changes filament (printing them
+    // all at the end of the layer would change filament off the tower and break the tower's plan). Curved layer k
+    // is tagged only by the first turn that reaches it, so the layer count and the order of the Z tags stay as
+    // with one filament; a later turn's curved layers below the highest tagged one print under that tag.
+    double np_tag_z  = print_z;
+    size_t np_tagged = 0;
+    auto emit_np_deferred = [&]() -> std::string {
+        std::string out;
+        std::vector<NpDeferredShell> deferred;
+        {
+            std::lock_guard<std::mutex> lock(g_np_mutex);
+            auto it = g_np_deferred.find(this);
+            if (it != g_np_deferred.end()) { deferred.swap(it->second); g_np_deferred.erase(it); }
+        }
+        size_t n_curved = 0;
+        for (const NpDeferredShell &d : deferred)
+            n_curved = std::max(n_curved, d.shell->entities.size());
+        const Vec2d saved_origin = m_origin;
+        for (size_t k = 0; k < n_curved; ++ k) {
+            // Curved layer k already has its tag from an earlier turn of this layer.
+            const bool tagged = k < np_tagged;
+            if (! tagged) {
+                double zmax = -DBL_MAX;
+                for (const NpDeferredShell &d : deferred)
+                    if (k < d.shell->entities.size()) {
+                        std::vector<const ExtrusionEntity *> stack{ d.shell->entities[k] };
+                        while (! stack.empty()) {
+                            const ExtrusionEntity *e = stack.back();
+                            stack.pop_back();
+                            if (const auto *c = dynamic_cast<const ExtrusionEntityCollection *>(e))
+                                for (const ExtrusionEntity *x : c->entities) stack.push_back(x);
+                            else if (const auto *pth = dynamic_cast<const ExtrusionPath *>(e))
+                                for (const Point3 &pt : pth->polyline.points) zmax = std::max(zmax, print_z + unscale_(pt.z()));
+                        }
+                    }
+                // Layers stay monotonic and distinct: each curved layer is tagged at its own highest point, or just above
+                // the layer before it (a few um per curved layer, well under the next planar layer).
+                np_tag_z = std::max(np_tag_z + std::min(0.01, 0.5 * height / double(std::max<size_t>(1, n_curved))), zmax);
+                np_tagged = k + 1;
+            }
+            const double tag_z = np_tag_z;
+            // A layer with nothing but shells prints its first curved layer under its own header (np_shell_only).
+            const bool merged = tagged || (k == 0 && np_shell_only);
+            if (! merged) {
+                out += kNpCoolingSplit;
+                out += ";" + GCodeProcessor::reserved_tag(GCodeProcessor::ETags::Layer_Change) + "\n";
+                char nbuf[80];
+                sprintf(nbuf, print.is_BBL_printer() ? "; Z_HEIGHT: %g\n" : ";Z:%g\n", tag_z);
+                out += nbuf;
+                sprintf(nbuf, ";%s%g\n", GCodeProcessor::reserved_tag(GCodeProcessor::ETags::Height).c_str(), float(height));
+                out += nbuf;
+                if (! m_config.before_layer_change_gcode.value.empty()) {
+                    DynamicConfig config;
+                    config.set_key_value("layer_num",   new ConfigOptionInt(m_layer_index + 1));
+                    config.set_key_value("layer_z",     new ConfigOptionFloat(tag_z));
+                    config.set_key_value("max_layer_z", new ConfigOptionFloat(max_layer_z_for_templates()));
+                    out += this->placeholder_parser_process("before_layer_change_gcode",
+                        print.config().before_layer_change_gcode.value, m_writer.filament()->id(), &config) + "\n";
+                }
+            }
+            // No wipe along the curved bead, and straight to the guard height (audit: the wipe climbed to the tag Z).
+            m_wipe.reset_path();
+            out += this->retract(false, false, LiftType::NormalLift);
+            {
+                const double safe = std::max(m_writer.get_position().z(), m_np_guard ? m_np_safe_z : print_z);
+                out += m_writer.travel_to_z(safe, "nonplanar layer change");
+            }
+            if (! merged) {
+                if (m_layer_count > 0)
+                    out += m_writer.update_progress(++ m_layer_index, m_layer_count);
+                // Upstream's shared placeholder sets (#16680): the timelapse config and the layer change
+                // G-code, which also counts the curved layer in the running printed mass.
+                if (! m_config.time_lapse_gcode.value.empty() && ! is_BBL_Printer()) {
+                    const DynamicConfig config = timelapse_gcode_config(print, tag_z, most_used_extruder, &m_printed_objects, false);
+                    out += this->placeholder_parser_process("time_lapse_gcode",
+                        print.config().time_lapse_gcode.value, m_writer.filament()->id(), &config) + "\n";
+                }
+                if (! m_config.layer_change_gcode.value.empty())
+                    out += this->process_layer_change_gcode(print, tag_z, most_used_extruder, has_wipe_tower);
+                out += ";_SET_FAN_SPEED_CHANGING_LAYER\n";
+            }
+            for (const NpDeferredShell &d : deferred) {
+                if (k >= d.shell->entities.size())
+                    continue;
+                this->set_origin(d.origin);
+                m_config.apply(*d.region);
+                if (m_writer.filament() == nullptr || m_writer.filament()->id() != d.extruder)
+                    out += this->set_extruder(d.extruder, print_z);
+                const auto *layer_k = static_cast<const ExtrusionEntityCollection *>(d.shell->entities[k]);
+                for (const ExtrusionEntity *ee : layer_k->entities)
+                    out += this->extrude_entity(*ee, "infill", -1., {}, d.trafo);
+            }
+        }
+        if (! deferred.empty())
+            this->set_origin(saved_origin);
+        return out;
+    };
+
     for (unsigned int extruder_id : layer_tools.extruders)
     {
+        if (m_np_enabled && has_wipe_tower)
+            gcode += emit_np_deferred();
         if (print.config().skirt_type == stCombined && !print.skirt_brim_groups().empty()) {
             for (size_t group_idx = 0; group_idx < print.skirt_brim_groups().size(); ++group_idx) {
                 const Print::SkirtBrimGroup& group = print.skirt_brim_groups()[group_idx];
@@ -9015,94 +9120,8 @@ LayerResult GCode::process_layer(
         }
 
     }
-    // UNLAYERED_MOD: nonplanar layers -- the curved shells deferred from extrude_infill, each curved layer as
-    // its own layer: layer tags, the layer change G-code, progress and fan as for a planar layer change. The
-    // head first rises above everything printed (the custom G-code may move it), then the travel guard brings
-    // it down onto the next path.
-    if (m_np_enabled) {
-        std::vector<NpDeferredShell> deferred;
-        {
-            std::lock_guard<std::mutex> lock(g_np_mutex);
-            auto it = g_np_deferred.find(this);
-            if (it != g_np_deferred.end()) { deferred.swap(it->second); g_np_deferred.erase(it); }
-        }
-        size_t n_curved = 0;
-        for (const NpDeferredShell &d : deferred)
-            n_curved = std::max(n_curved, d.shell->entities.size());
-        const Vec2d saved_origin = m_origin;
-        double      tag_z        = print_z;
-        for (size_t k = 0; k < n_curved; ++ k) {
-            double zmax = -DBL_MAX;
-            for (const NpDeferredShell &d : deferred)
-                if (k < d.shell->entities.size()) {
-                    std::vector<const ExtrusionEntity *> stack{ d.shell->entities[k] };
-                    while (! stack.empty()) {
-                        const ExtrusionEntity *e = stack.back();
-                        stack.pop_back();
-                        if (const auto *c = dynamic_cast<const ExtrusionEntityCollection *>(e))
-                            for (const ExtrusionEntity *x : c->entities) stack.push_back(x);
-                        else if (const auto *pth = dynamic_cast<const ExtrusionPath *>(e))
-                            for (const Point3 &pt : pth->polyline.points) zmax = std::max(zmax, print_z + unscale_(pt.z()));
-                    }
-                }
-            // Layers stay monotonic and distinct: each curved layer is tagged at its own highest point, or just above
-            // the layer before it (a few um per curved layer, well under the next planar layer).
-            tag_z = std::max(tag_z + std::min(0.01, 0.5 * height / double(std::max<size_t>(1, n_curved))), zmax);
-            // A layer with nothing but shells prints its first curved layer under its own header (np_shell_only).
-            const bool merged = k == 0 && np_shell_only;
-            if (! merged) {
-                gcode += kNpCoolingSplit;
-                gcode += ";" + GCodeProcessor::reserved_tag(GCodeProcessor::ETags::Layer_Change) + "\n";
-                char nbuf[80];
-                sprintf(nbuf, print.is_BBL_printer() ? "; Z_HEIGHT: %g\n" : ";Z:%g\n", tag_z);
-                gcode += nbuf;
-                sprintf(nbuf, ";%s%g\n", GCodeProcessor::reserved_tag(GCodeProcessor::ETags::Height).c_str(), float(height));
-                gcode += nbuf;
-                if (! m_config.before_layer_change_gcode.value.empty()) {
-                    DynamicConfig config;
-                    config.set_key_value("layer_num",   new ConfigOptionInt(m_layer_index + 1));
-                    config.set_key_value("layer_z",     new ConfigOptionFloat(tag_z));
-                    config.set_key_value("max_layer_z", new ConfigOptionFloat(max_layer_z_for_templates()));
-                    gcode += this->placeholder_parser_process("before_layer_change_gcode",
-                        print.config().before_layer_change_gcode.value, m_writer.filament()->id(), &config) + "\n";
-                }
-            }
-            // No wipe along the curved bead, and straight to the guard height (audit: the wipe climbed to the tag Z).
-            m_wipe.reset_path();
-            gcode += this->retract(false, false, LiftType::NormalLift);
-            {
-                const double safe = std::max(m_writer.get_position().z(), m_np_guard ? m_np_safe_z : print_z);
-                gcode += m_writer.travel_to_z(safe, "nonplanar layer change");
-            }
-            if (! merged) {
-                if (m_layer_count > 0)
-                    gcode += m_writer.update_progress(++ m_layer_index, m_layer_count);
-                // Upstream's shared placeholder sets (#16680): the timelapse config and the layer change
-                // G-code, which also counts the curved layer in the running printed mass.
-                if (! m_config.time_lapse_gcode.value.empty() && ! is_BBL_Printer()) {
-                    const DynamicConfig config = timelapse_gcode_config(print, tag_z, most_used_extruder, &m_printed_objects, false);
-                    gcode += this->placeholder_parser_process("time_lapse_gcode",
-                        print.config().time_lapse_gcode.value, m_writer.filament()->id(), &config) + "\n";
-                }
-                if (! m_config.layer_change_gcode.value.empty())
-                    gcode += this->process_layer_change_gcode(print, tag_z, most_used_extruder, has_wipe_tower);
-                gcode += ";_SET_FAN_SPEED_CHANGING_LAYER\n";
-            }
-            for (const NpDeferredShell &d : deferred) {
-                if (k >= d.shell->entities.size())
-                    continue;
-                this->set_origin(d.origin);
-                m_config.apply(*d.region);
-                if (m_writer.filament() == nullptr || m_writer.filament()->id() != d.extruder)
-                    gcode += this->set_extruder(d.extruder, print_z);
-                const auto *layer_k = static_cast<const ExtrusionEntityCollection *>(d.shell->entities[k]);
-                for (const ExtrusionEntity *ee : layer_k->entities)
-                    gcode += this->extrude_entity(*ee, "infill", -1., {}, d.trafo);
-            }
-        }
-        if (! deferred.empty())
-            this->set_origin(saved_origin);
-    }
+    if (m_np_enabled)
+        gcode += emit_np_deferred();
 
     // BELT_MOD -- belt brim orphan sweep: a coincident band lives on an object layer that can
     // yield no instance visit (a zero-extrusion lead-in slice), so the in-visit emission never

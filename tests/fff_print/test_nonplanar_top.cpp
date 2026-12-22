@@ -5,6 +5,7 @@
 #include "libslic3r/Exception.hpp"
 #include "libslic3r/ExtrusionEntity.hpp"
 #include "libslic3r/ExtrusionEntityCollection.hpp"
+#include "libslic3r/GCode/GCodeProcessor.hpp"
 #include "libslic3r/Layer.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/NonplanarTop.hpp"
@@ -1768,4 +1769,103 @@ TEST_CASE("Nonplanar layers: a cancel while a band is built still stops the slic
     BandHook hook([]() { throw CanceledException(); });
     CHECK_THROWS_AS(slice(on, heightfield_block(12.5, 10., 25, 4, wedge), base_config(true)), CanceledException);
     CHECK(on.gcode.empty());
+}
+
+TEST_CASE("Nonplanar layers: two filaments with a wipe tower change filament only on the tower", "[NonplanarTop]")
+{
+    // Two wedges, one per filament, so a layer that hosts shells prints both filaments. Printing all shells at the
+    // end of that layer changed back to the shell's filament off the tower, and the tower's next planned change no
+    // longer matched ("WipeTowerIntegration::append_tcr was asked to do a toolchange it didn't expect"). The second
+    // wedge is as high (both tops in the last layer), or higher by an even or odd number of layers, so the first
+    // wedge's top layer goes on printing the second filament and, for one parity, the first filament is not last.
+    const HeightFn wedge = [](double x, double) { return 6. + (x + 12.5) * kTan8; };
+    // base_config(true)'s settings, on two filaments.
+    DynamicPrintConfig config = Test::multifilament_config(2, {
+        { "layer_height", kH },
+        { "initial_layer_print_height", kH },
+        { "top_shell_layers", 4 },
+        { "bottom_shell_layers", 2 },
+        { "wall_loops", 2 },
+        { "sparse_infill_density", "15%" },
+        { "enable_arc_fitting", 0 },
+        { "use_relative_e_distances", 1 },
+        { "layer_change_gcode", "G92 E0" },
+        { "nonplanar_layers", 1 },
+        { "nonplanar_max_angle", 12 },
+        { "nonplanar_max_height", 5 },
+        { "enable_prime_tower", 1 },
+        { "wipe_tower_x", 60 },
+        { "wipe_tower_y", 60 },
+    });
+    const std::string tower_type = GENERATE("type1", "type2");
+    const double      rise       = GENERATE(0., 3., 3.2);
+    CAPTURE(tower_type, rise);
+    config.set_deserialize_strict({ { "wipe_tower_type", tower_type } });
+    Sliced s;
+    ModelObject *o = s.model.add_object();
+    o->name = "wedges.stl";
+    o->add_volume(block_at(-15., 0., 0., 12.5, 10., 25, 4, [&](double x, double y) { return wedge(x + 15., y); }))
+        ->config.set("extruder", 1);
+    o->add_volume(block_at(15., 0., 0., 12.5, 10., 25, 4, [&](double x, double y) { return wedge(x - 15., y) + rise; }))
+        ->config.set("extruder", 2);
+    o->add_instance();
+    o->ensure_on_bed();
+    // As in test_wipe_tower.cpp: a second apply, once the regions know both filaments, keeps the tower.
+    s.print.apply(s.model, config);
+    s.print.apply(s.model, config);
+    s.print.validate();
+    s.print.set_status_silent();
+    s.print.process();
+    REQUIRE(s.print.has_wipe_tower());
+    REQUIRE_NOTHROW(s.gcode = Test::gcode(s.print));
+    dump("two_filaments_tower", s.gcode);
+
+    // Each wedge prints its 4 curved layers in its own filament's turn (8 curved moves up), and the header counts
+    // the layer tags.
+    size_t curved = 0;
+    for (size_t pos = 0; (pos = s.gcode.find("; nonplanar layer change", pos)) != std::string::npos; ++ pos) ++ curved;
+    CHECK(curved == 8);
+    const std::string hdr   = "; total layer number: ";
+    const size_t      h     = s.gcode.find(hdr);
+    const int         total = h == std::string::npos ? -1 : std::stoi(s.gcode.substr(h + hdr.size()));
+    CHECK(total == int(count_lines_starting(s.gcode, ";LAYER_CHANGE")));
+
+    // Layer Z tags never go down, tower extrusions sit on the planar layer grid (not at a curved layer's safe height),
+    // and nothing is pushed into printed material.
+    std::istringstream in(s.gcode);
+    std::string        line;
+    const std::string  tower_start = ";" + GCodeProcessor::reserved_tag(GCodeProcessor::ETags::Wipe_Tower_Start);
+    const std::string  tower_end   = ";" + GCodeProcessor::reserved_tag(GCodeProcessor::ETags::Wipe_Tower_End);
+    const std::regex   num(R"(([XYZE])(-?\d*\.?\d+))");
+    double last_tag = -1., worst = 0., z = 0., off_grid = 0.;
+    bool   in_tower = false;
+    size_t tower_moves = 0;
+    while (std::getline(in, line)) {
+        if (line.rfind(";Z:", 0) == 0) {
+            const double t = std::stod(line.substr(3));
+            worst    = std::min(worst, t - last_tag);
+            last_tag = t;
+        }
+        if (line.rfind(tower_start, 0) == 0) in_tower = true;
+        if (line.rfind(tower_end, 0) == 0) in_tower = false;
+        if (line.rfind("G1", 0) != 0) continue;
+        const std::string code = line.substr(0, line.find(';'));
+        bool   xy = false;
+        double e  = 0.;
+        for (std::sregex_iterator it(code.begin(), code.end(), num), end; it != end; ++ it) {
+            const char   a = (*it)[1].str()[0];
+            const double v = std::stod((*it)[2].str());
+            if (a == 'Z') z = v; else if (a == 'X' || a == 'Y') xy = true; else if (a == 'E') e = v;
+        }
+        if (in_tower && xy && e > 0.) {
+            ++ tower_moves;
+            off_grid = std::max(off_grid, std::abs(z / kH - std::round(z / kH)) * kH);
+        }
+    }
+    CHECK(worst >= -1e-6);
+    CHECK(tower_moves > 0);
+    CHECK(off_grid < 1e-3);
+    const Collision c = gcode_collisions(s.gcode);
+    INFO("collision depth " << c.depth << " at line " << c.line << ", count " << c.count);
+    CHECK(c.count == 0);
 }
