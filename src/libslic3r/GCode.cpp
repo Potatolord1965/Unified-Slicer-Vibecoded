@@ -2294,10 +2294,6 @@ static std::vector<Vec2d> get_path_of_change_filament(const Print& print)
                         wipe_tower_z = m_last_wipe_tower_print_z + m_tool_changes[m_layer_idx].front().layer_height;
                     } else if (m_layer_joined)
                         wipe_tower_z = joined_tower_z();
-                    // UNLAYERED_MOD: nonplanar layers -- after curved shells the head waits at their safe height,
-                    // but the tower layer is planar: print it at the layer's own Z, not at the current (raised) one.
-                    else if (gcodegen.m_np_guard && gcodegen.writer().get_position().z() > gcodegen.m_nominal_z + EPSILON)
-                        wipe_tower_z = gcodegen.m_nominal_z;
 
                     if (!ignore_sparse) {
                         gcode += append_tcr2(gcodegen, m_tool_changes[m_layer_idx][m_tool_change_idx++], extruder_id, wipe_tower_z);
@@ -2333,6 +2329,25 @@ static std::vector<Vec2d> get_path_of_change_filament(const Print& print)
         }
 
         return gcode;
+    }
+
+    std::optional<Point> WipeTowerIntegration::next_tool_change_start(GCode &gcodegen) const
+    {
+        if (m_layer_idx < 0 || m_layer_idx >= (int) m_tool_changes.size() ||
+            m_tool_change_idx >= (int) m_tool_changes[m_layer_idx].size())
+            return std::nullopt;
+        const WipeTower::ToolChangeResult &tcr = m_tool_changes[m_layer_idx][m_tool_change_idx];
+        if (tcr.priming)
+            return std::nullopt;
+        // The same transforms as append_tcr (type 1) and append_tcr2 (type 2) apply to the start position.
+        Vec2f pt;
+        if (gcodegen.wipe_tower_type() == WipeTowerType::Type2)
+            pt = transform_wt2_pt(tcr.start_pos);
+        else
+            pt = Eigen::Rotation2Df(m_wipe_tower_rotation / 180.f * float(M_PI)) *
+                     (tcr.is_tool_change ? tcr.tool_change_start_pos : tcr.start_pos) +
+                 m_wipe_tower_pos + m_rib_offset;
+        return wipe_tower_point_to_object_point(gcodegen, pt + Vec2f(m_plate_origin(0), m_plate_origin(1)));
     }
 
     bool WipeTowerIntegration::is_empty_wipe_tower_gcode(GCode &gcodegen, int extruder_id, bool finish_layer)
@@ -8464,6 +8479,12 @@ LayerResult GCode::process_layer(
                     gcode += insert_wrapping_detection_gcode();
                     has_insert_wrapping_detection_gcode = true;
                 }
+                // UNLAYERED_MOD: nonplanar layers -- after curved shells the head waits above them, higher than this
+                // layer, and the tower prints at the head's Z. Cross to the tower first with the guarded travel,
+                // which comes down to the layer's Z over the tower.
+                if (m_np_guard && m_writer.get_position().z() > m_nominal_z + EPSILON)
+                    if (const std::optional<Point> start = m_wipe_tower->next_tool_change_start(*this))
+                        gcode += this->travel_to(*start, erMixed, "Travel to the wipe tower over the curved layers");
                 gcode_toolchange = m_wipe_tower->tool_change(*this, extruder_id, finish_tower_layer);
             }
         } else {
