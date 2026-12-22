@@ -104,7 +104,27 @@ std::wstring install_helper(DWORD pid, const fs::path& script, const fs::path& z
     s += L"$ErrorActionPreference = 'Stop'\n";
     s += L"$log = " + ps_literal(log.wstring()) + L"\n";
     s += L"function Log($m) { Add-Content -LiteralPath $log -Value ((Get-Date -Format s) + ' ' + $m) }\n";
+    // One helper at a time: with two copies of the app open, each starts a helper on exit, and two
+    // installs copying over each other fail half-done. The mutex is released when this helper exits.
+    s += L"$mutex = New-Object System.Threading.Mutex($false, 'Local\\UnifiedSlicerUpdate')\n";
+    s += L"try { $owned = $mutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $owned = $true }\n";
+    s += L"if (-not $owned) { exit }\n";
     s += L"try { Wait-Process -Id " + std::to_wstring(pid) + L" -Timeout 120 -ErrorAction SilentlyContinue } catch {}\n";
+    // Files of a running copy are locked, so never copy while another copy of this install still runs
+    // (or hangs while exiting). Without a restart the last copy to close installs instead; a process
+    // whose path can't be read counts as a copy.
+    s += L"$exe = " + ps_literal(exe.wstring()) + L"\n";
+    s += L"$name = [System.IO.Path]::GetFileNameWithoutExtension($exe)\n";
+    s += L"$deadline = (Get-Date).AddSeconds(30)\n";
+    s += L"do {\n";
+    s += L"    $others = @(Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { -not $_.Path -or $_.Path -eq $exe })\n";
+    s += L"    if ($others.Count -eq 0) { break }\n";
+    s += L"    Start-Sleep -Seconds 1\n";
+    s += L"} while ((Get-Date) -lt $deadline)\n";
+    s += L"if ($others.Count -gt 0) {\n";
+    s += L"    if (" + flag_restart + L") { Log 'failed: another copy of Unified Slicer is still open'; Start-Process -FilePath $exe }\n";
+    s += L"    exit\n";
+    s += L"}\n";
     s += L"$argList = " + ps_literal(args) + L"\n";
     s += L"$inner = " + ps_literal((dest / INSTALL_LOG_NAME).wstring()) + L"\n";
     s += L"try {\n";
