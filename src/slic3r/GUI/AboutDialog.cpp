@@ -63,7 +63,7 @@ void AboutDialogLogo::onRepaint(wxEvent &event)
 // -----------------------------------------
 CopyrightsDialog::CopyrightsDialog()
     : DPIDialog(static_cast<wxWindow*>(wxGetApp().mainframe), wxID_ANY, from_u8((boost::format("%1% - %2%")
-        % (wxGetApp().is_editor() ? SLIC3R_APP_FULL_NAME : GCODEVIEWER_APP_NAME)
+        % (wxGetApp().is_editor() ? SLIC3R_APP_NAME : GCODEVIEWER_APP_NAME)
         % _utf8(L("License Info"))).str()),
         wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER)
 {
@@ -228,7 +228,7 @@ void CopyrightsDialog::onCloseDialog(wxEvent &)
 }
 
 AboutDialog::AboutDialog()
-    : DPIDialog(static_cast<wxWindow *>(wxGetApp().mainframe),wxID_ANY,from_u8((boost::format(_utf8(L("About %s"))) % (wxGetApp().is_editor() ? SLIC3R_APP_FULL_NAME : GCODEVIEWER_APP_NAME)).str()),wxDefaultPosition,
+    : DPIDialog(static_cast<wxWindow *>(wxGetApp().mainframe),wxID_ANY,from_u8((boost::format(_utf8(L("About %s"))) % (wxGetApp().is_editor() ? SLIC3R_APP_NAME : GCODEVIEWER_APP_NAME)).str()),wxDefaultPosition,
         wxDefaultSize, /*wxCAPTION*/wxDEFAULT_DIALOG_STYLE)
 {
     SetFont(wxGetApp().normal_font());
@@ -245,6 +245,8 @@ AboutDialog::AboutDialog()
 
 	auto main_sizer = new wxBoxSizer(wxVERTICAL);
     main_sizer->Add(m_panel, 1, wxEXPAND | wxALL, 0);
+    // The version sits under the logo: the Unified Slicer wordmark spans the logo's whole width.
+    main_sizer->Add(vesizer, 0, wxEXPAND | wxALL, 0);
     main_sizer->Add(ver_sizer, 0, wxEXPAND | wxALL, 0);
 
 	bool is_dark = wxGetApp().app_config->get("dark_color_mode") == "1";
@@ -252,7 +254,6 @@ AboutDialog::AboutDialog()
     // logo
     m_logo_bitmap = ScalableBitmap(this, is_dark ? "OrcaSlicer_about_dark" : "OrcaSlicer_about", 125);
     m_logo = new wxStaticBitmap(this, wxID_ANY, m_logo_bitmap.bmp(), wxDefaultPosition,wxDefaultSize, 0);
-    m_logo->SetSizer(vesizer);
 
     panel_versizer->Add(m_logo, 1, wxALL | wxEXPAND, 0);
 
@@ -262,7 +263,6 @@ AboutDialog::AboutDialog()
         auto _build_string_font = Label::Body_12;
         // _build_string_font.SetStyle(wxFONTSTYLE_ITALIC);
 
-        vesizer->Add(0, 0, 1, wxEXPAND, FromDIP(5));
         auto          version_string = GUI_App::format_display_version(); // _L("Unified Slicer ") + " " + std::string(SoftFever_VERSION);
         wxStaticText* version = new wxStaticText(this, wxID_ANY, version_string.c_str(), wxDefaultPosition, wxDefaultSize);
         // TRN %s is the commit the application was built from
@@ -279,7 +279,6 @@ AboutDialog::AboutDialog()
         vesizer->Add(version, 0, wxRIGHT | wxALIGN_RIGHT, FromDIP(20));
         vesizer->AddSpacer(FromDIP(5));
         vesizer->Add(credits_string, 0, wxRIGHT | wxALIGN_RIGHT, FromDIP(20));
-        vesizer->Add(0, 0, 1, wxEXPAND, FromDIP(5));
     }
 
     wxBoxSizer *text_sizer_horiz = new wxBoxSizer(wxHORIZONTAL);
@@ -293,7 +292,7 @@ AboutDialog::AboutDialog()
     // TRN About dialog. Required notices: the app is a modified OrcaSlicer and is not an official vendor product.
     text_list.push_back(_L("Unified Slicer is a modified version of OrcaSlicer 2.5, changed in 2026 to add printing to more brands, non-planar slicing and filament tracking. It is unofficial free software, provided as is, with no warranty. It is not affiliated with or endorsed by OrcaSlicer, Bambu Lab, Elegoo, Creality, Markforged, Snapmaker or Unlayered; their names and trademarks belong to their owners. Check every sliced file before printing and never leave a printer unattended."));
 
-    text_sizer->Add( 0, 0, 0, wxTOP, FromDIP(33));
+    text_sizer->Add( 0, 0, 0, wxTOP, FromDIP(15));
     bool is_zh = wxGetApp().app_config->get("language") == "zh_CN";
     for (int i = 0; i < text_list.size(); i++)
     {

@@ -197,6 +197,8 @@ enum class NotificationType
     // Active preset references a capability the installed+loaded plugin does not provide (outdated
     // plugin). Informational; cannot be auto-resolved; persistent, blocks slicing.
     OrcaPluginCapabilityUnavailableError,
+    // How to read the resin exposure test, shown once it is added; closed when other models load.
+    ResinExposureTestHint,
     NotificationTypeCount
 
 };

@@ -18,6 +18,7 @@
 #include "GUI_Factories.hpp"
 #include "I18N.hpp"
 #include "libslic3r/Config.hpp"
+#include "libslic3r/PrintConfig.hpp"
 #include <string>
 #include <map>
 #include <wx/string.h>
@@ -30,6 +31,7 @@
 #include <wx/tglbtn.h>
 #include <wx/event.h>
 #include <utility>
+#include <initializer_list>
 #include "slic3r/GUI/wxExtensions.hpp"
 #include "UnsavedChangesDialog.hpp"
 #include <wx/anybutton.h>
@@ -583,6 +585,20 @@ void ParamsPanel::refresh_tabs()
         m_tab_print_object = wxGetApp().get_model_tab();
         m_tab_print_part = wxGetApp().get_model_tab(true);
         m_tab_print_layer = wxGetApp().get_layer_tab();
+        // Unified: the plate, object, part and layer tabs only hold FDM settings, so a resin printer
+        // has none of them: the Objects view then shows the object list alone.
+        if (print_tech != ptFFF) {
+            for (wxPanel** tab : {&m_tab_print_plate, &m_tab_print_object, &m_tab_print_part, &m_tab_print_layer}) {
+                if (*tab == nullptr)
+                    continue;
+                if (m_current_tab == *tab) {
+                    static_cast<Tab*>(*tab)->clear_pages();
+                    m_current_tab = nullptr;
+                }
+                (*tab)->Hide();
+                *tab = nullptr;
+            }
+        }
     }
     return;
 }

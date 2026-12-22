@@ -77,10 +77,11 @@ what the last update installed; before the first one only the `resources` folder
 the folder may also hold the uninstaller or a portable `data_dir`. It writes nothing outside the
 install folder and logs to `apply_update.log` there.
 
-The helper then records `installed`, `failed: <reason>` or, when UAC was declined,
+The helper then records `installed`, `failed <package>: <reason>` or, when UAC was declined,
 `declined <package>` in `<data dir>/updates/apply_update.log`, deletes the installed package, and
 restarts the app when asked. Because the helper isn't elevated, neither is the restarted app. A
-failure is shown on the update screen at the next start and the package is retried on the next exit.
+failure is shown on the update screen at the next start, while the running build is still older than
+the package that failed, and the package is retried on the next exit.
 A declined package isn't retried at exit, only from "Restart and update".
 
 Installing is Windows only. On Linux and macOS the update screen links to the release page.
