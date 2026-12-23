@@ -5793,15 +5793,28 @@ Preset *PresetBundle::get_similar_printer_preset(std::string printer_model, std:
         boost::replace_all(prefer_printer, printer_variant_old, printer_variant);
     else if (auto n = prefer_printer.find(printer_variant_old); n != std::string::npos)
         prefer_printer = printer_model + " " + printer_variant_old + prefer_printer.substr(n + printer_variant_old.length());
-    if (auto iter = printer_presets.find(prefer_printer); iter != printer_presets.end()) {
-        return iter->second;
-    }
     if (printer_variant.empty())
         printer_variant = printer_variant_old;
-    for (auto& preset : printer_presets) {
-        if (preset.second->config.opt_string("printer_variant") == printer_variant)
-            return preset.second;
+    auto has_variant = [&printer_variant](const Preset *preset) {
+        return preset->config.opt_string("printer_variant") == printer_variant;
+    };
+    // A user preset's alias is its own name, which names no variant, so the lookup above can land
+    // back on the selected preset: only a preset of the asked-for variant counts.
+    if (auto iter = printer_presets.find(prefer_printer); iter != printer_presets.end() && has_variant(iter->second)) {
+        return iter->second;
     }
+    // Otherwise the system preset of that variant, ahead of user presets that happen to sort first.
+    Preset *user_match = nullptr;
+    for (auto& preset : printer_presets) {
+        if (!has_variant(preset.second))
+            continue;
+        if (preset.second->is_system)
+            return preset.second;
+        if (user_match == nullptr)
+            user_match = preset.second;
+    }
+    if (user_match != nullptr)
+        return user_match;
     return printer_presets.begin()->second;
 }
 

@@ -1027,6 +1027,7 @@ struct Sidebar::priv
     bool switch_diameter(bool single);
     // Switch to the printer preset offering `diameter`.
     bool switch_diameter_to(const wxString &diameter);
+    bool switch_custom_printer_variant(const std::string &variant);
     void update_sync_status(const MachineObject* obj);
 
     // Filament Track Switch (H2-family accessory): true only when the connected printer is the
@@ -1926,6 +1927,50 @@ bool Sidebar::priv::switch_diameter(bool single)
     return switch_diameter_to(diameter);
 }
 
+// A custom printer made from a system printer keeps its own settings on another nozzle: it is moved
+// onto the system preset of that variant and saved under its own name, so the printer list keeps one
+// entry for it. Unsaved edits are carried over as edits.
+bool Sidebar::priv::switch_custom_printer_variant(const std::string &variant)
+{
+    PresetBundle     &bundle   = *wxGetApp().preset_bundle;
+    PresetCollection &printers = bundle.printers;
+    const Preset     &selected = printers.get_selected_preset();
+    const Preset     *old_parent = printers.get_preset_parent(selected);
+    if (!selected.is_user() || old_parent == nullptr || !old_parent->is_system)
+        return false;
+    const std::string &model      = old_parent->config.opt_string("printer_model");
+    const Preset      *new_parent = nullptr;
+    for (const Preset &preset : printers.get_presets())
+        if (preset.is_system && preset.config.opt_string("printer_model") == model &&
+            preset.config.opt_string("printer_variant") == variant) {
+            new_parent = &preset;
+            break;
+        }
+    if (new_parent == nullptr || new_parent == old_parent)
+        return false;
+
+    const std::string  name   = selected.name;
+    const bool         dirty  = printers.current_is_dirty();
+    DynamicPrintConfig edited = Preset::rebase_on_parent(printers.get_edited_preset().config, *old_parent, *new_parent);
+    Preset             saved  = selected;
+    saved.config              = Preset::rebase_on_parent(selected.config, *old_parent, *new_parent);
+    // Saving selects the saved preset and drops the unsaved edits, which are put back below.
+    printers.save_current_preset(name, false, false, &saved);
+    if (Preset *preset = printers.find_preset(name, false, true)) {
+        preset->sync_info = "update";
+        preset->save_info();
+    }
+    BOOST_LOG_TRIVIAL(info) << "printer " << name << " moved from " << old_parent->name << " to " << new_parent->name;
+
+    Tab *tab = wxGetApp().get_tab(Preset::TYPE_PRINTER);
+    // Reselecting applies the new nozzle to the process and filament choices.
+    if (!tab->select_preset(name))
+        return false;
+    if (dirty)
+        tab->load_config(edited);
+    return true;
+}
+
 bool Sidebar::priv::switch_diameter_to(const wxString &diameter)
 {
     // ORCA: Check if the selected diameter matches the current nozzle diameter in the config
@@ -1952,6 +1997,9 @@ bool Sidebar::priv::switch_diameter_to(const wxString &diameter)
         }
     }
     
+    if (switch_custom_printer_variant(diameter.ToStdString()))
+        return true;
+
     auto preset          = wxGetApp().preset_bundle->get_similar_printer_preset({}, diameter.ToStdString());
     if (preset == nullptr) {
         // ORCA add a text. this appears when user tries to change nozzle value but config doesnt have a inherited or compatible preset

@@ -3903,6 +3903,25 @@ void PresetCollection::check_and_fix_syncinfo(Preset& preset, const std::string&
     }
 }
 
+DynamicPrintConfig Preset::rebase_on_parent(const DynamicPrintConfig &child, const Preset &old_parent, const Preset &new_parent)
+{
+    DynamicPrintConfig rebased = new_parent.config;
+    for (const std::string &key : child.keys()) {
+        const ConfigOption *value     = child.option(key);
+        const ConfigOption *old_value = old_parent.config.option(key);
+        const ConfigOption *new_value = new_parent.config.option(key);
+        const bool          user_set  = old_value == nullptr || !(*value == *old_value);
+        const bool          same_base = old_value != nullptr && new_value != nullptr && *old_value == *new_value;
+        if (user_set && (same_base || new_value == nullptr))
+            rebased.set_key_value(key, value->clone());
+    }
+    Preset::inherits(rebased) = new_parent.name;
+    for (const char *key : {"printer_settings_id", "print_settings_id"})
+        if (const ConfigOption *id = child.option(key))
+            rebased.set_key_value(key, id->clone());
+    return rebased;
+}
+
 const Preset* PresetCollection::get_selected_preset_parent() const
 {
     if (this->get_selected_idx() == size_t(-1))

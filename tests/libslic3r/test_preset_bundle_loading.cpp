@@ -9546,3 +9546,63 @@ TEST_CASE("A short per-variant filament list does not shift later filaments in t
     REQUIRE(pps != nullptr);
     CHECK(pps->config.option<ConfigOptionInts>("nozzle_temperature")->values == std::vector<int>{ 330 });
 }
+
+TEST_CASE("Picking another nozzle variant on a custom printer switches to that variant", "[Preset][Bundle][Regression]")
+{
+    PresetBundle bundle;
+    // load_preset() inserts in name order, so each preset is adjusted before the next one is added.
+    auto add = [&bundle](const std::string &name, const std::string &inherits, const std::string &variant, bool is_system) {
+        Preset &preset = add_inmemory_preset(bundle.printers, name, inherits);
+        preset.config.option<ConfigOptionString>("printer_model", true)->value   = "Model";
+        preset.config.option<ConfigOptionString>("printer_variant", true)->value = variant;
+        preset.is_system                                                         = is_system;
+        preset.alias                                                             = name;
+    };
+    add("Model 0.4 nozzle", "", "0.4", true);
+    add("Model 0.6 nozzle", "", "0.6", true);
+    // Sorts ahead of the system 0.6 preset.
+    add("A Model 0.6 copy", "Model 0.6 nozzle", "0.6", false);
+    // A custom name with no variant in it: its alias is its own name.
+    add("My Model", "Model 0.4 nozzle", "0.4", false);
+
+    REQUIRE(bundle.printers.select_preset_by_name("My Model", true));
+    const Preset *preset = bundle.get_similar_printer_preset({}, "0.6");
+    REQUIRE(preset != nullptr);
+    CHECK(preset->name == "Model 0.6 nozzle");
+
+    REQUIRE(bundle.printers.select_preset_by_name("Model 0.6 nozzle", true));
+    preset = bundle.get_similar_printer_preset({}, "0.4");
+    REQUIRE(preset != nullptr);
+    CHECK(preset->name == "Model 0.4 nozzle");
+}
+
+TEST_CASE("A custom printer moved to another nozzle keeps its own settings", "[Preset]")
+{
+    PresetCollection printers(Preset::TYPE_PRINTER, Preset::printer_options(),
+                              static_cast<const PrintRegionConfig &>(FullPrintConfig::defaults()));
+    auto set_parent = [](DynamicPrintConfig &config, double nozzle, double retraction, const std::string &id) {
+        config.option<ConfigOptionFloats>("nozzle_diameter", true)->values   = {nozzle};
+        config.option<ConfigOptionFloats>("retraction_length", true)->values = {retraction};
+        config.option<ConfigOptionString>("printer_settings_id", true)->value = id;
+        config.option<ConfigOptionFloat>("z_offset", true)->value            = 0.;
+    };
+    Preset old_parent = add_inmemory_preset(printers, "Model 0.4 nozzle");
+    Preset new_parent = add_inmemory_preset(printers, "Model 0.6 nozzle");
+    set_parent(old_parent.config, 0.4, 0.8, old_parent.name);
+    set_parent(new_parent.config, 0.6, 1.0, new_parent.name);
+
+    DynamicPrintConfig child = old_parent.config;
+    Preset::inherits(child)  = old_parent.name;
+    child.option<ConfigOptionString>("printer_settings_id")->value = "My Model";
+    child.option<ConfigOptionFloat>("z_offset")->value             = -0.06;  // the user's own, same on both parents
+    child.option<ConfigOptionFloats>("retraction_length")->values  = {0.5};  // the user's, but nozzle-dependent
+    child.option<ConfigOptionString>("print_host", true)->value    = "10.0.0.45";
+
+    const DynamicPrintConfig rebased = Preset::rebase_on_parent(child, old_parent, new_parent);
+    CHECK(rebased.opt_string("inherits") == "Model 0.6 nozzle");
+    CHECK(rebased.opt_string("printer_settings_id") == "My Model");
+    CHECK(rebased.option<ConfigOptionFloats>("nozzle_diameter")->values == std::vector<double>{0.6});
+    CHECK_THAT(rebased.opt_float("z_offset"), Catch::Matchers::WithinAbs(-0.06, 1e-9));
+    CHECK(rebased.opt_string("print_host") == "10.0.0.45");
+    CHECK(rebased.option<ConfigOptionFloats>("retraction_length")->values == std::vector<double>{1.0});
+}
