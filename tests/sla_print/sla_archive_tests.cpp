@@ -429,6 +429,15 @@ TEST_CASE("Anti-aliasing settings shape the display raster", "[sla_archive]")
     cfg.sla_image_blur.value     = 2;
     const std::vector<uint8_t> blurred = draw_display_raster(cfg, triangle);
     CHECK(std::count_if(blurred.begin(), blurred.end(), is_gray) > std::count_if(aa.begin(), aa.end(), is_gray));
+
+    // The filtered raster gives the image apply_raster_filter() makes of the drawn one.
+    cfg.sla_min_grey_level.value = 90;
+    for (int blur : {0, 1, 3}) {
+        cfg.sla_image_blur.value = blur;
+        std::vector<uint8_t> expected = aa;
+        sla::apply_raster_filter(expected.data(), 20, 20, sla_raster_filter(cfg));
+        CHECK(draw_display_raster(cfg, triangle) == expected);
+    }
 }
 
 TEST_CASE("Resin print files get their format's extension", "[sla_archive]")

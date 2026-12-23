@@ -152,6 +152,20 @@ void blur_columns(uint8_t *pixels, size_t width, size_t height, size_t radius)
     }
 }
 
+// Scales the lit pixels into [min_grey, 255], in place.
+void apply_min_grey(uint8_t *pixels, size_t count, uint8_t min_grey)
+{
+    if (min_grey == 0)
+        return;
+    const unsigned lo = min_grey;
+    std::array<uint8_t, 256> map;
+    map[0] = 0;
+    for (unsigned v = 1; v < 256; ++v)
+        map[v] = uint8_t(lo + (v * (255 - lo) + 127) / 255);
+    for (uint8_t *p = pixels, *end = pixels + count; p != end; ++p)
+        *p = map[*p];
+}
+
 class FilteredRaster : public RasterBase
 {
     std::unique_ptr<RasterBase> m_raster;
@@ -169,9 +183,16 @@ public:
             const auto *src = static_cast<const uint8_t *>(ptr);
             if (num_components != 1)
                 return encoder(ptr, w, h, num_components);
-            std::vector<uint8_t> pixels(src, src + w * h);
-            apply_raster_filter(pixels.data(), w, h, m_filter);
-            return encoder(pixels.data(), w, h, 1);
+            // The same steps as apply_raster_filter(), but the row blur reads the raster's own image instead of
+            // a copy of it, which saves two full frame copies per layer.
+            std::unique_ptr<uint8_t[]> pixels(new uint8_t[w * h]);
+            if (m_filter.blur_radius > 0) {
+                blur_rows(src, pixels.get(), w, h, size_t(m_filter.blur_radius));
+                blur_columns(pixels.get(), w, h, size_t(m_filter.blur_radius));
+            } else
+                std::copy(src, src + w * h, pixels.get());
+            apply_min_grey(pixels.get(), w * h, m_filter.min_grey);
+            return encoder(pixels.get(), w, h, 1);
         });
     }
 };
@@ -187,15 +208,7 @@ void apply_raster_filter(uint8_t *pixels, size_t width, size_t height, const Ras
         std::copy(rows.begin(), rows.end(), pixels);
         blur_columns(pixels, width, height, radius);
     }
-    if (filter.min_grey > 0) {
-        const unsigned lo = filter.min_grey;
-        std::array<uint8_t, 256> map;
-        map[0] = 0;
-        for (unsigned v = 1; v < 256; ++v)
-            map[v] = uint8_t(lo + (v * (255 - lo) + 127) / 255);
-        for (uint8_t *p = pixels, *end = pixels + width * height; p != end; ++p)
-            *p = map[*p];
-    }
+    apply_min_grey(pixels, width * height, filter.min_grey);
 }
 
 std::unique_ptr<RasterBase> create_filtered_raster(std::unique_ptr<RasterBase> raster, const RasterFilter &filter)
