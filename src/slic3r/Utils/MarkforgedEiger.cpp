@@ -5,6 +5,7 @@
 #include <cctype>
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <ctime>
 #include <functional>
 #include <iomanip>
@@ -47,6 +48,19 @@ constexpr int         BUILD_WAIT    = 60;
 // Set when the saved secret key couldn't be opened, until the settings are saved again: the
 // Accounts tab reads them every few seconds, and a locked keychain would prompt each time.
 std::atomic<bool> secret_unreadable{false};
+
+// The Accounts tab reads the settings several times every few seconds, and on Windows each read
+// unseals the secret: the last read is kept while the file is unchanged and nothing was saved since.
+struct SettingsCache
+{
+    std::mutex  mutex;
+    uint64_t    saves{0}; // write_settings() calls, so a read that raced a save is not kept
+    bool        valid{false};
+    std::time_t mtime{0};
+    uintmax_t   size{0};
+    json        settings;
+};
+SettingsCache settings_cache;
 
 std::string trim_quotes(std::string s)
 {
@@ -151,9 +165,10 @@ fs::path Eiger::settings_file()
     return file;
 }
 
-json Eiger::read_settings()
+// The settings as on disk, the secret unsealed.
+static json read_settings_from_file()
 {
-    boost::nowide::ifstream in(settings_file().string());
+    boost::nowide::ifstream in(Eiger::settings_file().string());
     if (!in)
         return json::object();
     std::stringstream ss;
@@ -170,7 +185,7 @@ json Eiger::read_settings()
             j.erase("secret_key_protected");
 #ifndef _WIN32
             // Sealed by an earlier build with the keychain key; the file is owner-only here, see write_settings.
-            write_settings(j);
+            Eiger::write_settings(j);
 #endif
         } catch (const std::exception& e) {
             BOOST_LOG_TRIVIAL(warning) << "Markforged: saved secret key unreadable: " << e.what();
@@ -181,8 +196,38 @@ json Eiger::read_settings()
     return j;
 }
 
+json Eiger::read_settings()
+{
+    const fs::path            file = settings_file();
+    boost::system::error_code ec;
+    const std::time_t         mtime = fs::last_write_time(file, ec);
+    const uintmax_t           size  = ec ? 0 : fs::file_size(file, ec);
+    uint64_t                  saves = 0;
+    {
+        std::lock_guard<std::mutex> lock(settings_cache.mutex);
+        if (!ec && settings_cache.valid && settings_cache.mtime == mtime && settings_cache.size == size)
+            return settings_cache.settings;
+        saves = settings_cache.saves;
+    }
+    // Read without the lock: reading may save the file again (see read_settings_from_file).
+    json j = read_settings_from_file();
+    std::lock_guard<std::mutex> lock(settings_cache.mutex);
+    if (!ec && settings_cache.saves == saves) {
+        settings_cache.valid    = true;
+        settings_cache.mtime    = mtime;
+        settings_cache.size     = size;
+        settings_cache.settings = j;
+    }
+    return j;
+}
+
 bool Eiger::write_settings(json settings)
 {
+    {
+        std::lock_guard<std::mutex> lock(settings_cache.mutex);
+        ++settings_cache.saves;
+        settings_cache.valid = false;
+    }
     try {
 #ifdef _WIN32
         // DPAPI, for the current Windows user.
