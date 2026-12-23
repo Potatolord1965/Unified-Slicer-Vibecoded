@@ -184,10 +184,31 @@ jobs:
         run: |
           set -euo pipefail
           source bambu-network/upstream.env
-          # The source links name the exact commits, so they match the binaries even if the fork moves.
-          built=$(cd dist && ls | grep -v '\.sha256' | tr '\n' ' ')
-          notes="Open Bambu Networking ${OBN_COMMIT:0:7} ($OBN_REPO) with the patches in bambu-network/patches, built from $GITHUB_SHA: ${built% }. A platform whose build failed keeps its file from an earlier run. Clean-room build. Installed from the Accounts tab of Unified Slicer. AGPL-3.0; source: https://github.com/$OBN_REPO/tree/$OBN_COMMIT with https://github.com/$REPO/tree/$GITHUB_SHA/bambu-network."
-          if gh release view bambu-network-latest --repo "$REPO" >/dev/null 2>&1; then
+          # One line per file, naming the exact commits it was built from, so each binary keeps its
+          # source link even if the fork moves. A file this run did not rebuild keeps its line from
+          # the notes it was published with (or, for notes without per-file lines, their first line).
+          src="Open Bambu Networking https://github.com/$OBN_REPO/tree/$OBN_COMMIT with the patches in https://github.com/$REPO/tree/$GITHUB_SHA/bambu-network"
+          lines=""
+          for f in dist/*; do
+            case "$f" in *.sha256|*.sig) continue ;; esac
+            lines+="- \`${f#dist/}\`: $src"$'\n'
+          done
+          exists=false
+          if gh release view bambu-network-latest --repo "$REPO" --json body,assets > "$RUNNER_TEMP/release.json" 2>/dev/null; then
+            exists=true
+            old_body=$(jq -r '.body // ""' "$RUNNER_TEMP/release.json" | tr -d '\r')
+            for name in $(jq -r '.assets[].name' "$RUNNER_TEMP/release.json" | grep -vE '\.(sha256|sig)$' || true); do
+              [ -e "dist/$name" ] && continue
+              line=$(awk -v p="- \`$name\`: " 'index($0, p) == 1 { print; exit }' <<< "$old_body")
+              [ -n "$line" ] || line="- \`$name\`: from an earlier run, whose notes said: $(head -n1 <<< "$old_body")"
+              lines+="$line"$'\n'
+            done
+          fi
+          lines=$(printf '%s' "$lines") # drop the last newline
+          notes="Open Bambu Networking ($OBN_REPO) with the patches in bambu-network/patches. Clean-room build. Installed from the Accounts tab of Unified Slicer. AGPL-3.0; each file's source is listed below. A platform whose build failed keeps its file, and its line, from an earlier run.
+
+          $lines"
+          if $exists; then
             gh release upload bambu-network-latest dist/* --repo "$REPO" --clobber
             gh release edit bambu-network-latest --repo "$REPO" --notes "$notes"
           else
