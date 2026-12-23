@@ -9,6 +9,7 @@
 #                     directory. Writes found=true or found=false to
 #                     $GITHUB_OUTPUT and never fails the job.
 #   publish KEY PATH  packs PATH and uploads it, unless KEY is stored already.
+#                     build_orca.yml runs it only for main and release branches.
 #
 # A tree is stored as <KEY>.<sha>.tar.zst.<aa..> parts, since a release asset
 # is capped at 2 GiB, and a <KEY>.sha256 manifest naming them, uploaded last.
@@ -94,7 +95,8 @@ fetch() {
     return 0
   fi
   rm -rf "$path"
-  if ! (cd "$work" && cat "${parts[@]}") | zstd -dc | tar -xf -; then
+  # Extracts only the tree itself, so the archive cannot write elsewhere in the workspace.
+  if ! (cd "$work" && cat "${parts[@]}") | zstd -dc | tar -xf - "$path"; then
     echo "::warning title=Prebuilt deps::Unpacking $key failed, so the deps are built."
     rm -rf "$path"
     return 0

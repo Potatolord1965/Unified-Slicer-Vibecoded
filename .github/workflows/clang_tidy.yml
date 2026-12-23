@@ -69,7 +69,8 @@ jobs:
           if ! git diff --quiet "$BASE" -- deps; then
             echo "deps=true" >> "$GITHUB_OUTPUT"
           fi
-          echo "deps-key=linux-clang-cache-orcaslicer_deps-build-${{ hashFiles('deps/**') }}" >> "$GITHUB_OUTPUT"
+          # Must match the key build_check_cache.yml computes for Linux.
+          echo "deps-key=linux-clang-cache-orcaslicer_deps-build-${{ hashFiles('deps/**', 'build_linux.sh', 'build_win.bat', 'build_release_macos.sh', '.github/actions/apt-install-deps/**') }}" >> "$GITHUB_OUTPUT"
 
       # Parsing needs the dependency headers, not a build of this PR's deps/.
       # Without an exact match the job waits for the build that saves it: this

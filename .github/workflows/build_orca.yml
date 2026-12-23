@@ -54,9 +54,11 @@ jobs:
 
       # Stores the deps as release assets once per key (scripts/ci_prebuilt_deps.sh),
       # so Build Deps downloads them after the cache entry is evicted. Runs before
-      # the build, which needs the disk space.
+      # the build, which needs the disk space. Only main and release branches
+      # publish: main and releases link whatever is stored, so a pull request's
+      # tree, built by its own scripts, must never be stored under a shared key.
       - name: Store prebuilt deps
-        if: ${{ !(runner.os == 'macOS' && inputs.macos-combine-only) && inputs.cache-key != '' && !vars.SELF_HOSTED }}
+        if: ${{ !(runner.os == 'macOS' && inputs.macos-combine-only) && inputs.cache-key != '' && !vars.SELF_HOSTED && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')) }}
         continue-on-error: true
         working-directory: ${{ github.workspace }}
         shell: bash
