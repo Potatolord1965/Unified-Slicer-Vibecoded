@@ -1245,6 +1245,8 @@ void SLAPrint::Steps::split_layers_by_exposure()
     // Each print layer's raster layers, computed in parallel, then joined in layer order.
     std::vector<std::vector<RasterLayer>> per_layer(input.size());
     sla::ccr::for_each(size_t(0), input.size(), [&](size_t i) {
+        if (canceled())
+            return;
         std::vector<RasterLayer> &layer_out = per_layer[i];
         // The bottom layers all print at the bottom exposure time.
         if (i < bottom) {
@@ -1275,6 +1277,7 @@ void SLAPrint::Steps::split_layers_by_exposure()
         if (layer_out.empty())
             layer_out.push_back({i, times.front().first, {}});
     });
+    throw_if_canceled();
 
     size_t count = 0;
     for (const std::vector<RasterLayer> &layer : per_layer)
