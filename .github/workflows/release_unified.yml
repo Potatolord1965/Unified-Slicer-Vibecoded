@@ -30,7 +30,7 @@ on:
         required: false
         type: string
       replace:
-        description: 'Replace an existing release of this version (recreated with its tag on the new build commit)'
+        description: 'Replace an existing release of this version (recreated with its tag on the new build commit; "beta" must match the old release)'
         required: false
         type: boolean
         default: false
@@ -186,12 +186,25 @@ jobs:
               echo "::error::Release $tag already exists. Bump UNIFIED_VERSION in version.inc, or run again with \"replace\" ticked."
               exit 1
             fi
+            # A new release takes the API defaults (stable and Latest), so keep the old one's channel:
+            # promote a beta by editing its release instead (see the top of this file).
+            was_beta=$(gh release view "$tag" --repo "$REPO" --json isPrerelease --jq .isPrerelease)
+            if [ "$was_beta" != "$BETA" ]; then
+              echo "::error::Release $tag is $([ "$was_beta" = true ] && echo a pre-release || echo a stable release). Run again with \"beta\" $([ "$was_beta" = true ] && echo ticked || echo unticked) to replace it."
+              exit 1
+            fi
+            # gh release view without a tag shows the release marked Latest.
+            latest_tag=$(gh release view --repo "$REPO" --json tagName --jq .tagName 2>/dev/null || true)
             # Recreated rather than given new assets, so the tag and the notes name
             # the commit the new binaries were built from (the AGPL source offer).
             gh release delete "$tag" --repo "$REPO" --yes --cleanup-tag
           fi
           title="Unified Slicer $VER"
           channel=()
+          # Replacing an older stable release must not take Latest from a newer one.
+          if [ -n "${latest_tag:-}" ] && [ "$latest_tag" != "$tag" ]; then
+            channel=(--latest=false)
+          fi
           beta_note=""
           if [ "$BETA" = "true" ]; then
             title="$title beta"
