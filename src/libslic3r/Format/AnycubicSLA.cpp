@@ -326,6 +326,7 @@ void AnycubicSLAArchive::export_print(const std::string    &fname,
     const auto image_offset = uint32_t(out.size());
     out.set_u32(image_slot, image_offset);
     uint32_t offset = image_offset;
+    out.reserve_layers(m_layers);
     for (size_t i = 0; i < m_layers.size(); ++i) {
         const sla::EncodedRaster &layer  = m_layers[i];
         const bool                bottom = s.is_bottom(i);

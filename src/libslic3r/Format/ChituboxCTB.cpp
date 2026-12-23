@@ -153,21 +153,23 @@ std::vector<uint8_t> ctb_encode_layer(const uint8_t *pixels, size_t count)
     return out;
 }
 
-void ctb_crypt_layer(uint32_t key, uint32_t layer_index, std::vector<uint8_t> &data)
+void ctb_crypt_layer(uint32_t key, uint32_t layer_index, uint8_t *data, size_t size)
 {
     if (key == 0)
         return;
     const uint32_t init = key * 0x2D83CDACu + 0xD8A83423u;
     uint32_t       xkey = (layer_index * 0x1E1530CDu + 0xEC3D47CDu) * init;
     size_t         i    = 0;
-    for (; i + 4 <= data.size(); i += 4) {
+    for (; i + 4 <= size; i += 4) {
         for (size_t b = 0; b < 4; ++b)
             data[i + b] ^= uint8_t(xkey >> (8 * b));
         xkey += init;
     }
-    for (int shift = 0; i < data.size(); ++i, shift += 8)
+    for (int shift = 0; i < size; ++i, shift += 8)
         data[i] ^= uint8_t(xkey >> shift);
 }
+
+void ctb_crypt_layer(uint32_t key, uint32_t layer_index, std::vector<uint8_t> &data) { ctb_crypt_layer(key, layer_index, data.data(), data.size()); }
 
 std::unique_ptr<sla::RasterBase> ChituboxCTBArchive::create_raster() const { return create_sla_display_raster(m_cfg); }
 
@@ -286,6 +288,7 @@ void ChituboxCTBArchive::export_print(const std::string    &fname,
     out.bytes(machine.data(), machine.size());
 
     // The layer table, then each layer's extended record followed by its data.
+    out.reserve_layers(m_layers);
     const size_t table_offset = out.size();
     for (uint32_t i = 0; i < layer_count * LAYER_DEF_SIZE; ++i)
         out.u8(0);
@@ -293,16 +296,15 @@ void ChituboxCTBArchive::export_print(const std::string    &fname,
         const bool  bottom = s.is_bottom(i);
         const float lift   = bottom ? s.bottom_lift_mm : s.lift_mm;
         const float speed  = bottom ? s.bottom_lift_speed : s.lift_speed;
-        const auto          *rle = static_cast<const uint8_t *>(m_layers[i].data());
-        std::vector<uint8_t> data(rle, rle + m_layers[i].size());
-        ctb_crypt_layer(key, i, data);
+        const auto  *rle    = static_cast<const uint8_t *>(m_layers[i].data());
+        const size_t size   = m_layers[i].size();
 
         MSLABuffer def(false);
         def.f32(s.layer_z(i));
         def.f32(s.exposure(i));
         def.f32(bottom ? bottom_light_off : light_off);
         def.u32(uint32_t(out.size() + LAYER_DEF_EX_SIZE)); // data address
-        def.u32(uint32_t(data.size()));
+        def.u32(uint32_t(size));
         def.u32(0); // page
         def.u32(LAYER_DEF_EX_SIZE);
         def.u32(0);
@@ -310,7 +312,7 @@ void ChituboxCTBArchive::export_print(const std::string    &fname,
         out.set_bytes(table_offset + size_t(i) * LAYER_DEF_SIZE, def.data());
 
         out.bytes(def.data().data(), def.size());
-        out.u32(LAYER_DEF_EX_SIZE + uint32_t(data.size()));
+        out.u32(LAYER_DEF_EX_SIZE + uint32_t(size));
         out.f32(lift);
         out.f32(speed);
         out.f32(0.f); // second lift
@@ -322,7 +324,10 @@ void ChituboxCTBArchive::export_print(const std::string    &fname,
         out.f32(0.f);
         out.f32(0.f);
         out.f32(255.f); // light PWM
-        out.bytes(data.data(), data.size());
+        // Scrambled in place, in the file.
+        const size_t data_at = out.size();
+        out.bytes(rle, size);
+        ctb_crypt_layer(key, i, out.bytes_at(data_at), size);
     }
     out.save(fname);
 }

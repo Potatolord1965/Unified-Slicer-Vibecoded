@@ -228,6 +228,7 @@ void CrealityCXDLPv4Archive::export_print(const std::string    &fname,
     out.u32(0);
 
     // The layer table, then each layer's extended record followed by its data.
+    out.reserve_layers(m_layers);
     const size_t table_offset = out.size();
     out.set_u32(layers_offset_at, uint32_t(table_offset));
     out.bytes(std::vector<uint8_t>(size_t(layer_count) * LAYER_DEF_SIZE, 0).data(), size_t(layer_count) * LAYER_DEF_SIZE);
