@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <ios>
-#include <iterator>
+#include <istream>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -28,6 +28,7 @@
 #include <boost/filesystem/path.hpp>
 #include <boost/log/trivial.hpp>
 #include <boost/nowide/fstream.hpp>
+#include <boost/system/error_code.hpp>
 #include <nlohmann/json.hpp>
 #include <wx/string.h>
 
@@ -76,22 +77,26 @@ public:
         run([&](auto done) { m_ws.async_write(boost::asio::buffer(text), [done](auto ec, std::size_t) { done(ec); }); }, timeout);
     }
 
-    // One binary message, written in parts so that the caller can report progress or cancel.
-    void send_binary(const std::vector<char> &data, const std::function<bool(std::size_t)> &on_part, std::chrono::seconds timeout)
+    // One binary message of size bytes read from in, written in parts so that the caller can report
+    // progress or cancel without the whole file in memory.
+    void send_binary(std::istream &in, std::size_t size, const std::function<bool(std::size_t)> &on_part, std::chrono::seconds timeout)
     {
         constexpr std::size_t part = 64 * 1024;
+        std::vector<char>     buffer(std::min(part, size));
         m_ws.binary(true);
         std::size_t sent = 0;
         do {
-            const std::size_t n    = std::min(part, data.size() - sent);
-            const bool        last = sent + n == data.size();
+            const std::size_t n    = std::min(part, size - sent);
+            const bool        last = sent + n == size;
+            if (!in.read(buffer.data(), std::streamsize(n)))
+                throw std::runtime_error(_u8L("Could not read the print file."));
             run([&](auto done) {
-                m_ws.async_write_some(last, boost::asio::buffer(data.data() + sent, n), [done](auto ec, std::size_t) { done(ec); });
+                m_ws.async_write_some(last, boost::asio::buffer(buffer.data(), n), [done](auto ec, std::size_t) { done(ec); });
             }, timeout);
             sent += n;
             if (!on_part(sent))
                 throw UploadCanceled{};
-        } while (sent < data.size());
+        } while (sent < size);
     }
 
     // The next JSON message, skipping binary ones.
@@ -237,27 +242,25 @@ bool HalotLink::upload(PrintHostUpload upload_data, ProgressFn progress_fn, Erro
     }
     const std::string filename = upload_data.upload_path.filename().string();
     try {
-        std::vector<char> data;
-        {
-            boost::nowide::ifstream in(upload_data.source_path.string(), std::ios::binary);
-            data.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-            if (in.bad() || data.empty())
-                throw std::runtime_error(_u8L("Could not read the print file."));
-        }
+        boost::system::error_code ec;
+        const std::size_t         size = std::size_t(boost::filesystem::file_size(upload_data.source_path, ec));
+        boost::nowide::ifstream   in(upload_data.source_path.string(), std::ios::binary);
+        if (ec || size == 0 || !in)
+            throw std::runtime_error(_u8L("Could not read the print file."));
 
         HalotSocket socket;
         socket.connect(m_host, 10s);
         // The key only tells this transfer's replies apart.
-        const std::string key = (boost::format("%08x") % uint32_t(std::hash<std::string>{}(filename) ^ uint32_t(data.size()))).str();
+        const std::string key = (boost::format("%08x") % uint32_t(std::hash<std::string>{}(filename) ^ uint32_t(size))).str();
         socket.send_text(nlohmann::json{{"cmd", "START_FILE"},
                                         {"filename", filename},
                                         {"key", key},
                                         {"offset", "0"},
-                                        {"size", std::to_string(data.size())}}.dump(),
+                                        {"size", std::to_string(size)}}.dump(),
                          10s);
         bool canceled = false;
-        socket.send_binary(data, [&](std::size_t sent) {
-            progress_fn(Http::Progress(0, 0, data.size(), sent, std::string()), canceled);
+        socket.send_binary(in, size, [&](std::size_t sent) {
+            progress_fn(Http::Progress(0, 0, size, sent, std::string()), canceled);
             return !canceled;
         }, 60s);
 
