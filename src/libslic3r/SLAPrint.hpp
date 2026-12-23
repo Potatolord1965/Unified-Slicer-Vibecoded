@@ -615,7 +615,7 @@ public:
         // which exposes print_layers()[print_layer].transformed_slices().
         ExPolygons slices;
     };
-    // The print file's layers once rasterized; empty when every print layer is one raster layer.
+    // The print file's layers, set by slapsMergeSlicesAndEval; empty when every print layer is one raster layer.
     const std::vector<RasterLayer> &raster_layers() const { return m_raster_layers; }
     size_t raster_layer_count() const { return m_raster_layers.empty() ? m_printer_input.size() : m_raster_layers.size(); }
 

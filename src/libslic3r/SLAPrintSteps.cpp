@@ -1214,6 +1214,11 @@ void SLAPrint::Steps::merge_slices_and_eval_stats() {
 
     warn_close_parts();
 
+    // Split here rather than in rasterize(): the preview reads raster_layers() once this step is done
+    // (sla_print_estimate()), so the vector must not change while rasterization runs.
+    if (m_print->m_printer && m_print->m_printer->rasterizes())
+        split_layers_by_exposure();
+
     report_status(-2, "", SlicingStatus::RELOAD_SLA_PREVIEW);
 }
 
@@ -1266,8 +1271,6 @@ void SLAPrint::Steps::split_layers_by_exposure()
 void SLAPrint::Steps::rasterize()
 {
     if(canceled() || !m_print->m_printer || !m_print->m_printer->rasterizes()) return;
-
-    split_layers_by_exposure();
 
     // coefficient to map the rasterization state (0-99) to the allocated
     // portion (slot) of the process state

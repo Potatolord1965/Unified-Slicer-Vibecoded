@@ -943,8 +943,9 @@ bool SLAPrint::invalidate_state_by_config_options(const std::vector<t_config_opt
 
     for (const t_config_option_key &opt_key : opt_keys) {
         if (opt_key == "bottom_layer_count") {
-            // The bottom layers are never split by exposure time (SLAPrint::raster_layers()).
-            steps.emplace_back(slapsRasterize);
+            // The bottom layers are never split by exposure time (SLAPrint::Steps::split_layers_by_exposure(),
+            // which runs in this step).
+            steps.emplace_back(slapsMergeSlicesAndEval);
         } else if (steps_rasterize.find(opt_key) != steps_rasterize.end()) {
             // These options only affect the final rasterization, or they are just notes without influence on the output,
             // so there is nothing to invalidate.
