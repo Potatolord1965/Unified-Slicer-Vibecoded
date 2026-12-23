@@ -142,3 +142,29 @@ TEST_CASE("Anycubic Cloud sign-in is saved and cleared", "[Anycubic]")
     CHECK_FALSE(AC::SessionStore::get().valid());
     fs::remove(file);
 }
+
+TEST_CASE("Anycubic Cloud keeps a renewed token for the active account only", "[Anycubic]")
+{
+    const fs::path file = fs::temp_directory_path() / fs::unique_path("ac-session-%%%%-%%%%.json");
+    AC::SessionStore::set_file(file.string());
+    AC::Session active;
+    active.token   = "old-token";
+    active.user_id = "4242";
+    AC::SessionStore::set(active);
+
+    AC::Session other = active;
+    other.user_id     = "7";
+    other.token       = "other-token";
+    AC::SessionStore::keep_renewed(other);
+    CHECK(AC::SessionStore::get().token == "old-token");
+
+    AC::Session renewed = active;
+    renewed.token       = "new-token";
+    AC::SessionStore::keep_renewed(renewed);
+    CHECK(AC::SessionStore::get().token == "new-token");
+
+    AC::SessionStore::clear();
+    AC::SessionStore::keep_renewed(renewed);
+    CHECK_FALSE(AC::SessionStore::get().valid());
+    fs::remove(file);
+}

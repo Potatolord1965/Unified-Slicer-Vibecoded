@@ -415,6 +415,16 @@ void SessionStore::clear()
     save_locked();
 }
 
+void SessionStore::keep_renewed(const Session& session)
+{
+    std::lock_guard<std::mutex> lock(s_mutex);
+    load_locked();
+    if (!session.valid() || session.user_id.empty() || session.user_id != s_session.user_id || session.token == s_session.token)
+        return;
+    s_session = session;
+    save_locked();
+}
+
 void SessionStore::set_file(const std::string& path)
 {
     std::lock_guard<std::mutex> lock(s_mutex);
@@ -463,7 +473,9 @@ int Client::call_renewing(const std::string& method, const std::string& path, co
 {
     int code = call(method, path, body, data, error);
     // An expired user token gets a null reply; a Slicer Next sign-in can make a new one.
-    if ((code == CODE_REFUSED || code == CODE_UNAUTHORIZED) && m_session.mode == AuthMode::Slicer && !m_session.access_token.empty()) {
+    if ((code == CODE_REFUSED || code == CODE_UNAUTHORIZED) && m_session.mode == AuthMode::Slicer && !m_session.access_token.empty() &&
+        !m_renewed) {
+        m_renewed = true;
         std::string renew_error;
         if (sign_in_with_access_token(renew_error) == CODE_OK)
             code = call(method, path, body, data, error);

@@ -211,8 +211,8 @@ void AnycubicProvider::refresh_printers(PrintersCallback done)
         const std::string         key  = session.user_id;
         const int                 code = list_printers(session, provider, out, error);
         // A renewed token is kept, unless another account became active meanwhile.
-        if (code == AC::CODE_OK && AC::SessionStore::get().user_id == key && session.token != AC::SessionStore::get().token)
-            AC::SessionStore::set(session);
+        if (code == AC::CODE_OK)
+            AC::SessionStore::keep_renewed(session);
         const wxString message = code == AC::CODE_OK ? wxString() : list_error(code, error);
         {
             std::lock_guard<std::mutex> lock(state->mutex);

@@ -68,6 +68,9 @@ bool AnycubicCloudHost::upload(PrintHostUpload upload_data, ProgressFn progress_
         [&] { return cancelled; }, file_id, error);
     if (code == Anycubic::CODE_OK)
         code = client.start_print(printer_id, file_id, error);
+    // A renewed token is kept, so the next upload doesn't renew it again.
+    if (code == Anycubic::CODE_OK)
+        Anycubic::SessionStore::keep_renewed(client.session());
     if (code == Anycubic::CODE_CANCELLED)
         return false;
     if (code != Anycubic::CODE_OK) {

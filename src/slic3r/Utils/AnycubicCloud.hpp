@@ -136,6 +136,8 @@ public:
     static Session get();
     static void    set(const Session& session);
     static void    clear();
+    // Saves a session whose user token a Client renewed, unless another account is active now.
+    static void    keep_renewed(const Session& session);
     // Defaults to <data_dir>/anycubic_cloud.json; tests point it elsewhere.
     static void    set_file(const std::string& path);
 };
@@ -174,6 +176,7 @@ private:
                       std::string& error);
 
     Session m_session;
+    bool    m_renewed{false}; // a refused call after one renewal isn't an expired token
 };
 
 }} // namespace Slic3r::Anycubic

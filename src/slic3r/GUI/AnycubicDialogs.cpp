@@ -469,6 +469,7 @@ private:
         AC::Project project;
         bool        has_project{false};
         std::string error;
+        AC::Session session; // the client's, with a renewed token
     };
 
     void refresh()
@@ -494,10 +495,16 @@ private:
                         snap->has_project = true;
                         break;
                     }
+            snap->session = client.session();
+            if (snap->found)
+                AC::SessionStore::keep_renewed(snap->session);
             wxGetApp().CallAfter([this, alive, snap] {
                 if (!*alive)
                     return;
                 m_busy = false;
+                // Later refreshes and commands use the renewed token instead of renewing again.
+                if (snap->found)
+                    m_printer.session = snap->session;
                 show(*snap);
             });
         }).detach();
@@ -536,8 +543,13 @@ private:
         int               code = AC::CODE_NETWORK;
         std::string       error;
         const std::string project = m_project.id;
+        const AC::Session session = m_printer.session;
+        const std::string printer = m_printer.id;
         run_busy(this, GetTitle(), _L("Sending to the printer…"), [&] {
-            code = AC::Client(m_printer.session).control(order, m_printer.id, project, error);
+            AC::Client client(session);
+            code = client.control(order, printer, project, error);
+            if (code == AC::CODE_OK)
+                AC::SessionStore::keep_renewed(client.session());
         });
         if (code != AC::CODE_OK)
             MessageDialog(this, from_u8(error.empty() ? _u8L("The printer did not accept the command.") : error), GetTitle(), wxOK | wxICON_WARNING)
