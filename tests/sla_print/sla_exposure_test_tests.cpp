@@ -18,6 +18,8 @@
 #include "libslic3r/SLAPrint.hpp"
 #include "libslic3r/TriangleMesh.hpp"
 #include "libslic3r/TriangleMeshSlicer.hpp"
+
+#include "test_utils.hpp"
 #include "libslic3r/libslic3r.h"
 
 using namespace Slic3r;
@@ -71,6 +73,17 @@ TEST_CASE("Resin exposure test labels its plate with the exposure time", "[sla_e
     CHECK(Test::exposure_label(3.) == "3");
     CHECK(Test::exposure_label(0.5) == "0.5");
     CHECK(Test::exposure_label(1.999) == "2");
+    {
+        // The GUI runs with the user's numeric locale; the plate must still read 2.25, not 225.
+        const size_t vertices = Test::mesh(2.25).vertices.size();
+        ProcessCommaNumericLocale comma;
+        if (comma.apply()) {
+            CHECK(Test::exposure_label(2.25) == "2.25");
+            CHECK(Test::exposure_label(3.) == "3");
+            // The size labels on the plate too.
+            CHECK(Test::mesh(2.25).vertices.size() == vertices);
+        }
+    }
 
     // The label adds islands on the base, and stays on it.
     const float label_z = float(Test::base_height + Test::label_height / 2.);
