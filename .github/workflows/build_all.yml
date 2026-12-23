@@ -114,6 +114,11 @@ jobs:
         include: ${{ fromJSON(vars.SELF_HOSTED
           && '[{"arch":"","os":"orca-lnx-server"}]'
           || '[{"arch":"","os":"ubuntu-24.04"},{"arch":"aarch64","os":"ubuntu-24.04-arm"}]') }}
+    # contents: write lets Build OrcaSlicer store the deps as release assets
+    # (scripts/ci_prebuilt_deps.sh); actions: write lets it prune old compiler caches.
+    permissions:
+      actions: write
+      contents: write
     # Don't run scheduled builds on forks:
     if: ${{ !cancelled() && (github.event_name != 'schedule' || github.repository == 'OrcaSlicer/OrcaSlicer') }}
     uses: ./.github/workflows/build_check_cache.yml
@@ -155,6 +160,10 @@ jobs:
         arch:
           - arm64
           - x86_64
+    # As build_linux.
+    permissions:
+      actions: write
+      contents: write
     # Don't run scheduled builds on forks. Pull requests skip macOS: hosted macOS runners often aren't
     # available, so macOS builds on pushes, schedules, manual runs and releases only.
     if: ${{ !cancelled() && github.event_name != 'pull_request' && (github.event_name != 'schedule' || github.repository == 'OrcaSlicer/OrcaSlicer') }}

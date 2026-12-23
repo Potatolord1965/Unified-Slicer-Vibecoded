@@ -52,6 +52,19 @@ jobs:
           key: ${{ inputs.cache-key }}
           fail-on-cache-miss: true
 
+      # Stores the deps as release assets once per key (scripts/ci_prebuilt_deps.sh),
+      # so Build Deps downloads them after the cache entry is evicted. Runs before
+      # the build, which needs the disk space.
+      - name: Store prebuilt deps
+        if: ${{ !(runner.os == 'macOS' && inputs.macos-combine-only) && inputs.cache-key != '' && !vars.SELF_HOSTED }}
+        continue-on-error: true
+        working-directory: ${{ github.workspace }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: bash scripts/ci_prebuilt_deps.sh publish "${{ inputs.cache-key }}" "${{ inputs.cache-path }}"
+
       - uses: lukka/get-cmake@16e8153a8b4918849d92aad131befe67a3705daa # v4.5.0 (latest)
         with:
           cmakeVersion: "~4.3.0"  # use most recent 4.3.x version
