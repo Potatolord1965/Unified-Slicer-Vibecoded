@@ -10,6 +10,11 @@ on:
        - 'localization/**'
        - ".github/workflows/check_locale.yml"
 
+# A new push to a pull request cancels its older run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check_translation:
     name: Check translation
