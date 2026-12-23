@@ -143,6 +143,27 @@ jobs:
         if: runner.os == 'Linux' && !vars.SELF_HOSTED
         uses: ./.github/actions/apt-install-deps
 
+      # GitHub answers "429 Too Many Requests" to unauthenticated archive downloads from
+      # Linux runners, and CMake's download has no retry. Fetch the largest GitHub archive
+      # (OpenCV) first, signed in and with retries, into the folder CMake checks before
+      # downloading; CMake still verifies its URL_HASH.
+      - name: Prefetch OpenCV source
+        if: runner.os == 'Linux'
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+            url=$(grep -oE 'URL https://github\.com/[^ ]+' deps/OpenCV/OpenCV.cmake | head -1 | cut -d' ' -f2)
+            hash=$(grep -oE 'URL_HASH SHA256=[0-9a-f]{64}' deps/OpenCV/OpenCV.cmake | head -1 | cut -d= -f2)
+            dest="deps/DL_CACHE/OpenCV/$(basename "$url")"
+            mkdir -p "$(dirname "$dest")"
+            curl -fsSL --location-trusted -H "Authorization: Bearer $GH_TOKEN" \
+                 --retry 6 --retry-all-errors --retry-delay 20 -o "$dest" "$url" || rm -f "$dest"
+            if [ -f "$dest" ] && ! echo "$hash  $dest" | sha256sum -c --status; then
+              echo "::warning::Prefetched OpenCV archive does not match URL_HASH; CMake downloads it again."
+              rm -f "$dest"
+            fi
+
       - name: Build on Ubuntu
         if: runner.os == 'Linux'
         working-directory: ${{ github.workspace }}
