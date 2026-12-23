@@ -2115,11 +2115,18 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                     _extract_embossed_svg_shape_file(name, archive, stat);
                 }
                 else if (boost::algorithm::istarts_with(name, TEXTURE_DISPLACEMENT_DIR)) {
-                    std::string contents(stat.m_uncomp_size, '\0');
-                    if (mz_zip_reader_extract_to_mem(&archive, stat.m_file_index, contents.data(), stat.m_uncomp_size, 0))
-                        m_texture_displacement_files.emplace(name, std::move(contents));
-                    else
-                        add_error("Error while reading texture displacement data");
+                    // The size the archive claims is capped before it is allocated, as for the CAD recipe; it is
+                    // far above any texture worth printing (a 16-bit 8K x 8K height map is 128 MiB uncompressed).
+                    constexpr mz_uint64 max_texture_displacement_file = mz_uint64(256) << 20;
+                    if (stat.m_uncomp_size > max_texture_displacement_file) {
+                        add_error("Texture displacement data exceeds the size limit");
+                    } else {
+                        std::string contents(size_t(stat.m_uncomp_size), '\0');
+                        if (mz_zip_reader_extract_to_mem(&archive, stat.m_file_index, contents.data(), contents.size(), 0))
+                            m_texture_displacement_files.emplace(name, std::move(contents));
+                        else
+                            add_error("Error while reading texture displacement data");
+                    }
                 }
                 else if (!dont_load_config && boost::algorithm::iequals(name, SLICE_INFO_CONFIG_FILE)) {
                     m_parsing_slice_info = true;
