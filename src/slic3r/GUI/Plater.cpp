@@ -13120,6 +13120,8 @@ void Plater::priv::on_select_preset(wxCommandEvent &evt)
     // m_presets_choice->GetSelection() will return first item, because search in PopupListCtrl is case-insensitive.
     // So, use GetSelection() from event parameter
     int selection = evt.GetSelection();
+    if (selection < 0 || selection >= static_cast<int>(combo->GetCount()))
+        return;
 
     auto marker = reinterpret_cast<size_t>(combo->GetClientData(selection));
     if (PresetComboBox::LabelItemType::LABEL_ITEM_WIZARD_ADD_PRINTERS == marker) {
@@ -13132,6 +13134,8 @@ void Plater::priv::on_select_preset(wxCommandEvent &evt)
     // BBS:Save the plate parameters before switching
     PartPlateList& old_plate_list = this->partplate_list;
     PartPlate* old_plate = old_plate_list.get_selected_plate();
+    if (old_plate == nullptr)
+        return;
     Vec3d old_plate_pos = old_plate->get_center_origin();
 
     // BBS: Save the model in the current platelist
@@ -13274,6 +13278,8 @@ void Plater::priv::on_select_preset(wxCommandEvent &evt)
         // BBS:Model reset by plate center
         PartPlateList& cur_plate_list = this->partplate_list;
         PartPlate* cur_plate = cur_plate_list.get_curr_plate();
+        if (cur_plate == nullptr)
+            return;
         Vec3d cur_plate_pos = cur_plate->get_center_origin();
 
         if (old_plate_pos.x() != cur_plate_pos.x() || old_plate_pos.y() != cur_plate_pos.y()) {
@@ -23171,7 +23177,7 @@ const GLCanvas3D* Plater::canvas3D() const
 
 GLCanvas3D* Plater::get_view3D_canvas3D()
 {
-    return p ? p->view3D->get_canvas3d() : nullptr;
+    return p && p->view3D ? p->view3D->get_canvas3d() : nullptr;
 }
 
 GLCanvas3D* Plater::get_preview_canvas3D()
