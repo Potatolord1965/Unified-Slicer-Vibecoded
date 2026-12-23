@@ -204,6 +204,8 @@ Resin chitubox_resin(const json &slice, const std::string &printer)
 
 // --- Lychee ------------------------------------------------------------------------------------------
 
+// The Lychee key and file layout follow breadslicer (github.com/breadslicer-app/breadslicer),
+// libs/print-profiles/src/import/lychee.rs, Copyright 2026 SynrgStudio, Apache-2.0.
 // Each byte of a Lychee export is raised by the byte of this key, repeating along the file.
 constexpr char LYCHEE_KEY[] = "a8ee1146-8d03-4b69-8a67-59009a3f9ee7";
 constexpr size_t LYCHEE_KEY_LEN = sizeof(LYCHEE_KEY) - 1;
