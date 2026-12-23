@@ -2,9 +2,10 @@
 #
 # OrcaSlicer shares this repository's history, so a new Orca release is merged on a branch and
 # opened as a pull request when the merge is clean, or reported as an issue listing the
-# conflicting files when it is not. ElegooSlicer, Unlayered Slicer and Bambu Studio have their
-# own histories (Unlayered publishes squashed source drops), so their releases can't be merged;
-# each new one is reported as an issue for a manual port.
+# conflicting files when it is not. ElegooSlicer, Snapmaker Orca, Unlayered Slicer and Bambu
+# Studio have their own histories (Unlayered publishes squashed source drops), so their releases
+# can't be merged; each new one is reported as an issue for a manual port. Snapmaker's closed
+# Snapmaker Control helper is never ported, only its open-source slicer changes.
 #
 # Users get the result through the app's updater once a Unified Slicer release is published.
 name: Upstream watch
@@ -62,6 +63,18 @@ jobs:
             repo=$(jq -r ".$key.repo" .github/upstream.json)
             have=$(jq -r ".$key.version" .github/upstream.json)
             mode=$(jq -r ".$key.mode" .github/upstream.json)
+            track=$(jq -r ".$key.track // \"release\"" .github/upstream.json)
+
+            # Unlayered ships squashed source drops on its branch before it tags them, so it is
+            # followed by branch head; the others by their latest release.
+            if [ "$track" = "branch" ]; then
+              latest=$(gh api "repos/$repo/commits/HEAD" --jq '.sha[0:9]' 2>/dev/null || true)
+              echo "$key: have $have, head ${latest:-none}"
+              if [ -z "$latest" ] || [ "$latest" = "${have:0:9}" ]; then continue; fi
+              open_issue "Port $repo $latest" "$repo has new commits on its default branch ([compare](https://github.com/$repo/compare/$have...$latest)). Its history is separate from this repository, so the changes Unified Slicer uses must be ported by hand. Update \`.github/upstream.json\` to \`$latest\` when done."
+              continue
+            fi
+
             latest=$(gh api "repos/$repo/releases/latest" --jq .tag_name 2>/dev/null || true)
             echo "$key: have $have, latest ${latest:-none}"
             if [ -z "$latest" ] || ! newer "$have" "$latest"; then continue; fi

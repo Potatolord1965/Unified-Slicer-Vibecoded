@@ -1,7 +1,8 @@
 {
-  "_comment": "Upstream releases this project already contains. upstream_watch.yml compares these with each upstream's latest release; update an entry when a release is merged or ported.",
+  "_comment": "Upstream projects this one already contains. upstream_watch.yml compares each with its latest release, or with its branch head when track is \"branch\" (version then holds the commit we ported). Update an entry when a release is merged or ported.",
   "orca":      { "repo": "OrcaSlicer/OrcaSlicer",         "version": "v2.5.1",       "mode": "merge" },
   "elegoo":    { "repo": "ELEGOO-3D/ElegooSlicer",        "version": "v1.5.3",       "mode": "port" },
-  "unlayered": { "repo": "Unlayered3D/Unlayered-Slicer",  "version": "v0.1.10",      "mode": "port" },
-  "bambu":     { "repo": "bambulab/BambuStudio",          "version": "v02.08.04.61", "mode": "port" }
+  "unlayered": { "repo": "Unlayered3D/Unlayered-Slicer",  "version": "0eb63cfa4",    "mode": "port", "track": "branch" },
+  "bambu":     { "repo": "bambulab/BambuStudio",          "version": "v02.08.04.61", "mode": "port" },
+  "snapmaker": { "repo": "Snapmaker/OrcaSlicer",          "version": "v2.4.2",       "mode": "port" }
 }
