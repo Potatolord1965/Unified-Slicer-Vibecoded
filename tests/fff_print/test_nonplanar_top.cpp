@@ -1897,6 +1897,40 @@ TEST_CASE("Nonplanar layers: two filaments with a wipe tower change filament onl
     INFO("nonplanar: off grid " << c_on.off_grid << " (line " << c_on.off_grid_line << "), above tag " << c_on.above_tag << " (line "
          << c_on.above_tag_line << "), collisions " << c_on.collisions << "; planar: off grid " << c_off.off_grid << ", above tag "
          << c_off.above_tag << ", collisions " << c_off.collisions);
+    // TEMPORARY diagnostics: a condensed trace of the top of the print, for the CI log.
+    std::string trace;
+    if (c_on.collisions > c_off.collisions || c_on.off_grid > c_off.off_grid + 1e-3 || c_on.above_tag > c_off.above_tag + 1e-3) {
+        std::istringstream tin(on.gcode);
+        std::string        l;
+        double             tz = 0.;
+        bool               z_changed = false, top = false;
+        size_t             n = 0, i = 0;
+        const std::regex   zre(R"( Z(-?\d*\.?\d+))");
+        while (std::getline(tin, l) && n < 700) {
+            ++ i;
+            if (l.rfind(";Z:", 0) == 0 && std::stod(l.substr(3)) > 8.9) top = true;
+            if (! top) continue;
+            std::smatch m;
+            const std::string code = l.substr(0, l.find(';'));
+            const bool g1 = l.rfind("G1", 0) == 0;
+            if (g1 && std::regex_search(code, m, zre)) {
+                const double nz = std::stod(m[1].str());
+                if (std::abs(nz - tz) > 1e-4) { z_changed = true; tz = nz; }
+                if (l.find(';') != std::string::npos || l.find("Z") != std::string::npos) {
+                    if (l.find(';') == std::string::npos && l.find(" E") == std::string::npos) continue; // spiral lift steps
+                }
+            }
+            const bool keep = l.rfind(";Z:", 0) == 0 || l.find("WIPE_TOWER_") != std::string::npos || l.rfind("T", 0) == 0 ||
+                              l.find("nonplanar") != std::string::npos || l.find("restore layer Z") != std::string::npos ||
+                              l.find("Travel") != std::string::npos || (g1 && code.find(" E") != std::string::npos && code.find(" E-") == std::string::npos && z_changed);
+            if (keep) {
+                trace += std::to_string(i) + " z" + std::to_string(tz).substr(0, 6) + ": " + l + "\n";
+                ++ n;
+                if (g1 && code.find(" E") != std::string::npos) z_changed = false;
+            }
+        }
+    }
+    INFO(trace);
     CHECK(c_on.tower_moves > 0);
     CHECK(c_on.tags_down < 1e-6);
     CHECK(c_on.off_grid <= c_off.off_grid + 1e-3);
