@@ -91,6 +91,15 @@ All of these are part of the app; nothing is installed as a plugin:
   for how Elegoo printers and the Elegoo cloud talk.
 - [hass-anycubic_cloud](https://github.com/WaresWichall/hass-anycubic_cloud) (Copyright (c) WaresWichall
   and contributors, GPL-3.0) for the Anycubic Cloud calls and request signing.
+- Resin printing builds on the documented formats and protocols of other open-source projects:
+  [UVtools](https://github.com/sn4k3/UVtools) (AGPL-3.0) for the resin file formats,
+  [mslicer](https://github.com/connorslade/mslicer) (GPL-3.0) and
+  [cassini](https://github.com/vvuk/cassini) (Copyright (c) 2023 Vladimir Vukicevic, MIT) for SDCP V1, and
+  [HalotMageProSharp](https://github.com/mrtska/HalotMageProSharp) (Copyright (c) 2024 mrtska, MIT) for
+  Creality HALOT printers.
+- [open-bamboo-networking](https://github.com/ClusterM/open-bamboo-networking) (AGPL-3.0), built from
+  the [persano fork](https://github.com/persano/open-bamboo-networking), for the open Bambu networking
+  plug-in.
 
 ## License
 

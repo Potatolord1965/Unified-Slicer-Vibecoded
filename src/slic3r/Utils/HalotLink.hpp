@@ -14,6 +14,7 @@ class DynamicPrintConfig;
 // that takes the print file in one binary message after a START_FILE command, then starts it with
 // START_PRINT. Commands other than the upload carry a token made from the printer's HALOT BOX password.
 // The protocol follows the MIT-licensed HalotMageProSharp library; it is not published by Creality.
+// HalotMageProSharp (github.com/mrtska/HalotMageProSharp): Copyright (c) 2024 mrtska, MIT License.
 class HalotLink : public PrintHost
 {
 public:

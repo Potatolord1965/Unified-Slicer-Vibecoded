@@ -17,6 +17,7 @@ namespace Slic3r {
 // /sdcp/request/<MainboardID> and publishes on /sdcp/status/, /sdcp/response/ and /sdcp/attributes/. A print file is
 // not pushed: the printer downloads it over HTTP from a URL the slicer serves.
 // Protocol as documented by cassini (github.com/vvuk/cassini) and mslicer's remote_print (github.com/connorslade/mslicer).
+// cassini: Copyright (c) 2023 Vladimir Vukicevic, MIT License. mslicer: GPL-3.0.
 
 constexpr unsigned short SDCP_DISCOVERY_PORT = 3000;
 
