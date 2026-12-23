@@ -8177,7 +8177,9 @@ bool Tab::select_preset(
 
         // Orca: update presets for the selected printer
         if (m_type == Preset::TYPE_PRINTER && wxGetApp().app_config->get_bool("remember_printer_config")) {
-            m_preset_bundle->update_selections(*wxGetApp().app_config);
+            // Coming from a resin printer there is no filament list worth keeping.
+            const bool keep_filaments = !technology_changed && wxGetApp().app_config->get_bool("keep_filaments_on_printer_switch");
+            m_preset_bundle->update_selections(*wxGetApp().app_config, keep_filaments);
             // A resin printer has no filaments: its config lacks the keys the filament list reads.
             if (m_presets->get_edited_preset().printer_technology() == ptFFF)
                 wxGetApp().plater()->sidebar().on_filament_count_change(m_preset_bundle->filament_presets.size());
