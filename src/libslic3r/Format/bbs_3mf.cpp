@@ -34,6 +34,7 @@
 #include <cstring>
 #include <boost/spirit/home/qi/parse.hpp>
 #include <boost/spirit/home/qi/numeric/int.hpp>
+#include <cerrno>
 #include <cstdlib>
 #include <cstddef>
 #include <boost/algorithm/string/constants.hpp>
@@ -3259,6 +3260,18 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
             }
         }
     }
+    // Reads the number after a "..._format_version=" key, as std::stoi does, without throwing.
+    static bool parse_format_version(const std::string &text, int &version)
+    {
+        char      *end    = nullptr;
+        errno             = 0;
+        const long parsed = std::strtol(text.c_str(), &end, 10);
+        if (end == text.c_str() || errno == ERANGE || parsed < std::numeric_limits<int>::min() || parsed > std::numeric_limits<int>::max())
+            return false;
+        version = int(parsed);
+        return true;
+    }
+
     void _BBS_3MF_Importer::_extract_sla_support_points_from_archive(mz_zip_archive& archive, const mz_zip_archive_file_stat& stat)
     {
         if (stat.m_uncomp_size > 0) {
@@ -3280,7 +3293,11 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
             std::string key("support_points_format_version=");
             if (!objects.empty() && objects[0].find(key) != std::string::npos) {
                 objects[0].erase(objects[0].begin(), objects[0].begin() + long(key.size())); // removes the string
-                version = std::stoi(objects[0]);
+                // A malformed header loses only this file's data, not the project (std::stoi would throw).
+                if (!parse_format_version(objects[0], version)) {
+                    add_error("Invalid SLA support points format version");
+                    return;
+                }
                 objects.erase(objects.begin()); // pop the header
             }
 
@@ -3366,7 +3383,11 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
             std::string key("drain_holes_format_version=");
             if (!objects.empty() && objects[0].find(key) != std::string::npos) {
                 objects[0].erase(objects[0].begin(), objects[0].begin() + long(key.size())); // removes the string
-                version = std::stoi(objects[0]);
+                // A malformed header loses only this file's data, not the project (std::stoi would throw).
+                if (!parse_format_version(objects[0], version)) {
+                    add_error("Invalid SLA drain holes format version");
+                    return;
+                }
                 objects.erase(objects.begin()); // pop the header
             }
 

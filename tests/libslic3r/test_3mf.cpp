@@ -3023,6 +3023,31 @@ TEST_CASE("Hand-edited resin support points and drain holes survive a project ro
     CHECK(std::abs(hole.height - 3.f) < 1e-5f);
 }
 
+TEST_CASE("A malformed resin support point or drain hole version loses only that data", "[3mf][Regression]")
+{
+    Model model;
+    const std::string src_file = std::string(TEST_DATA_DIR) + "/test_3mf/Prusa.stl";
+    REQUIRE(load_stl(src_file.c_str(), &model));
+    model.add_default_instances();
+    ModelObject *object = model.objects.front();
+    object->sla_support_points = {sla::SupportPoint(1.f, 2.f, 3.f, 0.4f, true)};
+    object->sla_points_status  = sla::PointsStatus::UserModified;
+    object->sla_drain_holes    = {sla::DrainHole(Vec3f(10.f, 11.f, 12.f), Vec3f(0.f, 0.f, -1.f), 1.5f, 3.f)};
+
+    ScopedTemporaryFile temp(".3mf");
+    store_project(model, temp.string(), SaveStrategy::Zip64 | SaveStrategy::Silence);
+    // std::stoi threw on these, which failed the whole project load.
+    REQUIRE(replace_in_3mf_entry(temp.string(), "sla_support_points.txt", "support_points_format_version=", "support_points_format_version=abc"));
+    REQUIRE(replace_in_3mf_entry(temp.string(), "sla_drain_holes.txt", "drain_holes_format_version=", "drain_holes_format_version=99999999999999999999"));
+
+    ScopedTemporaryDir backup_dir("orca_sla_bad_version");
+    Model              loaded;
+    REQUIRE(load_project(temp.string(), loaded, backup_dir));
+    REQUIRE(loaded.objects.size() == 1);
+    CHECK(loaded.objects.front()->sla_support_points.empty());
+    CHECK(loaded.objects.front()->sla_drain_holes.empty());
+}
+
 TEST_CASE("Generated resin support points are not stored in a project", "[3mf]")
 {
     Model model;
