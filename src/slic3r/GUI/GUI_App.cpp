@@ -1663,6 +1663,17 @@ static std::string decode(std::string const& extra, std::string const& path = {}
     return Slic3r::decode_path(path.c_str());
 }
 
+// Downloaded plug-in packages go to a folder of the user's own data dir, not the shared system
+// temp folder, where another local user could plant a file under the same predictable name.
+static fs::path plugin_package_path(const std::string& package_name)
+{
+    // Kept out of the plug-in folders, whose contents install_plugin() copies to their backup.
+    const fs::path dir = fs::path(data_dir()) / ".plugin_download";
+    boost::system::error_code ec;
+    fs::create_directories(dir, ec);
+    return dir / package_name;
+}
+
 int GUI_App::download_plugin(std::string name, std::string package_name, InstallProgressFn pro_fn, WasCancelledFn cancel_fn)
 {
     int result = 0;
@@ -1679,8 +1690,7 @@ int GUI_App::download_plugin(std::string name, std::string package_name, Install
 
     BOOST_LOG_TRIVIAL(info) << "[download_plugin]: enter";
     m_networking_cancel_update = false;
-    // get temp path
-    fs::path target_file_path = (fs::temp_directory_path() / package_name);
+    fs::path target_file_path = plugin_package_path(package_name);
     fs::path tmp_path = target_file_path;
     tmp_path += format(".%1%%2%", get_current_pid(), ".tmp");
 
@@ -1701,7 +1711,8 @@ int GUI_App::download_plugin(std::string name, std::string package_name, Install
     std::string download_url;
     Slic3r::Http http_url = Slic3r::Http::get(url);
     BOOST_LOG_TRIVIAL(info) << "[download_plugin]: check the plugin from " << url;
-    http_url.timeout_connect(TIMEOUT_CONNECT)
+    http_url.tls_verify(true)
+        .timeout_connect(TIMEOUT_CONNECT)
         .timeout_max(TIMEOUT_RESPONSE)
         .header("X-BBL-OS-Type", os_type)
         .on_complete(
@@ -1787,7 +1798,8 @@ int GUI_App::download_plugin(std::string name, std::string package_name, Install
     // download
     Slic3r::Http http = Slic3r::Http::get(download_url);
     int reported_percent = 0;
-    http.header("X-BBL-OS-Type", os_type)
+    http.tls_verify(true)
+        .header("X-BBL-OS-Type", os_type)
         .on_progress(
         [this, &pro_fn, cancel_fn, &result, &reported_percent, &err_msg](Slic3r::Http::Progress progress, bool& cancel) {
             int percent = 0;
@@ -1840,7 +1852,7 @@ int GUI_App::download_plugin(std::string name, std::string package_name, Install
 int GUI_App::install_plugin(std::string name, std::string package_name, InstallProgressFn pro_fn, WasCancelledFn cancel_fn)
 {
     bool cancel = false;
-    std::string target_file_path = (fs::temp_directory_path() / package_name).string();
+    std::string target_file_path = plugin_package_path(package_name).string();
 
     BOOST_LOG_TRIVIAL(info) << "[install_plugin] enter";
     // get plugin folder
@@ -2019,6 +2031,10 @@ int GUI_App::install_plugin(std::string name, std::string package_name, InstallP
     }
 
     close_zip_reader(&archive);
+    {
+        boost::system::error_code ec;
+        fs::remove(target_file_path, ec); // extracted; don't keep the package in the data dir
+    }
 
     if (name == "plugins") {
         std::string config_version = app_config->get_network_plugin_version();
