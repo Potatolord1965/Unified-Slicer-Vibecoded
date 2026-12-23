@@ -1598,16 +1598,18 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
         if (!_extract_xml_from_archive(archive, RELATIONSHIPS_FILE, _handle_start_relationships_element, _handle_end_relationships_element))
             return false;
         if (m_thumbnail_middle.empty()) m_thumbnail_middle = m_thumbnail_path;
-        if (!m_thumbnail_middle.empty()) {
-            return _extract_from_archive(archive, m_thumbnail_middle, [&data](auto &archive, auto const &stat) -> bool {
-                data.resize(stat.m_uncomp_size);
-                return mz_zip_reader_extract_to_mem(&archive, stat.m_file_index, data.data(), data.size(), 0);
-            });
-        }
-        return _extract_from_archive(archive, THUMBNAIL_FILE, [&data](auto &archive, auto const &stat) -> bool {
-            data.resize(stat.m_uncomp_size);
+        // The Home page reads thumbnails of projects the user hasn't opened, so the size the archive claims
+        // is not trusted: a plate thumbnail is a few hundred KB.
+        auto extract = [&data](auto &archive, auto const &stat) -> bool {
+            constexpr mz_uint64 max_thumbnail_size = 32u << 20;
+            if (stat.m_uncomp_size > max_thumbnail_size)
+                return false;
+            data.resize(size_t(stat.m_uncomp_size));
             return mz_zip_reader_extract_to_mem(&archive, stat.m_file_index, data.data(), data.size(), 0);
-        });
+        };
+        if (!m_thumbnail_middle.empty())
+            return _extract_from_archive(archive, m_thumbnail_middle, extract);
+        return _extract_from_archive(archive, THUMBNAIL_FILE, extract);
     }
 
     static size_t mz_zip_read_istream(void *pOpaque, mz_uint64 file_ofs, void *pBuf, size_t n)
