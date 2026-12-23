@@ -68,6 +68,8 @@ std::vector<uint8_t> anycubic_encode_layer(const uint8_t *pixels, size_t count)
         } else
             dst.push_back(uint8_t(pixel | len));
     }
+    // The archive keeps every layer until the print changes: give back the unused part of the reserve.
+    dst.shrink_to_fit();
     return dst;
 }
 

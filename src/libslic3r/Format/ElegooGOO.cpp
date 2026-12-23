@@ -270,6 +270,8 @@ std::vector<uint8_t> goo_encode_layer(const uint8_t *pixels, size_t count)
     for (size_t k = 1; k < out.size(); ++k)
         sum = uint8_t(sum + out[k]);
     out.push_back(uint8_t(~sum));
+    // The archive keeps every layer until the print changes: give back the unused part of the reserve.
+    out.shrink_to_fit();
     return out;
 }
 

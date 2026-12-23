@@ -148,6 +148,8 @@ std::vector<uint8_t> ctb_encode_layer(const uint8_t *pixels, size_t count)
         }
     }
     add_run(out, stride, gray7);
+    // The archive keeps every layer until the print changes: give back the unused part of the reserve.
+    out.shrink_to_fit();
     return out;
 }
 
