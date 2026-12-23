@@ -545,12 +545,18 @@ private:
         const std::string project = m_project.id;
         const AC::Session session = m_printer.session;
         const std::string printer = m_printer.id;
+        AC::Session       renewed;
         run_busy(this, GetTitle(), _L("Sending to the printer…"), [&] {
             AC::Client client(session);
             code = client.control(order, printer, project, error);
-            if (code == AC::CODE_OK)
-                AC::SessionStore::keep_renewed(client.session());
+            if (code == AC::CODE_OK) {
+                renewed = client.session();
+                AC::SessionStore::keep_renewed(renewed);
+            }
         });
+        // The refresh below and later commands use the renewed token instead of renewing again.
+        if (code == AC::CODE_OK)
+            m_printer.session = renewed;
         if (code != AC::CODE_OK)
             MessageDialog(this, from_u8(error.empty() ? _u8L("The printer did not accept the command.") : error), GetTitle(), wxOK | wxICON_WARNING)
                 .ShowModal();
