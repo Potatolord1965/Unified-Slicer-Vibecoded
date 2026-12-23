@@ -9261,3 +9261,32 @@ TEST_CASE("A short per-variant filament list does not shift later filaments in t
     REQUIRE(pps != nullptr);
     CHECK(pps->config.option<ConfigOptionInts>("nozzle_temperature")->values == std::vector<int>{ 330 });
 }
+
+TEST_CASE("Picking another nozzle variant on a custom printer switches to that variant", "[Preset][Bundle][Regression]")
+{
+    PresetBundle bundle;
+    // load_preset() inserts in name order, so each preset is adjusted before the next one is added.
+    auto add = [&bundle](const std::string &name, const std::string &inherits, const std::string &variant, bool is_system) {
+        Preset &preset = add_inmemory_preset(bundle.printers, name, inherits);
+        preset.config.option<ConfigOptionString>("printer_model", true)->value   = "Model";
+        preset.config.option<ConfigOptionString>("printer_variant", true)->value = variant;
+        preset.is_system                                                         = is_system;
+        preset.alias                                                             = name;
+    };
+    add("Model 0.4 nozzle", "", "0.4", true);
+    add("Model 0.6 nozzle", "", "0.6", true);
+    // Sorts ahead of the system 0.6 preset.
+    add("A Model 0.6 copy", "Model 0.6 nozzle", "0.6", false);
+    // A custom name with no variant in it: its alias is its own name.
+    add("My Model", "Model 0.4 nozzle", "0.4", false);
+
+    REQUIRE(bundle.printers.select_preset_by_name("My Model", true));
+    const Preset *preset = bundle.get_similar_printer_preset({}, "0.6");
+    REQUIRE(preset != nullptr);
+    CHECK(preset->name == "Model 0.6 nozzle");
+
+    REQUIRE(bundle.printers.select_preset_by_name("Model 0.6 nozzle", true));
+    preset = bundle.get_similar_printer_preset({}, "0.4");
+    REQUIRE(preset != nullptr);
+    CHECK(preset->name == "Model 0.4 nozzle");
+}
