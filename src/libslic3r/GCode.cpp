@@ -1352,7 +1352,9 @@ static std::vector<Vec2d> get_path_of_change_filament(const Print& print)
             && !tcr.priming && !tcr.is_finish_first && (current_z - z) > EPSILON;
         if (!is_approx(z, current_z) && !defer_compacted_descend) {
             gcode += gcodegen.writer().retract();
-            gcode += gcodegen.writer().travel_to_z(z, "Travel down to the last wipe tower layer.");
+            // UNLAYERED_MOD: nonplanar layers pass the layer's own Z. Unforced, a Z between the lifted head and the
+            // previous layer only shrinks the lift, and the tower then prints at the lifted height.
+            gcode += gcodegen.writer().travel_to_z(z, "Travel down to the last wipe tower layer.", gcodegen.m_np_enabled);
             gcode += gcodegen.writer().unretract();
         }
         // Tower compacted below the object, so any extrusion emitted without an explicit z has to be
