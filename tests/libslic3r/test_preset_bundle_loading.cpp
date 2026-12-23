@@ -9290,3 +9290,34 @@ TEST_CASE("Picking another nozzle variant on a custom printer switches to that v
     REQUIRE(preset != nullptr);
     CHECK(preset->name == "Model 0.4 nozzle");
 }
+
+TEST_CASE("A custom printer moved to another nozzle keeps its own settings", "[Preset]")
+{
+    PresetCollection printers(Preset::TYPE_PRINTER, Preset::printer_options(),
+                              static_cast<const PrintRegionConfig &>(FullPrintConfig::defaults()));
+    auto set_parent = [](DynamicPrintConfig &config, double nozzle, double retraction, const std::string &id) {
+        config.option<ConfigOptionFloats>("nozzle_diameter", true)->values   = {nozzle};
+        config.option<ConfigOptionFloats>("retraction_length", true)->values = {retraction};
+        config.option<ConfigOptionString>("printer_settings_id", true)->value = id;
+        config.option<ConfigOptionFloat>("z_offset", true)->value            = 0.;
+    };
+    Preset old_parent = add_inmemory_preset(printers, "Model 0.4 nozzle");
+    Preset new_parent = add_inmemory_preset(printers, "Model 0.6 nozzle");
+    set_parent(old_parent.config, 0.4, 0.8, old_parent.name);
+    set_parent(new_parent.config, 0.6, 1.0, new_parent.name);
+
+    DynamicPrintConfig child = old_parent.config;
+    Preset::inherits(child)  = old_parent.name;
+    child.option<ConfigOptionString>("printer_settings_id")->value = "My Model";
+    child.option<ConfigOptionFloat>("z_offset")->value             = -0.06;  // the user's own, same on both parents
+    child.option<ConfigOptionFloats>("retraction_length")->values  = {0.5};  // the user's, but nozzle-dependent
+    child.option<ConfigOptionString>("print_host", true)->value    = "10.0.0.45";
+
+    const DynamicPrintConfig rebased = Preset::rebase_on_parent(child, old_parent, new_parent);
+    CHECK(rebased.opt_string("inherits") == "Model 0.6 nozzle");
+    CHECK(rebased.opt_string("printer_settings_id") == "My Model");
+    CHECK(rebased.option<ConfigOptionFloats>("nozzle_diameter")->values == std::vector<double>{0.6});
+    CHECK(rebased.opt_float("z_offset") == Catch::Approx(-0.06));
+    CHECK(rebased.opt_string("print_host") == "10.0.0.45");
+    CHECK(rebased.option<ConfigOptionFloats>("retraction_length")->values == std::vector<double>{1.0});
+}
