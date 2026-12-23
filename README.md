@@ -96,7 +96,8 @@ All of these are part of the app; nothing is installed as a plugin:
   [mslicer](https://github.com/connorslade/mslicer) (GPL-3.0) and
   [cassini](https://github.com/vvuk/cassini) (Copyright (c) 2023 Vladimir Vukicevic, MIT) for SDCP V1, and
   [HalotMageProSharp](https://github.com/mrtska/HalotMageProSharp) (Copyright (c) 2024 mrtska, MIT) for
-  Creality HALOT printers.
+  Creality HALOT printers. The Lychee profile import follows the importer in
+  [breadslicer](https://github.com/breadslicer-app/breadslicer) (Copyright 2026 SynrgStudio, Apache-2.0).
 - [open-bamboo-networking](https://github.com/ClusterM/open-bamboo-networking) (AGPL-3.0), built from
   the [persano fork](https://github.com/persano/open-bamboo-networking), for the open Bambu networking
   plug-in.

@@ -71,8 +71,10 @@ is listed to the person after the import, by the source's own key names.
 - Lychee `.lyr` (resins) and `.lyp` (printers with their resins) are MessagePack with every byte
   raised by a fixed 36-byte key. Numbers are `{value, unit}`; a unit not known here leaves the
   setting out rather than guess. With Two Step Motion Control the second distance adds to the first,
-  and the slower of the two retract speeds is used near the film. This layout comes from another
-  open-source importer and has not been checked against a file Lychee wrote.
+  and the slower of the two retract speeds is used near the film. This layout follows the Lychee
+  importer of [breadslicer](https://github.com/breadslicer-app/breadslicer)
+  (`libs/print-profiles/src/import/lychee.rs`, Copyright 2026 SynrgStudio, Apache-2.0) and has not
+  been checked against a file Lychee wrote.
 
 ## Preview
 
