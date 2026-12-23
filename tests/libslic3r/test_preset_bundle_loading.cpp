@@ -9317,7 +9317,7 @@ TEST_CASE("A custom printer moved to another nozzle keeps its own settings", "[P
     CHECK(rebased.opt_string("inherits") == "Model 0.6 nozzle");
     CHECK(rebased.opt_string("printer_settings_id") == "My Model");
     CHECK(rebased.option<ConfigOptionFloats>("nozzle_diameter")->values == std::vector<double>{0.6});
-    CHECK(rebased.opt_float("z_offset") == Catch::Approx(-0.06));
+    CHECK_THAT(rebased.opt_float("z_offset"), Catch::Matchers::WithinAbs(-0.06, 1e-9));
     CHECK(rebased.opt_string("print_host") == "10.0.0.45");
     CHECK(rebased.option<ConfigOptionFloats>("retraction_length")->values == std::vector<double>{1.0});
 }
