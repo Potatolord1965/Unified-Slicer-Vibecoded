@@ -62,6 +62,13 @@ struct SettingsCache
 };
 SettingsCache settings_cache;
 
+void invalidate_settings_cache()
+{
+    std::lock_guard<std::mutex> lock(settings_cache.mutex);
+    ++settings_cache.saves;
+    settings_cache.valid = false;
+}
+
 std::string trim_quotes(std::string s)
 {
     while (!s.empty() && (s.front() == '"' || s.front() == ' '))
@@ -212,7 +219,9 @@ json Eiger::read_settings()
     // Read without the lock: reading may save the file again (see read_settings_from_file).
     json j = read_settings_from_file();
     std::lock_guard<std::mutex> lock(settings_cache.mutex);
-    if (!ec && settings_cache.saves == saves) {
+    // The file time has 1 s resolution: a file written in the last 2 s may still change in the same
+    // second without changing its time or size, so it is not kept until it is older.
+    if (!ec && settings_cache.saves == saves && std::time(nullptr) - mtime >= 2) {
         settings_cache.valid    = true;
         settings_cache.mtime    = mtime;
         settings_cache.size     = size;
@@ -223,11 +232,9 @@ json Eiger::read_settings()
 
 bool Eiger::write_settings(json settings)
 {
-    {
-        std::lock_guard<std::mutex> lock(settings_cache.mutex);
-        ++settings_cache.saves;
-        settings_cache.valid = false;
-    }
+    invalidate_settings_cache();
+    // And again once written, so a read that raced this save and cached the old file is dropped.
+    struct InvalidateAfter { ~InvalidateAfter() { invalidate_settings_cache(); } } invalidate_after;
     try {
 #ifdef _WIN32
         // DPAPI, for the current Windows user.
