@@ -1241,38 +1241,47 @@ void SLAPrint::Steps::split_layers_by_exposure()
 
     const float  material_s = float(m_print->m_material_config.exposure_time.getFloat());
     const size_t bottom     = size_t(std::max(m_print->m_material_config.bottom_layer_count.getInt(), 0));
-    out.reserve(input.size());
-    for (size_t i = 0; i < input.size(); ++i) {
+    const Point  origin     = m_print->plate_origin_scaled();
+    // Each print layer's raster layers, computed in parallel, then joined in layer order.
+    std::vector<std::vector<RasterLayer>> per_layer(input.size());
+    sla::ccr::for_each(size_t(0), input.size(), [&](size_t i) {
+        std::vector<RasterLayer> &layer_out = per_layer[i];
         // The bottom layers all print at the bottom exposure time.
         if (i < bottom) {
-            out.push_back({i, 0.f, {}});
-            continue;
+            layer_out.push_back({i, 0.f, {}});
+            return;
         }
         // The layer's areas by the exposure time of their object, 0 for the material's.
         // A time with no areas gets no entry: an empty RasterLayer::slices exposes the whole print layer.
         std::map<float, ExPolygons> by_time;
         for (const SliceRecord &record : input[i].slices()) {
-            ExPolygons record_areas = get_all_polygons(record, soModel, m_print->plate_origin_scaled());
-            append(record_areas, get_all_polygons(record, soSupport, m_print->plate_origin_scaled()));
+            ExPolygons record_areas = get_all_polygons(record, soModel, origin);
+            append(record_areas, get_all_polygons(record, soSupport, origin));
             if (!record_areas.empty())
                 append(by_time[own_time(*record.print_obj())], std::move(record_areas));
         }
         if (by_time.size() < 2) {
-            out.push_back({i, by_time.empty() ? 0.f : by_time.begin()->first, {}});
-            continue;
+            layer_out.push_back({i, by_time.empty() ? 0.f : by_time.begin()->first, {}});
+            return;
         }
         // Shortest first, one layer per time at this height.
         std::vector<std::pair<float, ExPolygons>> times(std::make_move_iterator(by_time.begin()), std::make_move_iterator(by_time.end()));
         auto seconds = [material_s](float own) { return own > 0.f ? own : material_s; };
         std::stable_sort(times.begin(), times.end(), [&seconds](const auto &a, const auto &b) { return seconds(a.first) < seconds(b.first); });
-        const size_t first = out.size();
         for (auto &[own, areas] : times)
             if (ExPolygons merged = union_ex(areas); !merged.empty())
-                out.push_back({i, own, std::move(merged)});
+                layer_out.push_back({i, own, std::move(merged)});
         // Keep one layer at this height if every group merged to nothing (degenerate areas only).
-        if (out.size() == first)
-            out.push_back({i, times.front().first, {}});
-    }
+        if (layer_out.empty())
+            layer_out.push_back({i, times.front().first, {}});
+    });
+
+    size_t count = 0;
+    for (const std::vector<RasterLayer> &layer : per_layer)
+        count += layer.size();
+    out.reserve(count);
+    for (std::vector<RasterLayer> &layer : per_layer)
+        std::move(layer.begin(), layer.end(), std::back_inserter(out));
 }
 
 void SLAPrint::Steps::rasterize()
