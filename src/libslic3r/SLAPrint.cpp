@@ -735,9 +735,10 @@ bool SLAPrint::set_plate_origin(const Vec3d &origin)
     std::scoped_lock<std::mutex> lock(this->state_mutex());
     if (origin == m_plate_origin)
         return false;
+    // The layers are merged in the plate's coordinates. Invalidate first, which stops the step that reads the origin.
+    const bool invalidated = this->invalidate_step(slapsMergeSlicesAndEval);
     m_plate_origin = origin;
-    // The layers are merged in the plate's coordinates.
-    return this->invalidate_step(slapsMergeSlicesAndEval);
+    return invalidated;
 }
 
 bool SLAPrint::invalidate_step(SLAPrintStep step)
@@ -1139,18 +1140,19 @@ bool SLAPrint::update_layer_tops()
     }
 
     bool invalidated = false;
+    // Invalidate before changing the data: invalidate_step() stops the background step that reads it.
     if (tops != m_layer_tops) {
-        m_layer_tops = std::move(tops);
         // Every object is sliced on the shared layers.
         for (SLAPrintObject *po : m_objects)
             invalidated |= po->invalidate_step(slaposObjectSlice);
+        m_layer_tops = std::move(tops);
     }
     // A format that hands the models on (PreForm) leaves the layers to the program that slices them.
     const bool unsupported = variable && !supported && m_printer && m_printer->rasterizes();
     if (unsupported != m_layer_heights_unsupported) {
-        m_layer_heights_unsupported = unsupported;
         // The step that warns about it.
         invalidated |= this->invalidate_step(slapsMergeSlicesAndEval);
+        m_layer_heights_unsupported = unsupported;
     }
     return invalidated;
 }
