@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <condition_variable>
 #include <cstring>
 #include <cstdint>
 #include <exception>
@@ -37,14 +38,6 @@ constexpr const char* AGENT_VERSION = "1.0.0";
 constexpr auto        DISCOVERY_INTERVAL = std::chrono::seconds(15);
 constexpr auto        STATUS_INTERVAL    = std::chrono::seconds(5);
 constexpr auto        OFFLINE_INTERVAL   = std::chrono::seconds(15);
-
-// Sleeps in short steps so a stop request does not wait out the interval.
-template<class Stop> void wait_for(std::chrono::milliseconds total, Stop stop)
-{
-    const auto step = std::chrono::milliseconds(100);
-    for (auto waited = std::chrono::milliseconds(0); waited < total && !stop(); waited += step)
-        std::this_thread::sleep_for(step);
-}
 
 // The file name a print is stored under on the printer.
 std::string file_name(const PrintParams& params, const std::string& gcode_path)
@@ -190,6 +183,19 @@ int SnapmakerCloudPrinterAgent::set_user_selected_machine(std::string dev_id)
     return BAMBU_NETWORK_SUCCESS;
 }
 
+void SnapmakerCloudPrinterAgent::wait_for(std::chrono::milliseconds total, const std::function<bool()>& stop)
+{
+    std::unique_lock<std::mutex> lock(m_wake_mutex);
+    m_wake.wait_for(lock, total, stop);
+}
+
+void SnapmakerCloudPrinterAgent::wake()
+{
+    // Taking the lock orders the notify after a waiter's predicate check, so no wake-up is lost.
+    std::lock_guard<std::mutex> lock(m_wake_mutex);
+    m_wake.notify_all();
+}
+
 // --- Discovery ----------------------------------------------------------------------------------
 
 bool SnapmakerCloudPrinterAgent::start_discovery(bool start, bool /*sending*/)
@@ -209,6 +215,7 @@ bool SnapmakerCloudPrinterAgent::start_discovery(bool start, bool /*sending*/)
 void SnapmakerCloudPrinterAgent::stop_discovery()
 {
     m_discovery_stop.store(true);
+    wake();
     if (m_discovery_thread.joinable() && m_discovery_thread.get_id() != std::this_thread::get_id())
         m_discovery_thread.join();
 }
@@ -289,6 +296,7 @@ int SnapmakerCloudPrinterAgent::disconnect_printer()
 void SnapmakerCloudPrinterAgent::stop_status(bool wait)
 {
     ++m_status_generation;
+    wake();
     if (m_status_thread.joinable() && m_status_thread.get_id() != std::this_thread::get_id())
         m_retired_status_threads.push_back(std::move(m_status_thread));
     if (wait) {
