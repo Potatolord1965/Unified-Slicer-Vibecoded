@@ -184,7 +184,9 @@ jobs:
         run: |
           set -euo pipefail
           source bambu-network/upstream.env
-          notes="Open Bambu Networking ${OBN_COMMIT:0:7} ($OBN_REPO) with the patches in bambu-network/patches, last built from $GITHUB_SHA. Clean-room build. Installed from the Accounts tab of Unified Slicer; AGPL-3.0, source: https://github.com/$OBN_REPO and this repository."
+          # The source links name the exact commits, so they match the binaries even if the fork moves.
+          built=$(cd dist && ls | grep -v '\.sha256' | tr '\n' ' ')
+          notes="Open Bambu Networking ${OBN_COMMIT:0:7} ($OBN_REPO) with the patches in bambu-network/patches, built from $GITHUB_SHA: ${built% }. A platform whose build failed keeps its file from an earlier run. Clean-room build. Installed from the Accounts tab of Unified Slicer. AGPL-3.0; source: https://github.com/$OBN_REPO/tree/$OBN_COMMIT with https://github.com/$REPO/tree/$GITHUB_SHA/bambu-network."
           if gh release view bambu-network-latest --repo "$REPO" >/dev/null 2>&1; then
             gh release upload bambu-network-latest dist/* --repo "$REPO" --clobber
             gh release edit bambu-network-latest --repo "$REPO" --notes "$notes"
