@@ -723,7 +723,7 @@ void ask_import_other_slicers_once(GUI_App &app)
             BOOST_LOG_TRIVIAL(error) << "other slicers: scan failed: " << ex.what();
             return;
         }
-        if (wxTheApp == nullptr)
+        if (wxTheApp == nullptr || app.is_closing())
             return;
         wxTheApp->CallAfter([&app, scans = std::move(scans)]() {
             if (!app.is_closing() && app.mainframe != nullptr)
