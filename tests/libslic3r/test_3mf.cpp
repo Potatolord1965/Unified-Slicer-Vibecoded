@@ -7,6 +7,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include "catch2/generators/catch_generators_range.hpp"
 #include "libslic3r/Model.hpp"
+#include "libslic3r/BrimEarsPoint.hpp"
 #include "libslic3r/SLA/Hollowing.hpp"
 #include "libslic3r/SLA/SupportPoint.hpp"
 #include <cmath>
@@ -3046,6 +3047,26 @@ TEST_CASE("A malformed resin support point or drain hole version loses only that
     REQUIRE(loaded.objects.size() == 1);
     CHECK(loaded.objects.front()->sla_support_points.empty());
     CHECK(loaded.objects.front()->sla_drain_holes.empty());
+}
+
+TEST_CASE("A malformed brim ear points version loses only that data", "[3mf][Regression]")
+{
+    Model model;
+    const std::string src_file = std::string(TEST_DATA_DIR) + "/test_3mf/Prusa.stl";
+    REQUIRE(load_stl(src_file.c_str(), &model));
+    model.add_default_instances();
+    model.objects.front()->brim_points = {BrimPoint(1.f, 2.f, 3.f, 0.5f)};
+
+    ScopedTemporaryFile temp(".3mf");
+    store_project(model, temp.string(), SaveStrategy::Zip64 | SaveStrategy::Silence);
+    // std::stoi threw on this, which failed the whole project load.
+    REQUIRE(replace_in_3mf_entry(temp.string(), "brim_ear_points.txt", "brim_points_format_version=", "brim_points_format_version=abc"));
+
+    ScopedTemporaryDir backup_dir("orca_brim_bad_version");
+    Model              loaded;
+    REQUIRE(load_project(temp.string(), loaded, backup_dir));
+    REQUIRE(loaded.objects.size() == 1);
+    CHECK(loaded.objects.front()->brim_points.empty());
 }
 
 TEST_CASE("Generated resin support points are not stored in a project", "[3mf]")
