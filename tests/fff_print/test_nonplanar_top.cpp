@@ -16,6 +16,8 @@
 
 #include "test_helpers.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <regex>
@@ -1842,13 +1844,14 @@ TEST_CASE("Nonplanar layers: two filaments with a wipe tower change filament onl
     const std::regex   num(R"(([XYZE])(-?\d*\.?\d+))");
     double last_tag = -1., worst = 0., z = 0., off_grid = 0., above_tag = 0.;
     bool   in_tower = false;
-    size_t tower_moves = 0, ln = 0, off_grid_line = 0, above_tag_line = 0;
+    size_t tower_moves = 0, ln = 0, off_grid_line = 0, above_tag_line = 0, above_tag_tag_line = 0, last_tag_line = 0;
     while (std::getline(in, line)) {
         ++ ln;
         if (line.rfind(";Z:", 0) == 0) {
             const double t = std::stod(line.substr(3));
             worst    = std::min(worst, t - last_tag);
             last_tag = t;
+            last_tag_line = ln;
         }
         if (line.rfind(tower_start, 0) == 0) in_tower = true;
         if (line.rfind(tower_end, 0) == 0) in_tower = false;
@@ -1866,7 +1869,7 @@ TEST_CASE("Nonplanar layers: two filaments with a wipe tower change filament onl
             const double dz = std::abs(z / kH - std::round(z / kH)) * kH;
             if (dz > off_grid) { off_grid = dz; off_grid_line = ln; }
             if (last_tag >= 0.) // priming before the first layer has no tag yet
-                if (z - last_tag > above_tag) { above_tag = z - last_tag; above_tag_line = ln; }
+                if (z - last_tag > above_tag) { above_tag = z - last_tag; above_tag_line = ln; above_tag_tag_line = last_tag_line; }
         }
     }
     // The G-code around a failing line, to see what went wrong from the CI log.
@@ -1884,10 +1887,41 @@ TEST_CASE("Nonplanar layers: two filaments with a wipe tower change filament onl
         CHECK(off_grid < 1e-3);
     }
     {
-        INFO("tower above the layer tag by " << above_tag << " at line " << above_tag_line << "\n" << (above_tag < 1e-3 ? std::string() : around(above_tag_line)));
+        INFO("tower above the layer tag by " << above_tag << " at line " << above_tag_line << ", tag at line " << above_tag_tag_line << "\n"
+             << (above_tag < 1e-3 ? std::string() : around(above_tag_tag_line + 37) + around(above_tag_line)));
         CHECK(above_tag < 1e-3);
     }
     const Collision c = gcode_collisions(s.gcode);
-    INFO("collision depth " << c.depth << " at line " << c.line << ", count " << c.count << "\n" << (c.count == 0 ? std::string() : around(c.line)));
+    // The earlier extrusion the colliding move runs into, for the CI log.
+    size_t blocker = 0;
+    if (c.count > 0) {
+        std::vector<std::pair<size_t, std::array<double, 5>>> ext;
+        std::istringstream bin(s.gcode);
+        double x = 0, y = 0, zz = 0, cx0 = 0, cy0 = 0, cx1 = 0, cy1 = 0, cz = 0;
+        for (size_t i = 1; std::getline(bin, line) && i <= c.line; ++ i) {
+            if (line.rfind("G1", 0) != 0) continue;
+            const std::string code = line.substr(0, line.find(';'));
+            double nx = x, ny = y, nz = zz, e = 0.;
+            for (std::sregex_iterator it(code.begin(), code.end(), num), end; it != end; ++ it) {
+                const char a = (*it)[1].str()[0]; const double v = std::stod((*it)[2].str());
+                if (a == 'X') nx = v; else if (a == 'Y') ny = v; else if (a == 'Z') nz = v; else e = v;
+            }
+            if (i == c.line) { cx0 = x; cy0 = y; cx1 = nx; cy1 = ny; cz = nz; }
+            else if (e > 0.) ext.push_back({ i, { x, y, nx, ny, nz } });
+            x = nx; y = ny; zz = nz;
+        }
+        double best = 0.;
+        for (const auto &[i, m] : ext) {
+            if (m[4] < cz + 0.15 || m[4] <= best) continue;
+            for (int k = 0; k <= 20; ++ k) {
+                const double px = m[0] + (m[2] - m[0]) * k / 20., py = m[1] + (m[3] - m[1]) * k / 20.;
+                const double dx = cx1 - cx0, dy = cy1 - cy0, l2 = dx * dx + dy * dy;
+                const double t = l2 > 0. ? std::clamp(((px - cx0) * dx + (py - cy0) * dy) / l2, 0., 1.) : 0.;
+                if (std::hypot(px - cx0 - t * dx, py - cy0 - t * dy) < 0.25) { best = m[4]; blocker = i; break; }
+            }
+        }
+    }
+    INFO("collision depth " << c.depth << " at line " << c.line << ", count " << c.count << "\n" << (c.count == 0 ? std::string() : around(c.line))
+         << "printed before it, at line " << blocker << "\n" << (blocker == 0 ? std::string() : around(blocker)));
     CHECK(c.count == 0);
 }
