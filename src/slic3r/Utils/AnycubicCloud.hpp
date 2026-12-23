@@ -3,6 +3,8 @@
 // which is the only way to send a print to Anycubic's Wi-Fi resin printers: they have no protocol on
 // the local network. Anycubic publishes no API; the calls follow what the website does, as documented
 // by the GPL-licensed hass-anycubic_cloud project.
+// API calls and signing follow hass-anycubic_cloud (github.com/WaresWichall/hass-anycubic_cloud):
+// Copyright (c) WaresWichall and contributors, GPL-3.0.
 //
 // Base https://cloud-universe.anycubic.com/p/p/workbench/api. Every call carries signed headers
 // (auth_headers()) and, once signed in, the user token as "XX-Token". Replies are

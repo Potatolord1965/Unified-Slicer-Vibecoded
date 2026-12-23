@@ -89,6 +89,8 @@ All of these are part of the app; nothing is installed as a plugin:
 - [Unlayered Slicer](https://github.com/Unlayered3D/Unlayered-Slicer) for the non-planar slicing engine.
 - [ElegooSlicer](https://github.com/ELEGOO-3D/ElegooSlicer) and Elegoo's open-source elegoo-link SDK
   for how Elegoo printers and the Elegoo cloud talk.
+- [hass-anycubic_cloud](https://github.com/WaresWichall/hass-anycubic_cloud) (Copyright (c) WaresWichall
+  and contributors, GPL-3.0) for the Anycubic Cloud calls and request signing.
 
 ## License
 
