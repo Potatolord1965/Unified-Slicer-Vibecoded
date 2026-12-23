@@ -493,6 +493,11 @@ arrangement::ArrangePolygon estimate_wipe_tower_info(int plate_index, std::set<i
 //     （所有对象都是单色的，但不同对象的材料不同，例如：对象A使用红色PLA，对象B使用白色PLA）
 void ArrangeJob::prepare_wipe_tower()
 {
+    // Unified: resin printers have no wipe tower. The edited FFF print preset stays loaded in resin
+    // mode, and the resin full config lacks the wipe tower options estimate_wipe_tower_info() reads.
+    if (m_plater->printer_technology() != ptFFF)
+        return;
+
     bool need_wipe_tower = false;
 
     // if wipe tower is explicitly disabled, no need to estimate
@@ -1103,7 +1108,8 @@ arrangement::ArrangeParams init_arrange_params(Plater *p)
     // Orca: the same condition as the slicer's clearance check for a compacted prime tower. Smooth
     // timelapse and wrapping detection keep the tower at full height, and printing by object has a
     // clearance check of its own.
-    params.compacted_tower = !params.is_seq_print && wipe_tower_sparse_layers_skipped(print_config);
+    // A resin printer has no tower, and print_config is the stale FFF one then.
+    params.compacted_tower = p->printer_technology() == ptFFF && !params.is_seq_print && wipe_tower_sparse_layers_skipped(print_config);
     return params;
 }
 
