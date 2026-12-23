@@ -893,6 +893,16 @@ TEST_CASE("Resin print estimate times MSLA layers by their motion", "[sla_archiv
     CHECK(std::abs(goo.weight_g - goo.volume_ml * 1.1) < 1e-3);
     CHECK(std::abs(goo.cost - goo.volume_ml * 0.03) < 1e-4);
 
+    // The cached estimate follows a price change, which re-runs no step.
+    SLAPrintEstimateCache cache;
+    CHECK(cache.get(print).cost == goo.cost);
+    config.set_key_value("bottle_cost", new ConfigOptionFloat(60.));
+    print.apply(model, config);
+    print.process();
+    CHECK(cache.get(print).cost == sla_print_estimate(print).cost);
+    CHECK(std::abs(cache.get(print).cost - 2. * goo.cost) < 1e-4);
+    CHECK(cache.get(print).time_s == goo.time_s);
+
     // SL1 tilts instead of lifting, so it keeps the engine's own estimate.
     config.set_key_value("sla_archive_format", new ConfigOptionEnum<SLAArchiveFormat>(slafSL1));
     print.apply(model, config);

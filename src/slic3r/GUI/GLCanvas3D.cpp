@@ -12739,7 +12739,7 @@ void GLCanvas3D::_render_sla_print_info() const
     if (print->printer_config().sla_archive_format.value == slafPreForm)
         return;
 
-    const SLAPrintEstimate estimate = sla_print_estimate(*print);
+    const SLAPrintEstimate &estimate = m_sla_print_estimate.get(*print);
     ImGuiWrapper          *imgui    = wxGetApp().imgui();
     // Where the FDM legend sits: top right, left of the layer slider, clear of the plate list on the left.
     const float scale = m_gcode_viewer.get_scale();

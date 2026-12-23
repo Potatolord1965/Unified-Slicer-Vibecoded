@@ -135,6 +135,23 @@ struct SLAPrintEstimate
 
 SLAPrintEstimate sla_print_estimate(const SLAPrint &print);
 
+// The full_print_config() keys msla_print_settings() reads.
+const std::vector<std::string> &msla_print_settings_keys();
+
+// The last sla_print_estimate() of a print, for a view that redraws often. It is computed again when the
+// step that fills the layers and statistics re-ran or a setting the estimate reads changed.
+class SLAPrintEstimateCache
+{
+public:
+    const SLAPrintEstimate &get(const SLAPrint &print);
+
+private:
+    const SLAPrint                            *m_print     = nullptr;
+    size_t                                     m_timestamp = 0;
+    std::vector<std::unique_ptr<ConfigOption>> m_options; // By msla_print_settings_keys(), null where unset
+    SLAPrintEstimate                           m_estimate;
+};
+
 // A byte buffer for the binary MSLA formats, which differ in byte order.
 class MSLABuffer
 {
