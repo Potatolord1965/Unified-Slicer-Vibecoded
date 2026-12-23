@@ -1249,11 +1249,13 @@ void SLAPrint::Steps::split_layers_by_exposure()
             continue;
         }
         // The layer's areas by the exposure time of their object, 0 for the material's.
+        // A time with no areas gets no entry: an empty RasterLayer::slices exposes the whole print layer.
         std::map<float, ExPolygons> by_time;
         for (const SliceRecord &record : input[i].slices()) {
-            ExPolygons &areas = by_time[own_time(*record.print_obj())];
-            append(areas, get_all_polygons(record, soModel, m_print->plate_origin_scaled()));
-            append(areas, get_all_polygons(record, soSupport, m_print->plate_origin_scaled()));
+            ExPolygons record_areas = get_all_polygons(record, soModel, m_print->plate_origin_scaled());
+            append(record_areas, get_all_polygons(record, soSupport, m_print->plate_origin_scaled()));
+            if (!record_areas.empty())
+                append(by_time[own_time(*record.print_obj())], std::move(record_areas));
         }
         if (by_time.size() < 2) {
             out.push_back({i, by_time.empty() ? 0.f : by_time.begin()->first, {}});
@@ -1263,8 +1265,13 @@ void SLAPrint::Steps::split_layers_by_exposure()
         std::vector<std::pair<float, ExPolygons>> times(std::make_move_iterator(by_time.begin()), std::make_move_iterator(by_time.end()));
         auto seconds = [material_s](float own) { return own > 0.f ? own : material_s; };
         std::stable_sort(times.begin(), times.end(), [&seconds](const auto &a, const auto &b) { return seconds(a.first) < seconds(b.first); });
+        const size_t first = out.size();
         for (auto &[own, areas] : times)
-            out.push_back({i, own, union_ex(areas)});
+            if (ExPolygons merged = union_ex(areas); !merged.empty())
+                out.push_back({i, own, std::move(merged)});
+        // Keep one layer at this height if every group merged to nothing (degenerate areas only).
+        if (out.size() == first)
+            out.push_back({i, times.front().first, {}});
     }
 }
 
