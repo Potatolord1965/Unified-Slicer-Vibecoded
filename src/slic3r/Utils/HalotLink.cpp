@@ -51,6 +51,7 @@ namespace {
 
 using tcp       = boost::asio::ip::tcp;
 using WebSocket = boost::beast::websocket::stream<tcp::socket>;
+using Clock     = std::chrono::steady_clock;
 using namespace std::chrono_literals;
 
 // Thrown when the user cancels the upload.
@@ -99,22 +100,26 @@ public:
         } while (sent < size);
     }
 
-    // The next JSON message, skipping binary ones.
-    nlohmann::json read_json(std::chrono::seconds timeout)
+    // The next JSON message before deadline, skipping binary ones.
+    nlohmann::json read_json(Clock::time_point deadline)
     {
         for (;;) {
+            const Clock::duration left = deadline - Clock::now();
+            if (left <= Clock::duration::zero())
+                throw std::runtime_error(_u8L("The printer did not answer in time."));
             boost::beast::flat_buffer buffer;
-            run([&](auto done) { m_ws.async_read(buffer, [done](auto ec, std::size_t) { done(ec); }); }, timeout);
+            run([&](auto done) { m_ws.async_read(buffer, [done](auto ec, std::size_t) { done(ec); }); }, left);
             if (m_ws.got_text())
                 return nlohmann::json::parse(boost::beast::buffers_to_string(buffer.data()));
         }
     }
 
-    // The next reply to the command, skipping status messages and replies to other commands.
+    // The reply to the command within timeout, skipping status messages and replies to other commands.
     nlohmann::json read_reply(const std::string &cmd, std::chrono::seconds timeout)
     {
+        const Clock::time_point deadline = Clock::now() + timeout;
         for (;;) {
-            nlohmann::json msg = read_json(timeout);
+            nlohmann::json msg = read_json(deadline);
             if (msg.is_object() && msg.value("cmd", std::string()) == cmd)
                 return msg;
         }
@@ -127,7 +132,7 @@ public:
     }
 
 private:
-    template<class Start> void run(Start &&start, std::chrono::seconds timeout)
+    template<class Start> void run(Start &&start, Clock::duration timeout)
     {
         std::optional<boost::beast::error_code> result;
         start([&result](boost::beast::error_code ec) { result = ec; });
@@ -264,9 +269,13 @@ bool HalotLink::upload(PrintHostUpload upload_data, ProgressFn progress_fn, Erro
             return !canceled;
         }, 60s);
 
-        // The printer acknowledges the file, then checks it.
+        // The printer acknowledges the file, then checks it. Its other messages don't extend the wait.
+        const Clock::time_point check_deadline = Clock::now() + 10min;
         for (;;) {
-            const nlohmann::json msg = socket.read_json(120s);
+            progress_fn(Http::Progress(0, 0, size, size, std::string()), canceled);
+            if (canceled)
+                return false;
+            const nlohmann::json msg = socket.read_json(std::min(check_deadline, Clock::now() + 120s));
             const std::string    cmd = field(msg, "cmd");
             if ((cmd == "START_FILE" || cmd == "START_DATA") && field(msg, "errorcode") != "0" && !field(msg, "errorcode").empty())
                 throw std::runtime_error(GUI::format(_u8L("The printer refused the file (error %1%)."), field(msg, "errorcode")));
