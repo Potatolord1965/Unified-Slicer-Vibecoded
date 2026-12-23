@@ -3,8 +3,10 @@
 #include <algorithm>
 #include <functional>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -82,14 +84,23 @@ OtherSlicers::Target make_target(PresetBundle &bundle, bool with_shipped)
 {
     OtherSlicers::Target t;
     t.name_taken = [&bundle](Kind kind, const std::string &name) { return collection_of(bundle, kind).find_preset(name, false) != nullptr; };
-    t.has_system = [&bundle, with_shipped](Kind kind, const std::string &name) {
+    // The shipped profiles don't change while the target is used: remember each lookup, which lists
+    // the resources' vendor folders again every time.
+    auto shipped_vendor = std::make_shared<std::map<std::pair<std::string, std::string>, bool>>();
+    t.has_system = [&bundle, with_shipped, shipped_vendor](Kind kind, const std::string &name) {
         if (const Preset *p = collection_of(bundle, kind).find_preset2(name, false); p != nullptr)
             return p->is_system;
         if (!with_shipped)
             return false;
         if (kind == Kind::Filament && shipped_profiles().filaments.count(name) > 0)
             return true;
-        return !PresetBundle::find_resource_vendor_for_preset(OtherSlicers::kind_dir(kind), name).empty();
+        std::pair<std::string, std::string> key(OtherSlicers::kind_dir(kind), name);
+        auto it = shipped_vendor->find(key);
+        if (it == shipped_vendor->end()) {
+            const bool found = !PresetBundle::find_resource_vendor_for_preset(key.first, name).empty();
+            it               = shipped_vendor->emplace(std::move(key), found).first;
+        }
+        return it->second;
     };
     t.user_config = [&bundle](Kind kind, const std::string &name) -> const DynamicPrintConfig * {
         const Preset *p = collection_of(bundle, kind).find_preset(name, false);
@@ -338,7 +349,19 @@ wxString OtherSlicersFound::describe(const OtherSlicers::Counts &c)
     return out;
 }
 
-OtherSlicersFound find_other_slicers()
+// The file reading part of find_other_slicers(). It touches neither the preset bundle nor the app
+// config, so it may run on a worker thread.
+static std::vector<OtherSlicers::Scan> scan_other_slicers(const fs::path &own_data_dir)
+{
+    shipped_profiles(); // parsed here, so importable_counts() doesn't on the UI thread
+    std::vector<OtherSlicers::Scan> scans;
+    for (const OtherSlicers::AppLocation &location : OtherSlicers::find(own_data_dir))
+        scans.push_back(OtherSlicers::scan(location));
+    return scans;
+}
+
+// The part of find_other_slicers() that compares the scans with the preset bundle: UI thread only.
+static OtherSlicersFound count_importable(std::vector<OtherSlicers::Scan> scans)
 {
     OtherSlicersFound found;
     PresetBundle     *bundle = wxGetApp().preset_bundle;
@@ -348,14 +371,21 @@ OtherSlicersFound find_other_slicers()
     history.load(history_file());
     // With the shipped profiles: a printer whose vendor is not installed yet is installed by the import.
     const OtherSlicers::Target target = make_target(*bundle, true);
-    for (const OtherSlicers::AppLocation &location : OtherSlicers::find(fs::path(data_dir()))) {
-        found.scans.push_back(OtherSlicers::scan(location));
+    for (OtherSlicers::Scan &scan : scans) {
+        found.scans.push_back(std::move(scan));
         found.counts.push_back(OtherSlicers::importable_counts(found.scans.back(), target, history));
         const OtherSlicers::Counts &c = found.counts.back();
-        BOOST_LOG_TRIVIAL(info) << "other slicers: " << OtherSlicers::app_name(location.app) << " has " << c.user_presets()
+        BOOST_LOG_TRIVIAL(info) << "other slicers: " << OtherSlicers::app_name(found.scans.back().location.app) << " has " << c.user_presets()
                                 << " presets, " << c.models << " printers and " << c.system_filaments << " filaments not imported yet";
     }
     return found;
+}
+
+OtherSlicersFound find_other_slicers()
+{
+    if (wxGetApp().preset_bundle == nullptr)
+        return {};
+    return count_importable(scan_other_slicers(fs::path(data_dir())));
 }
 
 OtherSlicersImportResult import_other_slicers(wxWindow *parent, const std::vector<OtherSlicers::Scan> &selected)
@@ -653,6 +683,24 @@ bool OtherSlicerImportDialog::run(wxWindow *parent, OtherSlicersFound found, boo
 
 void run_when_no_dialog(GUI_App &app, std::function<void()> fn) { when_no_dialog(app, std::move(fn)); }
 
+static void ask_import_other_slicers(GUI_App &app, const std::vector<OtherSlicers::Scan> &scans)
+{
+    when_no_dialog(app, [&app, scans]() {
+        OtherSlicersFound found = count_importable(scans);
+        if (found.total() == 0)
+            return; // nothing to ask about (yet); looked for again at the next launch
+        AskImportDialog dlg(app.mainframe, found);
+        const int       answer = dlg.ShowModal();
+        app.app_config->set(ASKED_KEY, answer == wxID_NO ? std::string("never") : std::string(SLIC3R_VERSION));
+        app.app_config->save();
+        BOOST_LOG_TRIVIAL(info) << "other slicers: asked at startup, answer "
+                                << (answer == wxID_YES ? "import" : answer == wxID_NO ? "never" : "not now");
+        if (answer == wxID_YES)
+            // Imports at once and shows the summary (what came over, what was skipped and why).
+            OtherSlicerImportDialog::run(app.mainframe, std::move(found), true);
+    });
+}
+
 void ask_import_other_slicers_once(GUI_App &app)
 {
     if (app.app_config == nullptr)
@@ -666,20 +714,22 @@ void ask_import_other_slicers_once(GUI_App &app)
         if (!then || !now || !(*then < *now))
             return; // asked in this version already
     }
-    when_no_dialog(app, [&app]() {
-        OtherSlicersFound found = find_other_slicers();
-        if (found.total() == 0)
-            return; // nothing to ask about (yet); looked for again at the next launch
-        AskImportDialog dlg(app.mainframe, found);
-        const int       answer = dlg.ShowModal();
-        app.app_config->set(ASKED_KEY, answer == wxID_NO ? std::string("never") : std::string(SLIC3R_VERSION));
-        app.app_config->save();
-        BOOST_LOG_TRIVIAL(info) << "other slicers: asked at startup, answer "
-                                << (answer == wxID_YES ? "import" : answer == wxID_NO ? "never" : "not now");
-        if (answer == wxID_YES)
-            // Imports at once and shows the summary (what came over, what was skipped and why).
-            OtherSlicerImportDialog::run(app.mainframe, std::move(found), true);
-    });
+    // Reading the other apps' presets and the shipped vendor profiles takes a while: not on the UI thread.
+    std::thread([&app, own_data_dir = fs::path(data_dir())]() {
+        std::vector<OtherSlicers::Scan> scans;
+        try {
+            scans = scan_other_slicers(own_data_dir);
+        } catch (const std::exception &ex) {
+            BOOST_LOG_TRIVIAL(error) << "other slicers: scan failed: " << ex.what();
+            return;
+        }
+        if (wxTheApp == nullptr)
+            return;
+        wxTheApp->CallAfter([&app, scans = std::move(scans)]() {
+            if (!app.is_closing() && app.mainframe != nullptr)
+                ask_import_other_slicers(app, scans);
+        });
+    }).detach();
 }
 
 } // namespace GUI
