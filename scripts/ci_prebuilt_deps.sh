@@ -23,6 +23,11 @@ set -uo pipefail
 TAG=ci-deps
 PART_SIZE=1900m
 KEEP=3
+# The trees hold third-party binaries, several under (L)GPL, so the release says
+# where their licences and corresponding sources are.
+NOTES="Built dependencies for CI, written by scripts/ci_prebuilt_deps.sh. Not an app release.
+
+The archives hold third-party libraries, each under its own licence: see the licence files installed in each tree and THIRD_PARTY_NOTICES.txt in the repository. Sources: the URL and SHA-256 of each library are in deps/<Name>/<Name>.cmake, with the patches beside them, at the commit whose deps/ and build scripts produce the key in the asset name."
 
 mode=${1:-}
 key=${2:-}
@@ -112,8 +117,7 @@ fetch() {
 
 ensure_release() {
   gh release view "$TAG" -R "$REPO" > /dev/null 2>&1 && return 0
-  gh release create "$TAG" -R "$REPO" --prerelease --latest=false --title "CI dependency builds" \
-    --notes "Built dependencies for CI, written by scripts/ci_prebuilt_deps.sh. Not an app release." \
+  gh release create "$TAG" -R "$REPO" --prerelease --latest=false --title "CI dependency builds" --notes "$NOTES" \
     || gh release view "$TAG" -R "$REPO" > /dev/null 2>&1
 }
 
@@ -160,6 +164,8 @@ publish() {
   retry gh release upload "$TAG" "$work/$manifest" -R "$REPO" --clobber || return 1
   rm -rf "$work"
   echo "Published prebuilt deps $key."
+  # Keeps the notes of a release created before they named the licences.
+  gh release edit "$TAG" -R "$REPO" --notes "$NOTES" > /dev/null || true
   prune
 }
 
