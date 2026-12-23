@@ -9,7 +9,9 @@ servers.
 | Where | What | When |
 | --- | --- | --- |
 | The printer services you sign in to (Bambu Lab, Elegoo, Creality, Markforged Eiger, Snapmaker) | Your sign-in, the files you print, printer commands | Only after you sign in to that service, and only to that service |
+| Anycubic Cloud | Your sign-in, the files you print, printer commands. On Windows, if you choose to sign in with Anycubic Slicer Next, the app reads the sign-in that app saved on this computer | Only after you sign in to Anycubic Cloud, and only to Anycubic |
 | Printers on your network (Klipper, OctoPrint, PrusaLink, LAN printers) | Print files and commands | When you add the printer and use it |
+| Older Elegoo resin printers (SDCP V1) | The print file. For that job only, the app opens a local server on your computer that only that printer may connect to | When you send a print to one |
 | Model sites in the Home tab (Unlayered Universe, MakerWorld, Nexprint, Snapmaker Space, Thingiverse) | Whatever those sites collect, under their own privacy policies | When you open them |
 | GitHub | A request for the latest release | Once per start, to check for updates (off in stealth mode) |
 | Bambu Lab's networking plug-in | What Bambu's own privacy policy describes | Only if you install it to use Bambu printers |

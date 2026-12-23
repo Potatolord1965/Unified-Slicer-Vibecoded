@@ -208,4 +208,4 @@ jobs:
 
           **macOS:** open \`UnifiedSlicer-$VER-mac-universal.dmg\` and drag the app onto Applications. The app is not notarized, so the first time macOS blocks it: open System Settings > Privacy & Security and click Open Anyway.
 
-          Unified Slicer is unofficial free software, provided as is, with no warranty. It is not affiliated with or endorsed by OrcaSlicer, Bambu Lab, Elegoo, Creality, Markforged, Snapmaker or Unlayered; their names and trademarks belong to their owners. Source code: https://github.com/$REPO/tree/$SHA"
+          Unified Slicer is unofficial free software, provided as is, with no warranty. It is not affiliated with or endorsed by OrcaSlicer, Unlayered or any printer maker or software vendor it works with; their names and trademarks belong to their owners. Source code: https://github.com/$REPO/tree/$SHA"

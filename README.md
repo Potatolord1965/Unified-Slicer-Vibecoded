@@ -16,7 +16,7 @@ printing to each brand's printers, a Device tab that switches between their clou
 slicing from [Unlayered Slicer](https://github.com/Unlayered3D/Unlayered-Slicer), and filament tracking.
 
 > Unified Slicer is unofficial free software, provided as is, with no warranty. It is not affiliated
-> with or endorsed by OrcaSlicer, Bambu Lab, Elegoo, Creality, Markforged, Snapmaker or Unlayered;
+> with or endorsed by OrcaSlicer, Unlayered or any printer maker or software vendor it works with;
 > their names and trademarks belong to their owners. Vendor cloud features are unofficial and used at
 > your own risk. See [PRIVACY.md](PRIVACY.md) for what the app sends and where.
 
