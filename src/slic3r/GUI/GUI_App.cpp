@@ -10480,7 +10480,7 @@ bool GUI_App::merge_parts_for_SLA()
         return true;
 
     const std::vector<size_t> obj_idxs = objects_to_merge_for_SLA(model);
-    Plater::TakeSnapshot snapshot(plater(), "Merge parts for resin printer");
+    Plater::TakeSnapshot snapshot(plater(), _u8L("Merge parts for resin printer"));
     for (size_t i : obj_idxs) {
         ModelObject *object = model.objects[i];
         TriangleMesh mesh   = object->raw_mesh();
