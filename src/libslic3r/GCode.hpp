@@ -35,6 +35,7 @@
 #include "libslic3r_version.h"
 
 #include <cstddef>
+#include <optional>
 #include <limits>
 #include <cstdio>
 #include <array>
@@ -143,6 +144,9 @@ public:
     // The next object layer joined the current tower layer, so its purges print down at that layer's z.
     void join_layer() { m_layer_joined = true; }
     std::string tool_change(GCode &gcodegen, int extruder_id, bool finish_layer);
+    // UNLAYERED_MOD: nonplanar layers -- where this layer's next tool change starts on the tower, in object
+    // coordinates; nullopt when the layer has none left.
+    std::optional<Point> next_tool_change_start(GCode &gcodegen) const;
     bool is_empty_wipe_tower_gcode(GCode &gcodegen, int extruder_id, bool finish_layer);
     std::string finalize(GCode &gcodegen);
     std::vector<float> used_filament_length() const;
