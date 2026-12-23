@@ -263,8 +263,9 @@ profile hands the models on instead: `PreForm3MFArchive::rasterizes()` is false,
 draws nothing, and the Formlabs print profile turns supports, pad and hollowing off, since PreForm
 adds its own. The preview's time and resin estimate is hidden for them.
 
-Encrypted CTB uses Chitubox's own key, as UVtools and mslicer do; Chitubox licenses its format to other
-slicers (Lychee uses its SDK), so this writer is a reimplementation without that licence.
+Encrypted CTB is written for interoperability with printers whose firmware only accepts it, as UVtools
+and mslicer do. The writer only produces the user's own print files; the app never decrypts files made by
+CHITUBOX. Profiles whose firmware accepts the unencrypted version 3 use `ctb` instead.
 
 ## Projects
 
