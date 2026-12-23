@@ -2276,6 +2276,10 @@ static std::vector<Vec2d> get_path_of_change_filament(const Print& print)
         assert(m_layer_idx >= 0);
         if (m_layer_idx >= (int) m_tool_changes.size())
             return gcode;
+        // Where the tower layer prints; -1 is the head's current Z. UNLAYERED_MOD: nonplanar layers -- there the head's
+        // Z is not the layer's: curved shells leave it above them, and a layer that opens with a tool change has not
+        // left the layer below yet. Print the tower at the layer's own Z.
+        const double layer_z = gcodegen.m_np_enabled ? gcodegen.m_nominal_z : -1.;
         if (gcodegen.wipe_tower_type() == WipeTowerType::Type2) {
             if (gcodegen.writer().need_toolchange(extruder_id) || finish_layer) {
                 if (m_layer_idx < (int) m_tool_changes.size()) {
@@ -2284,7 +2288,7 @@ static std::vector<Vec2d> get_path_of_change_filament(const Print& print)
 
                     // Calculate where the wipe tower layer will be printed. -1 means that print z will not change,
                     // resulting in a wipe tower with sparse layers.
-                    double wipe_tower_z  = -1;
+                    double wipe_tower_z  = layer_z;
                     // Folded into a later, thicker layer that prints at its own z: nothing to emit.
                     bool   ignore_sparse = wipe_tower_layer_is_combined_away(m_tool_changes[m_layer_idx]);
                     if (m_sparse_layers_skipped) {
@@ -2304,7 +2308,7 @@ static std::vector<Vec2d> get_path_of_change_filament(const Print& print)
         } else {
             // Calculate where the wipe tower layer will be printed. -1 means that print z will not change,
             // resulting in a wipe tower with sparse layers.
-            double wipe_tower_z  = -1;
+            double wipe_tower_z  = layer_z;
             // Folded into a later, thicker layer that prints at its own z: nothing to emit.
             bool   ignore_sparse = wipe_tower_layer_is_combined_away(m_tool_changes[m_layer_idx]);
             if (m_sparse_layers_skipped) {
