@@ -372,6 +372,8 @@ function build_slicer() {
             resources_path=$(readlink ./OrcaSlicer.app/Contents/Resources)
             rm ./OrcaSlicer.app/Contents/Resources
             cp -R "$resources_path" ./OrcaSlicer.app/Contents/Resources
+            # The AGPL and the third-party licences travel with the binaries.
+            cp "$PROJECT_DIR/LICENSE.txt" "$PROJECT_DIR/THIRD_PARTY_NOTICES.txt" ./OrcaSlicer.app/Contents/Resources/
             relocate_python_runtime ./OrcaSlicer.app
             # delete .DS_Store file
             find ./OrcaSlicer.app/ -name '.DS_Store' -delete
