@@ -1158,11 +1158,13 @@ bool SLAPrint::update_layer_tops()
 }
 
 // The layer height the profile asks for at the model's Z: interpolated between its points, as FFF slicing does.
-static double profile_layer_height(const std::vector<double> &profile, double z)
+// cursor is where the previous call stopped, for a z no lower than this one: the search resumes there.
+static double profile_layer_height(const std::vector<double> &profile, double z, size_t &cursor)
 {
-    size_t i = 0;
+    size_t i = cursor;
     while (i + 2 < profile.size() && profile[i + 2] <= z)
         i += 2;
+    cursor = i;
     if (i + 2 >= profile.size() || z <= profile[i])
         return profile[i + 1];
     return lerp(profile[i + 1], profile[i + 3], (z - profile[i]) / (profile[i + 2] - profile[i]));
@@ -1181,15 +1183,18 @@ std::vector<coord_t> sla_variable_layer_tops(double first_layer, double layer_he
     const coord_t end = scaled(top);
 
     std::vector<coord_t> tops{scaled(first_layer)};
+    // Each object's place in its profile. The layers go up, so a search never has to go back.
+    std::vector<size_t> cursors(objects.size(), 0);
     while (tops.back() < end) {
         const double z      = unscaled(tops.back());
         double       height = std::numeric_limits<double>::max();
-        for (const SLALayerHeightObject &o : objects) {
+        for (size_t idx = 0; idx < objects.size(); ++idx) {
+            const SLALayerHeightObject &o = objects[idx];
             if (z < o.bottom - EPSILON || z >= o.bottom + o.height || o.height <= 0.)
                 continue;
             const bool has_profile = o.profile.size() >= 2 && o.profile.size() % 2 == 0 && o.profile[o.profile.size() - 2] > 0.;
             const double wanted = has_profile ?
-                std::clamp(profile_layer_height(o.profile, (z - o.bottom) / o.height * o.profile[o.profile.size() - 2]),
+                std::clamp(profile_layer_height(o.profile, (z - o.bottom) / o.height * o.profile[o.profile.size() - 2], cursors[idx]),
                            min_height, max_height) :
                 layer_height;
             height = std::min(height, wanted);
