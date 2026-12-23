@@ -3273,7 +3273,7 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
 
                 std::vector<BrimPoint> brim_ear_points;
                 if (version == 0) {
-                    for (unsigned int i=0; i<object_data_points.size(); i+=4)
+                    for (unsigned int i=0; i + 4 <= object_data_points.size(); i+=4)
                     brim_ear_points.emplace_back(float(std::atof(object_data_points[i+0].c_str())),
                                                     float(std::atof(object_data_points[i+1].c_str())),
                                                     float(std::atof(object_data_points[i+2].c_str())),

@@ -3069,6 +3069,29 @@ TEST_CASE("A malformed brim ear points version loses only that data", "[3mf][Reg
     CHECK(loaded.objects.front()->brim_points.empty());
 }
 
+TEST_CASE("A truncated brim ear point is skipped", "[3mf][Regression]")
+{
+    Model model;
+    const std::string src_file = std::string(TEST_DATA_DIR) + "/test_3mf/Prusa.stl";
+    REQUIRE(load_stl(src_file.c_str(), &model));
+    model.add_default_instances();
+    model.objects.front()->brim_points = {BrimPoint(1.f, 2.f, 3.f, 0.5f), BrimPoint(4.f, 5.f, 6.f, 0.5f)};
+
+    ScopedTemporaryFile temp(".3mf");
+    store_project(model, temp.string(), SaveStrategy::Zip64 | SaveStrategy::Silence);
+    // Drop the last two values of the second point: the reader indexed past the end of the value list.
+    REQUIRE(replace_in_3mf_entry(temp.string(), "brim_ear_points.txt", " 6.000000 0.500000", ""));
+
+    ScopedTemporaryDir backup_dir("orca_brim_truncated");
+    Model              loaded;
+    REQUIRE(load_project(temp.string(), loaded, backup_dir));
+    REQUIRE(loaded.objects.size() == 1);
+    const BrimPoints& points = loaded.objects.front()->brim_points;
+    REQUIRE(points.size() == 1);
+    CHECK(points.front().pos.isApprox(Vec3f(1.f, 2.f, 3.f), 1e-5f));
+    CHECK_THAT(points.front().head_front_radius, Catch::Matchers::WithinAbs(0.5, 1e-5));
+}
+
 TEST_CASE("Generated resin support points are not stored in a project", "[3mf]")
 {
     Model model;
