@@ -133,7 +133,8 @@ std::wstring install_helper(DWORD pid, const fs::path& script, const fs::path& z
     s += L"    Start-Sleep -Seconds 1\n";
     s += L"} while ((Get-Date) -lt $deadline)\n";
     s += L"if ($others.Count -gt 0) {\n";
-    s += L"    if (" + flag_restart + L") { Log 'failed: another copy of Unified Slicer is still open'; Start-Process -FilePath $exe }\n";
+    s += L"    if (" + flag_restart + L") { Log " + ps_literal(L"failed " + fs::path(zip_name).wstring() + L": another copy of Unified Slicer is still open") +
+         L"; Start-Process -FilePath $exe }\n";
     s += L"    exit\n";
     s += L"}\n";
     s += L"$argList = " + ps_literal(args) + L"\n";
