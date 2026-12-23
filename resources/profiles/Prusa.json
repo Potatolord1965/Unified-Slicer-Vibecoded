@@ -69,6 +69,14 @@
 			"sub_path": "machine/Prusa MK4S HF.json"
 		},
 		{
+			"name": "Prusa MK4S MMU3",
+			"sub_path": "machine/Prusa MK4S MMU3.json"
+		},
+		{
+			"name": "Prusa MK4S MMU3 HF",
+			"sub_path": "machine/Prusa MK4S MMU3 HF.json"
+		},
+		{
 			"name": "Prusa SL1",
 			"sub_path": "machine/Prusa SL1.json"
 		},
@@ -83,14 +91,6 @@
 		{
 			"name": "Prusa XL 5T",
 			"sub_path": "machine/Prusa XL 5T.json"
-		},
-		{
-			"name": "Prusa MK4S MMU3",
-			"sub_path": "machine/Prusa MK4S MMU3.json"
-		},
-		{
-			"name": "Prusa MK4S MMU3 HF",
-			"sub_path": "machine/Prusa MK4S MMU3 HF.json"
 		}
 	],
 	"process_list": [
@@ -2909,6 +2909,10 @@
 			"sub_path": "filament/Generic ABS @Prusa MK4S HF0.8.json"
 		},
 		{
+			"name": "Generic ABS @Prusa MINI",
+			"sub_path": "filament/Generic ABS @Prusa MINI.json"
+		},
+		{
 			"name": "Generic ABS @Prusa CORE One 0.8",
 			"sub_path": "filament/Generic ABS @Prusa CORE One 0.8.json"
 		},
@@ -2955,6 +2959,10 @@
 		{
 			"name": "Generic PETG @Prusa MK4S HF0.8",
 			"sub_path": "filament/Generic PETG @Prusa MK4S HF0.8.json"
+		},
+		{
+			"name": "Generic PETG @Prusa MINI",
+			"sub_path": "filament/Generic PETG @Prusa MINI.json"
 		},
 		{
 			"name": "Generic PETG @Prusa CORE One 0.6",
@@ -3039,14 +3047,6 @@
 		{
 			"name": "Generic TPU @Prusa CORE One 0.8",
 			"sub_path": "filament/Generic TPU @Prusa CORE One 0.8.json"
-		},
-		{
-			"name": "Generic ABS @Prusa MINI",
-			"sub_path": "filament/Generic ABS @Prusa MINI.json"
-		},
-		{
-			"name": "Generic PETG @Prusa MINI",
-			"sub_path": "filament/Generic PETG @Prusa MINI.json"
 		}
 	],
 	"machine_list": [
@@ -3307,6 +3307,10 @@
 			"sub_path": "machine/Prusa MK4 MMU3 HF0.4 nozzle.json"
 		},
 		{
+			"name": "fdm_machine_common_mk4s_mmu3",
+			"sub_path": "machine/fdm_machine_common_mk4s_mmu3.json"
+		},
+		{
 			"name": "Prusa MK4S 0.25 nozzle",
 			"sub_path": "machine/Prusa MK4S 0.25 nozzle.json"
 		},
@@ -3343,6 +3347,18 @@
 			"sub_path": "machine/Prusa CORE One MMU3 0.6 nozzle.json"
 		},
 		{
+			"name": "Prusa MK4S MMU3 0.4 nozzle",
+			"sub_path": "machine/Prusa MK4S MMU3 0.4 nozzle.json"
+		},
+		{
+			"name": "Prusa MK4S MMU3 0.6 nozzle",
+			"sub_path": "machine/Prusa MK4S MMU3 0.6 nozzle.json"
+		},
+		{
+			"name": "Prusa MK4S MMU3 HF0.4 nozzle",
+			"sub_path": "machine/Prusa MK4S MMU3 HF0.4 nozzle.json"
+		},
+		{
 			"name": "Prusa MK4S HF0.5 nozzle",
 			"sub_path": "machine/Prusa MK4S HF0.5 nozzle.json"
 		},
@@ -3361,22 +3377,6 @@
 		{
 			"name": "Prusa SL1S SPEED resin",
 			"sub_path": "machine/Prusa SL1S SPEED resin.json"
-		},
-		{
-			"name": "fdm_machine_common_mk4s_mmu3",
-			"sub_path": "machine/fdm_machine_common_mk4s_mmu3.json"
-		},
-		{
-			"name": "Prusa MK4S MMU3 0.4 nozzle",
-			"sub_path": "machine/Prusa MK4S MMU3 0.4 nozzle.json"
-		},
-		{
-			"name": "Prusa MK4S MMU3 0.6 nozzle",
-			"sub_path": "machine/Prusa MK4S MMU3 0.6 nozzle.json"
-		},
-		{
-			"name": "Prusa MK4S MMU3 HF0.4 nozzle",
-			"sub_path": "machine/Prusa MK4S MMU3 HF0.4 nozzle.json"
 		}
 	],
 	"sla_print_list": [
