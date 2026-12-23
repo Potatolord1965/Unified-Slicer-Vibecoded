@@ -10437,20 +10437,31 @@ void GUI_App::open_web_page_localized(const std::string &http_address)
 // Because of we can't to print the multi-part objects with SLA technology.
 bool GUI_App::may_switch_to_SLA_preset(const wxString& caption)
 {
-    Model &model = this->model();
-    if (!model_has_multi_part_objects(model))
-        return true;
+    return ask_merge_parts_for_SLA(caption) && merge_parts_for_SLA();
+}
 
-    // Resin slicing prints the model parts of an object as one solid (ModelObject::raw_mesh) and has no
-    // modifiers, negative parts or per-part settings, so a resin printer takes one part per object.
-    // Offer to merge such objects instead of refusing the printer switch without a word.
+// Indices of the objects a resin printer cannot print as they are: several parts, or a modifier or negative part.
+static std::vector<size_t> objects_to_merge_for_SLA(const Model &model)
+{
     std::vector<size_t> obj_idxs;
     for (size_t i = 0; i < model.objects.size(); ++i) {
         const ModelObject *object = model.objects[i];
         if (object->volumes.size() != 1 || !object->volumes.front()->is_model_part())
             obj_idxs.push_back(i);
     }
-    const int n = int(obj_idxs.size());
+    return obj_idxs;
+}
+
+bool GUI_App::ask_merge_parts_for_SLA(const wxString& caption)
+{
+    const Model &model = this->model();
+    if (!model_has_multi_part_objects(model))
+        return true;
+
+    // Resin slicing prints the model parts of an object as one solid (ModelObject::raw_mesh) and has no
+    // modifiers, negative parts or per-part settings, so a resin printer takes one part per object.
+    // Offer to merge such objects instead of refusing the printer switch without a word.
+    const int n = int(objects_to_merge_for_SLA(model).size());
     // TRN %1% is the number of objects. Asked before switching from a filament printer to a resin printer.
     const wxString message = format_wxstr(_L_PLURAL("%1% object has several parts, modifiers or negative parts. A resin printer prints each object as one solid part, "
                                                     "so its parts will be merged and its modifiers and negative parts removed.\n\nMerge and switch to the resin printer?",
@@ -10459,9 +10470,16 @@ bool GUI_App::may_switch_to_SLA_preset(const wxString& caption)
                                                     n),
                                           n);
     MessageDialog dlg(mainframe, message, caption.IsEmpty() ? _L("Switch to resin printer") : caption, wxICON_WARNING | wxYES_NO | wxNO_DEFAULT);
-    if (dlg.ShowModal() != wxID_YES)
-        return false;
+    return dlg.ShowModal() == wxID_YES;
+}
 
+bool GUI_App::merge_parts_for_SLA()
+{
+    Model &model = this->model();
+    if (!model_has_multi_part_objects(model))
+        return true;
+
+    const std::vector<size_t> obj_idxs = objects_to_merge_for_SLA(model);
     Plater::TakeSnapshot snapshot(plater(), "Merge parts for resin printer");
     for (size_t i : obj_idxs) {
         ModelObject *object = model.objects[i];

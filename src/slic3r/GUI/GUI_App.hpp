@@ -855,7 +855,11 @@ public:
     PrintHostJobQueue& printhost_job_queue() { return *m_printhost_job_queue.get(); }
 
     void            open_web_page_localized(const std::string &http_address);
+    // Asks to merge multi-part objects for a resin printer, then merges them. False if refused or not merged.
     bool            may_switch_to_SLA_preset(const wxString& caption);
+    // The two steps of may_switch_to_SLA_preset(), for a caller that may still cancel the switch between them.
+    bool            ask_merge_parts_for_SLA(const wxString& caption);
+    bool            merge_parts_for_SLA();
     bool            run_wizard(RunReason reason, StartPage start_page = StartPage::SP_WELCOME);
     void            show_desktop_integration_dialog();
 
