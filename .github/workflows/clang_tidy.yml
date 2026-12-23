@@ -66,7 +66,9 @@ jobs:
           else
             echo "No C++ changes under src/ or tests/."
           fi
-          if ! git diff --quiet "$BASE" -- deps; then
+          # The same inputs as the deps key below: a change to any of them gives a
+          # key only this PR's own build saves.
+          if ! git diff --quiet "$BASE" -- deps build_linux.sh build_win.bat build_release_macos.sh .github/actions/apt-install-deps; then
             echo "deps=true" >> "$GITHUB_OUTPUT"
           fi
           # Must match the key build_check_cache.yml computes for Linux.
@@ -74,9 +76,9 @@ jobs:
 
       # Parsing needs the dependency headers, not a build of this PR's deps/.
       # Without an exact match the job waits for the build that saves it: this
-      # PR's own when it changes deps/, otherwise a running push build of the
-      # base branch with the same deps. With neither, a PR that keeps deps/
-      # falls back to the newest cache.
+      # PR's own when it changes the deps key inputs, otherwise a running push
+      # build of the base branch with the same deps. With neither, a PR that
+      # keeps them falls back to the newest cache.
       - name: Restore cached deps
         id: deps_cache
         if: steps.changes.outputs.cpp == 'true'
