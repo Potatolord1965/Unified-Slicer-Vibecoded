@@ -1261,14 +1261,13 @@ void slice_volumes(Sliced &s, const std::vector<TriangleMesh> &meshes, const Dyn
 // The nozzle tip against everything extruded before, from the G-code alone: a 0.1 mm height map of the beads laid so
 // far (0.4 mm wide, top at the move's Z); every move (travel or extrusion) is checked at 0.05 mm steps before its own
 // bead is added. Returns the deepest dip of the tip under printed material beyond `tol`, and its line.
-struct Collision { double depth = 0.; size_t line = 0; size_t count = 0; size_t culprit = 0; };
+struct Collision { double depth = 0.; size_t line = 0; size_t count = 0; };
 // tol: the clearance analysis accepts up to h/2 + 0.05 of contact with a stair corner (a ramp by design).
 Collision gcode_collisions(const std::string &gcode, double tol = 0.5 * kH + 0.05)
 {
     const double cell = 0.1, x0 = -50., y0 = -50.;
     const int    nx = 3000, ny = 3000;
     std::vector<float> hmap(size_t(nx) * ny, -1e9f);
-    std::vector<size_t> owner(size_t(nx) * ny, 0);
     auto idx = [&](double x, double y) -> long {
         const int i = int(std::floor((x - x0) / cell)), j = int(std::floor((y - y0) / cell));
         return (i < 0 || j < 0 || i >= nx || j >= ny) ? -1 : long(j) * nx + i;
@@ -1296,7 +1295,7 @@ Collision gcode_collisions(const std::string &gcode, double tol = 0.5 * kH + 0.0
             const long i = idx(q.x(), q.y());
             if (i < 0) continue;
             const double d = double(hmap[i]) - q.z();
-            if (d > tol) { ++ r.count; if (d > r.depth) { r.depth = d; r.line = ln; r.culprit = owner[i]; } }
+            if (d > tol) { ++ r.count; if (d > r.depth) { r.depth = d; r.line = ln; } }
         }
         if (e > 0. && len > 0.)
             for (const Vec3d &q : samples)
@@ -1304,7 +1303,7 @@ Collision gcode_collisions(const std::string &gcode, double tol = 0.5 * kH + 0.0
                     for (int di = -2; di <= 2; ++ di) {
                         if (di * di + dj * dj > 4) continue;
                         const long i = idx(q.x() + di * cell, q.y() + dj * cell);
-                        if (i >= 0 && float(q.z()) > hmap[i]) { hmap[i] = float(q.z()); owner[i] = ln; }
+                        if (i >= 0) hmap[i] = std::max(hmap[i], float(q.z()));
                     }
         x = nxp; y = nyp; z = nzp;
     }
@@ -1783,8 +1782,7 @@ namespace {
 struct TowerCheck
 {
     double off_grid = 0., above_tag = 0., tags_down = 0.;
-    size_t tower_moves = 0, collisions = 0, off_grid_line = 0, above_tag_line = 0, collision_line = 0, collision_culprit = 0;
-    double collision_depth = 0.;
+    size_t tower_moves = 0, collisions = 0, off_grid_line = 0, above_tag_line = 0;
 };
 
 TowerCheck check_tower(const std::string &gcode)
@@ -1823,11 +1821,7 @@ TowerCheck check_tower(const std::string &gcode)
             if (last_tag >= 0. && z - last_tag > r.above_tag) { r.above_tag = z - last_tag; r.above_tag_line = ln; }
         }
     }
-    const Collision col = gcode_collisions(gcode);
-    r.collisions = col.count;
-    r.collision_line = col.line;
-    r.collision_depth = col.depth;
-    r.collision_culprit = col.culprit;
+    r.collisions = gcode_collisions(gcode).count;
     return r;
 }
 
@@ -1905,25 +1899,6 @@ TEST_CASE("Nonplanar layers: two filaments with a wipe tower change filament onl
     INFO("nonplanar: off grid " << c_on.off_grid << " (line " << c_on.off_grid_line << "), above tag " << c_on.above_tag << " (line "
          << c_on.above_tag_line << "), collisions " << c_on.collisions << "; planar: off grid " << c_off.off_grid << ", above tag "
          << c_off.above_tag << ", collisions " << c_off.collisions);
-    // TEMPORARY diagnostics: the raw G-code before the deepest collision and the highest tower move, for the CI log.
-    std::string trace;
-    auto context = [&](size_t at, size_t before) {
-        if (at == 0) return;
-        std::istringstream tin(on.gcode);
-        std::string        l;
-        for (size_t i = 1; std::getline(tin, l) && i <= at + 2; ++ i)
-            if (i + before >= at) trace += std::to_string(i) + ": " + l + "\n";
-        trace += "----\n";
-    };
-    if (c_on.collisions > c_off.collisions) {
-        trace += "collision depth " + std::to_string(c_on.collision_depth) + "\n";
-        context(c_on.collision_line, 30);
-        trace += "laid by line " + std::to_string(c_on.collision_culprit) + "\n";
-        context(c_on.collision_culprit, 60);
-    }
-    if (c_on.above_tag > c_off.above_tag + 1e-3)
-        context(c_on.above_tag_line, 70);
-    INFO(trace);
     CHECK(c_on.tower_moves > 0);
     CHECK(c_on.tags_down < 1e-6);
     CHECK(c_on.off_grid <= c_off.off_grid + 1e-3);
