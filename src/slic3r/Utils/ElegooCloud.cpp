@@ -1029,7 +1029,8 @@ void ElegooCloud::save() const
                     {"user_id", m_account.user_id},         {"nickname", m_account.nickname},
                     {"email", m_account.email},             {"avatar", m_account.avatar}};
     try {
-        write_file(data_folder() / "account.dat", SecretBox::seal(j.dump(), "elegoo"));
+        // Owner-only from creation, so the sign-in is never readable by others.
+        SecretBox::write_private_file((data_folder() / "account.dat").string(), SecretBox::seal(j.dump(), "elegoo"));
     } catch (const std::exception& e) {
         BOOST_LOG_TRIVIAL(error) << "ElegooCloud: could not save the sign-in: " << e.what();
     }
