@@ -8,7 +8,8 @@
 #include <initializer_list>
 #include <limits>
 #include <utility>
-#define SLIC3R_APP_FULL_NAME "Orca Slicer"
+// Shown in dialog titles and messages; follows the app name set in version.inc.
+#define SLIC3R_APP_FULL_NAME SLIC3R_APP_NAME
 #define GCODEVIEWER_APP_NAME "Unified Slicer G-code Viewer"
 #define GCODEVIEWER_APP_KEY  "OrcaSlicerGcodeViewer"
 #define GCODEVIEWER_BUILD_ID std::string("Unified Slicer G-code Viewer-") + std::string(SLIC3R_VERSION) + std::string("-RC")

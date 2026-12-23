@@ -9430,7 +9430,7 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                         } else if (load_config && (file_version > app_version)) {
                             if (config_substitutions.unrecogized_keys.size() > 0) {
                                 wxString text  = wxString::Format(_L("The 3MF file version %s is newer than %s's version %s, found the following unrecognized keys:"),
-                                                                 file_version.to_string_sf(), std::string(SLIC3R_APP_FULL_NAME), app_version.to_string_sf());
+                                                                 file_version.to_string_sf(), std::string("Orca Slicer"), app_version.to_string_sf());
                                 text += "\n" + from_u8(boost::algorithm::join(config_substitutions.unrecogized_keys, ", ")) + "\n\n";
                                 text += _L("You should update your software.\n");
                                 log_and_show_3mf_info(text, newer_3mf_title);
@@ -9439,7 +9439,7 @@ std::vector<size_t> Plater::priv::load_files(const std::vector<fs::path>& input_
                                 //if the minor version is not matched
                                 if (file_version.min() != app_version.min()) {
                                     wxString text  = wxString::Format(_L("The 3MF file version %s is newer than %s's version %s, we suggest to upgrade your software."),
-                                                     file_version.to_string_sf(), std::string(SLIC3R_APP_FULL_NAME), app_version.to_string_sf());
+                                                     file_version.to_string_sf(), std::string("Orca Slicer"), app_version.to_string_sf());
                                     text += "\n";
                                     log_and_show_3mf_info(text, newer_3mf_title);
                                 }
@@ -22618,6 +22618,8 @@ void Plater::on_config_change(const DynamicPrintConfig &config)
             // print technology is changed, so we should to update a search list
             p->sidebar->update_searcher();
             p->reset_gcode_toolpaths();
+            // GCodeViewer::reset() keeps the object shells, which would linger over the other technology's preview.
+            p->preview->reset_shells();
             p->view3D->get_canvas3d()->reset_sequential_print_clearance();
             p->preview->get_canvas3d()->reset_volumes();
             //BBS: invalid all the slice results
