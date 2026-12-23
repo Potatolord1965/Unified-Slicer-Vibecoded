@@ -7,6 +7,8 @@
 #include <cstddef>
 #include <exception>
 #include <functional>
+#include <map>
+#include <mutex>
 #include <sstream>
 #include <string>
 
@@ -132,6 +134,24 @@ std::string sdcp_request(int cmd)
     return R"({"Id":"","Data":{"Cmd":)" + std::to_string(cmd) + R"(,"Data":{},"RequestID":"","MainboardID":"","TimeStamp":0,"From":1}})";
 }
 
+// The protocol each host last answered with, so that status polls of an SDCP 3.0 printer skip the
+// V1 discovery wait. Shared by the threads that poll printers.
+std::mutex                          protocols_mutex;
+std::map<std::string, SdcpProtocol> protocols;
+
+SdcpProtocol known_protocol(const std::string& host)
+{
+    std::lock_guard<std::mutex> lock(protocols_mutex);
+    const auto                  it = protocols.find(host);
+    return it == protocols.end() ? SdcpProtocol::Unknown : it->second;
+}
+
+void remember_protocol(const std::string& host, SdcpProtocol protocol)
+{
+    std::lock_guard<std::mutex> lock(protocols_mutex);
+    protocols[host] = protocol;
+}
+
 } // namespace
 
 // How long to wait for an SDCP V1 printer's discovery reply before trying SDCP 3.0.
@@ -139,13 +159,25 @@ constexpr std::chrono::milliseconds V1_DISCOVERY_TIMEOUT{1000};
 
 bool sdcp_query_status(const std::string& host, SdcpStatus& out, std::chrono::milliseconds timeout)
 {
+    // An SDCP 3.0 printer answers the request, then pushes its status.
+    const auto query_v3 = [&]() {
+        const bool ok = sdcp_exchange(host, sdcp_request(0), [&out](const std::string& message) { return sdcp_parse_status(message, out); },
+                                      timeout);
+        if (ok)
+            remember_protocol(host, SdcpProtocol::V3);
+        return ok;
+    };
+    // A host that last answered over SDCP 3.0 is asked that way first, without the V1 discovery wait.
+    const bool known_v3 = known_protocol(host) == SdcpProtocol::V3;
+    if (known_v3 && query_v3())
+        return true;
     // An SDCP V1 printer (Saturn 3 Ultra and older) puts its status in its discovery reply.
     if (SdcpV1Printer printer; sdcp_discover(host, printer, std::min(timeout, V1_DISCOVERY_TIMEOUT)) == SdcpProtocol::V1) {
+        remember_protocol(host, SdcpProtocol::V1);
         out = printer.status;
         return true;
     }
-    // An SDCP 3.0 printer answers the request, then pushes its status.
-    const bool ok = sdcp_exchange(host, sdcp_request(0), [&out](const std::string& message) { return sdcp_parse_status(message, out); }, timeout);
+    const bool ok = !known_v3 && query_v3();
     if (!ok)
         BOOST_LOG_TRIVIAL(debug) << "SDCP: no status from " << host;
     return ok;
