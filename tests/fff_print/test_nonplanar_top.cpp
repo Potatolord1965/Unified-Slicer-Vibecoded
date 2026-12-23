@@ -1867,6 +1867,8 @@ TEST_CASE("Nonplanar layers: two filaments with a wipe tower change filament onl
             { "wipe_tower_y", 60 },
             { "gcode_comments", 1 },
             { "wipe_tower_type", tower_type },
+            // As printer profiles have it: the type 1 tower travels to the tower only after a custom change G-code.
+            { "change_filament_gcode", "T[next_extruder]" },
         });
         ModelObject *o = s.model.add_object();
         o->name = "wedges.stl";

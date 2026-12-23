@@ -8485,10 +8485,15 @@ LayerResult GCode::process_layer(
                     gcode += insert_wrapping_detection_gcode();
                     has_insert_wrapping_detection_gcode = true;
                 }
-                // UNLAYERED_MOD: nonplanar layers -- after curved shells the head waits above them, higher than this
-                // layer, and the tower prints at the head's Z. Cross to the tower first with the guarded travel,
-                // which comes down to the layer's Z over the tower.
-                if (m_np_guard && m_writer.get_position().z() > m_nominal_z + EPSILON)
+                // UNLAYERED_MOD: nonplanar layers -- the tower prints at the layer's Z and then returns the head to the
+                // Z it found. A curved shell can end below this layer, and that return would go into the tower layers
+                // just printed, so rise to the layer first. Curved shells can also reach above this layer: cross to the
+                // tower with the guarded travel, which clears them and comes down to the layer's Z over the tower.
+                if (m_np_enabled && m_writer.get_position().z() < m_nominal_z - EPSILON) {
+                    gcode += this->retract();
+                    gcode += m_writer.travel_to_z(m_nominal_z, "Up to the layer before the wipe tower", true);
+                }
+                if (m_np_guard)
                     if (const std::optional<Point> start = m_wipe_tower->next_tool_change_start(*this))
                         gcode += this->travel_to(*start, erMixed, "Travel to the wipe tower over the curved layers");
                 gcode_toolchange = m_wipe_tower->tool_change(*this, extruder_id, finish_tower_layer);
