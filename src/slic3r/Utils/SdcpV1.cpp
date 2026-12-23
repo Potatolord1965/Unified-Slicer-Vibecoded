@@ -482,8 +482,10 @@ struct SdcpV1Session::Impl
             if (sdcp_v1_parse_status(payload, status, &transfer)) {
                 ++status_count;
                 // Only a change in the transfer counts: the printer sends a status every few seconds
-                // whether or not the download moves, and the stall timeout must still fire.
-                if (transfer.offset != previous.offset || transfer.status != previous.status || transfer.active != previous.active)
+                // whether or not the download moves, and the stall timeout must still fire. The printer's
+                // check of a downloaded file does not move the offset, so a status while it checks counts too.
+                if (transfer.offset != previous.offset || transfer.status != previous.status || transfer.active != previous.active ||
+                    (transfer.active && transfer.status == SdcpV1Transfer::Checking))
                     last_activity = Clock::now();
                 saw_transfer |= transfer.active;
             }
