@@ -216,6 +216,30 @@ std::string lychee_shift(const std::string &bytes, int sign)
     return out;
 }
 
+// nlohmann reads MessagePack recursively, one call per nested array or map, without a limit, so a crafted
+// file could overflow the stack. This walks the file first and stops past a depth no Lychee export reaches.
+class MsgpackDepthCheck : public nlohmann::json_sax<json>
+{
+public:
+    bool null() override { return true; }
+    bool boolean(bool) override { return true; }
+    bool number_integer(number_integer_t) override { return true; }
+    bool number_unsigned(number_unsigned_t) override { return true; }
+    bool number_float(number_float_t, const string_t &) override { return true; }
+    bool string(string_t &) override { return true; }
+    bool binary(binary_t &) override { return true; }
+    bool start_object(std::size_t) override { return ++m_depth <= max_depth; }
+    bool key(string_t &) override { return true; }
+    bool end_object() override { --m_depth; return true; }
+    bool start_array(std::size_t) override { return ++m_depth <= max_depth; }
+    bool end_array() override { --m_depth; return true; }
+    bool parse_error(std::size_t, const std::string &, const nlohmann::detail::exception &) override { return false; }
+
+private:
+    static constexpr size_t max_depth = 64;
+    size_t                  m_depth   = 0;
+};
+
 // A number in this app's units: s, mm, mm/min. Lychee stores {value, unit}; a bare number is taken as
 // already in these units, and a unit not listed here as unreadable, never guessed.
 std::optional<double> lychee_number(const json &resin, const char *key)
@@ -365,7 +389,13 @@ Result read_chitubox_cfgx(const std::string &text)
 Result read_lychee(const std::string &bytes)
 {
     Result result;
-    json doc = json::from_msgpack(lychee_shift(bytes, -1), true, false);
+    const std::string msgpack = lychee_shift(bytes, -1);
+    MsgpackDepthCheck depth_check;
+    if (!json::sax_parse(msgpack, &depth_check, json::input_format_t::msgpack, true)) {
+        result.error = Error::NotLychee;
+        return result;
+    }
+    json doc = json::from_msgpack(msgpack, true, false);
     if (doc.is_discarded() || !doc.is_array()) {
         result.error = Error::NotLychee;
         return result;
