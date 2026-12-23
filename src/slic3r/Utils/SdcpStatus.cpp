@@ -135,21 +135,33 @@ std::string sdcp_request(int cmd)
 }
 
 // The protocol each host last answered with, so that status polls of an SDCP 3.0 printer skip the
-// V1 discovery wait. Shared by the threads that poll printers.
-std::mutex                          protocols_mutex;
-std::map<std::string, SdcpProtocol> protocols;
+// V1 discovery wait. Shared by the threads that poll printers; those are detached and can outlive
+// static destruction at exit, so the map and its mutex are created on first use and never freed.
+struct KnownProtocols
+{
+    std::mutex                          mutex;
+    std::map<std::string, SdcpProtocol> by_host;
+};
+
+KnownProtocols& known_protocols()
+{
+    static KnownProtocols* protocols = new KnownProtocols;
+    return *protocols;
+}
 
 SdcpProtocol known_protocol(const std::string& host)
 {
-    std::lock_guard<std::mutex> lock(protocols_mutex);
-    const auto                  it = protocols.find(host);
-    return it == protocols.end() ? SdcpProtocol::Unknown : it->second;
+    KnownProtocols&             protocols = known_protocols();
+    std::lock_guard<std::mutex> lock(protocols.mutex);
+    const auto                  it = protocols.by_host.find(host);
+    return it == protocols.by_host.end() ? SdcpProtocol::Unknown : it->second;
 }
 
 void remember_protocol(const std::string& host, SdcpProtocol protocol)
 {
-    std::lock_guard<std::mutex> lock(protocols_mutex);
-    protocols[host] = protocol;
+    KnownProtocols&             protocols = known_protocols();
+    std::lock_guard<std::mutex> lock(protocols.mutex);
+    protocols.by_host[host] = protocol;
 }
 
 } // namespace
