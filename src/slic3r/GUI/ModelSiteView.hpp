@@ -105,6 +105,8 @@ private:
     bool        m_loaded{false};
     // Unlayered: per-document bridge token, minted on each load of the trusted origin.
     std::string m_bridge_token;
+    // MakerWorld, Nexprint: the token the top frame's messages carry (WebView::AddTopFrameMessageToken).
+    std::string m_frame_token;
     bool        m_bridge_busy{false};
     bool        m_signing_in{false};
     wxDialog*   m_sign_in_dialog{nullptr};

@@ -18,6 +18,9 @@
 #include <boost/filesystem/path.hpp>
 #include <boost/log/trivial.hpp>
 #include <boost/nowide/fstream.hpp>
+#include <boost/uuid/random_generator.hpp>
+#include <boost/uuid/uuid.hpp>
+#include <boost/uuid/uuid_io.hpp>
 #include <nlohmann/json.hpp>
 
 #include <wx/button.h>
@@ -163,9 +166,11 @@ private:
     {
         if (m_browser == nullptr || m_first_load || m_checking || !AC::is_website_page(into_u8(m_browser->GetCurrentURL())))
             return;
-        WebView::RunScript(m_browser, "(function(){try{var t=window.localStorage.getItem('XX-Token');"
-                                      "if(t&&window.wx&&window.wx.postMessage)window.wx.postMessage(JSON.stringify({anycubic_token:t}));"
-                                      "}catch(e){}})();");
+        // The script runs in the top frame only; its nonce tells its reply from a sub-frame's message.
+        WebView::RunScript(m_browser, wxString::FromUTF8("(function(){try{var t=window.localStorage.getItem('XX-Token');"
+                                                         "if(t&&window.wx&&window.wx.postMessage)window.wx.postMessage(JSON.stringify("
+                                                         "{anycubic_token:t,nonce:'" + m_nonce + "'}));"
+                                                         "}catch(e){}})();"));
     }
 
     void on_script_message(wxWebViewEvent& evt)
@@ -174,7 +179,8 @@ private:
         if (m_browser == nullptr || !AC::is_website_page(into_u8(m_browser->GetCurrentURL())))
             return;
         const json msg = json::parse(evt.GetString().ToUTF8().data(), nullptr, false);
-        if (!msg.is_object() || !msg.contains("anycubic_token") || !msg["anycubic_token"].is_string())
+        if (!msg.is_object() || !msg.contains("anycubic_token") || !msg["anycubic_token"].is_string() ||
+            !msg.contains("nonce") || !msg["nonce"].is_string() || msg["nonce"].get<std::string>() != m_nonce)
             return;
         std::string token = msg["anycubic_token"].get<std::string>();
         // localStorage may hold the JSON string form.
@@ -262,6 +268,7 @@ private:
     bool                  m_first_load{true};
     bool                  m_checking{false};
     std::set<std::string> m_tried;
+    const std::string     m_nonce{boost::uuids::to_string(boost::uuids::random_generator()())};
     std::shared_ptr<bool> m_alive{std::make_shared<bool>(true)}; // expires with the window
 };
 

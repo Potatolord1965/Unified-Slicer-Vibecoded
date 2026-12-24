@@ -70,6 +70,8 @@ ElegooLoginDialog::ElegooLoginDialog(wxWindow* parent)
     m_browser = WebView::CreateWebView(this, wxEmptyString);
     if (m_browser != nullptr) {
         m_browser->SetUserAgent(wxString::FromUTF8(ElegooCloud::login_user_agent(wxGetApp().dark_mode())));
+        // The sign-in is trusted by the top-level page's origin, so a sub-frame must not report one.
+        m_frame_token = WebView::AddTopFrameMessageToken(m_browser);
         Bind(wxEVT_WEBVIEW_SCRIPT_MESSAGE_RECEIVED, &ElegooLoginDialog::on_script_message, this, m_browser->GetId());
         Bind(wxEVT_WEBVIEW_NEWWINDOW, [](wxWebViewEvent& e) { WebView::OpenExternalLink(e.GetURL()); }, m_browser->GetId());
         sizer->Add(m_browser, 1, wxEXPAND);
@@ -81,7 +83,10 @@ ElegooLoginDialog::ElegooLoginDialog(wxWindow* parent)
     sizer->SetSizeHints(this);
     SetSize(FromDIP(wxSize(500, 760)));
     CentreOnParent();
-    load_page();
+    // Deferred, so CreateWebView's queued setup (the "wx" handler the user script above wraps) runs
+    // before the first load.
+    if (m_browser != nullptr)
+        m_browser->CallAfter([this] { load_page(); });
 }
 
 void ElegooLoginDialog::load_page()
@@ -152,7 +157,10 @@ void ElegooLoginDialog::on_script_message(wxWebViewEvent& evt)
 
 void ElegooLoginDialog::handle_script_message(wxWebViewEvent& evt)
 {
-    const json msg = json::parse(evt.GetString().ToUTF8().data(), nullptr, false);
+    wxString body = evt.GetString();
+    if (!WebView::TakeTopFrameMessage(body, m_frame_token))
+        return;
+    const json msg = json::parse(body.ToUTF8().data(), nullptr, false);
     if (!msg.is_object())
         return;
     const std::string type   = msg.value("type", "request");
