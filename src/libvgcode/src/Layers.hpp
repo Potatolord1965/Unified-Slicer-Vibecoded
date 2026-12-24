@@ -77,7 +77,7 @@ public:
     void set_view_range(Interval::value_type min, Interval::value_type max) { m_view_range.set(min, max); }
     
     bool layer_contains_colorprint_options(std::size_t layer_id) const {
-        return (layer_id < m_items.size()) ? m_items[layer_id].contains_colorprint_options : false;
+        return (layer_id < m_items.size()) ? m_items[layer_id].colorprint_options > 0 : false;
     }
 
     std::size_t size_in_bytes_cpu() const;
@@ -95,8 +95,11 @@ private:
         uint16_t tool_axis_id{ 0 };
         Range range;
         std::array<float, TIME_MODES_COUNT> times{ 0.0f, 0.0f };
-        bool contains_colorprint_options{ false };
+        // the pauses and custom G-codes on the layer that are not part of a filament change, see update_colorprint_options()
+        uint32_t colorprint_options{ 0 };
     };
+    
+    void update_colorprint_options(const PathVertex& vertex);
 
     std::vector<Item> m_items;
     // UNLAYERED_MOD: the source layer id of m_items.back(); see update().
@@ -104,6 +107,10 @@ private:
     Range m_view_range;
     // UNLAYERED_MOD: cached "no layer is tilted", so callers can take the cheap Z-based paths.
     bool m_all_planar{ true };
+    // the layers of the pauses and custom G-codes since the last extrusion, and whether a tool change came since it, see
+    // update_colorprint_options()
+    std::vector<std::size_t> m_open_options;
+    bool m_tool_changed{ false };
 };
 
 } // namespace libvgcode

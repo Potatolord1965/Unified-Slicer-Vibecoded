@@ -386,6 +386,12 @@ public:
             inherits = resolved_parent->name;
     }
 
+    // A user preset's settings moved from its parent onto another parent, such as the same printer's
+    // preset for another nozzle: every option the user set differently from old_parent is kept,
+    // except where the two parents differ, as those options depend on what tells the parents
+    // apart (the nozzle), so new_parent's value is taken there. The result inherits new_parent.
+    static DynamicPrintConfig rebase_on_parent(const DynamicPrintConfig &child, const Preset &old_parent, const Preset &new_parent);
+
     // Returns the "compatible_prints_condition".
     static std::string& compatible_prints_condition(DynamicPrintConfig &cfg) { return cfg.option<ConfigOptionString>("compatible_prints_condition", true)->value; }
     std::string&        compatible_prints_condition() {

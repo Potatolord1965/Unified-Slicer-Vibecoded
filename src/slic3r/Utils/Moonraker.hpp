@@ -26,7 +26,7 @@ class Http;
 //   GET  /printer/objects/query?bed_mesh   -- the bed mesh Klipper currently compensates with
 //   POST /server/files/upload (multipart)  -- upload gcode (form fields: file, root, print,
 //                                             plateindex)
-//   POST /printer/print/start (json)       -- {"filename":"<name>.gcode"} starts print
+//   POST /printer/print/start (json)       -- filename and optional 1-based plateindex for 3MF
 //
 // Auth: Send X-Api-Key when `printhost_apikey` is non-empty. Without a key,
 // requests rely on Moonraker's `[authorization] trusted_clients`; `force_logins`
@@ -62,7 +62,7 @@ protected:
 
     void set_auth(Http &http) const;
     std::string make_url(const std::string &path) const;
-    bool start_print(wxString &error_msg, const std::string &filename) const;
+    bool start_print(wxString &error_msg, const std::string &filename, const std::string &plateindex) const;
 };
 
 }
