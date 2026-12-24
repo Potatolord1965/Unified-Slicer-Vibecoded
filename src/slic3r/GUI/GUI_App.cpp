@@ -10437,11 +10437,45 @@ void GUI_App::open_web_page_localized(const std::string &http_address)
 // Because of we can't to print the multi-part objects with SLA technology.
 bool GUI_App::may_switch_to_SLA_preset(const wxString& caption)
 {
-    if (model_has_multi_part_objects(model())) {
-        // BBS: remove SLA related message
-        return false;
+    Model &model = this->model();
+    if (!model_has_multi_part_objects(model))
+        return true;
+
+    // Resin slicing prints the model parts of an object as one solid (ModelObject::raw_mesh) and has no
+    // modifiers, negative parts or per-part settings, so a resin printer takes one part per object.
+    // Offer to merge such objects instead of refusing the printer switch without a word.
+    std::vector<size_t> obj_idxs;
+    for (size_t i = 0; i < model.objects.size(); ++i) {
+        const ModelObject *object = model.objects[i];
+        if (object->volumes.size() != 1 || !object->volumes.front()->is_model_part())
+            obj_idxs.push_back(i);
     }
-    return true;
+    const int n = int(obj_idxs.size());
+    // TRN %1% is the number of objects. Asked before switching from a filament printer to a resin printer.
+    const wxString message = format_wxstr(_L_PLURAL("%1% object has several parts, modifiers or negative parts. A resin printer prints each object as one solid part, "
+                                                    "so its parts will be merged and its modifiers and negative parts removed.\n\nMerge and switch to the resin printer?",
+                                                    "%1% objects have several parts, modifiers or negative parts. A resin printer prints each object as one solid part, "
+                                                    "so their parts will be merged and their modifiers and negative parts removed.\n\nMerge and switch to the resin printer?",
+                                                    n),
+                                          n);
+    MessageDialog dlg(mainframe, message, caption.IsEmpty() ? _L("Switch to resin printer") : caption, wxICON_WARNING | wxYES_NO | wxNO_DEFAULT);
+    if (dlg.ShowModal() != wxID_YES)
+        return false;
+
+    Plater::TakeSnapshot snapshot(plater(), "Merge parts for resin printer");
+    for (size_t i : obj_idxs) {
+        ModelObject *object = model.objects[i];
+        TriangleMesh mesh   = object->raw_mesh();
+        if (mesh.empty())
+            continue;
+        object->clear_volumes();
+        ModelVolume *volume = object->add_volume(std::move(mesh));
+        volume->name        = object->name;
+        object->invalidate_bounding_box();
+    }
+    obj_list()->update_after_undo_redo();
+    plater()->changed_objects(obj_idxs);
+    return !model_has_multi_part_objects(model);
 }
 
 bool GUI_App::run_wizard(RunReason reason, StartPage start_page)

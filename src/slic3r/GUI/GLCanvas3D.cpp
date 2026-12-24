@@ -2961,7 +2961,10 @@ void GLCanvas3D::_render_scene(const Camera& camera, const Size& cnv_size)
         _render_shadows(camera.get_view_matrix(), camera.get_projection_matrix());
         m_frame_profiler.mark("shadows");
         // BBS: GUI refactor: add canvas size as parameters
-        _render_gcode(cnv_size.get_width(), cnv_size.get_height());
+        // A resin print has no toolpaths: the G-code viewer can still hold the last filament slice
+        // after a switch to a resin printer, which would show through the resin layers.
+        if (current_printer_technology() != ptSLA)
+            _render_gcode(cnv_size.get_width(), cnv_size.get_height());
         m_frame_profiler.mark("gcode");
     }
     /* assemble render*/
@@ -3009,7 +3012,7 @@ void GLCanvas3D::_render_scene(const Camera& camera, const Size& cnv_size)
         m_frame_profiler.mark("ssao");
     }
 
-    if (m_canvas_type == ECanvasType::CanvasPreview && m_render_preview) {
+    if (m_canvas_type == ECanvasType::CanvasPreview && m_render_preview && current_printer_technology() != ptSLA) {
         _render_gcode_translucent(cnv_size.get_width(), cnv_size.get_height());
         m_frame_profiler.mark("gcode translucent");
     }
@@ -9945,7 +9948,7 @@ void GLCanvas3D::_render_shadows(const Transform3d& view_matrix, const Transform
     // SLA preview use m_volumes. The shells are deliberately never casters: they are a
     // translucent ghost of the whole object, so they would drop the solid shadow of a print that
     // has not been sliced, and at any layer below the last, one that is not there yet.
-    const bool toolpath_casters = m_canvas_type == ECanvasType::CanvasPreview && m_gcode_viewer.has_data();
+    const bool toolpath_casters = m_canvas_type == ECanvasType::CanvasPreview && current_printer_technology() != ptSLA && m_gcode_viewer.has_data();
     if (!toolpath_casters && m_volumes.empty())
         return;
 
