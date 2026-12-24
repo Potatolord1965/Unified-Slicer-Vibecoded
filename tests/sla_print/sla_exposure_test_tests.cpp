@@ -170,8 +170,12 @@ TEST_CASE("The cached resin estimate counts the layers split by exposure", "[sla
     SLAPrint print;
     Model    model;
     print_two_cubes(print, model, slafGOO);
+    SLAPrintEstimateCache cache;
+    const double          before = cache.get(print).time_s;
 
-    // Merged but not rasterized yet, as the preview can see it while the background process runs.
+    // A shorter exposure for the first object, merged but not rasterized yet, as the preview can see
+    // it while the background process runs:
+    // the layers are already split there, so the estimate must not change once rasterizing ends.
     model.objects.front()->config.set_key_value("exposure_time_override", new ConfigOptionFloat(1.));
     print.apply(model, print.full_print_config());
     PrintBase::TaskParams params;
@@ -179,15 +183,15 @@ TEST_CASE("The cached resin estimate counts the layers split by exposure", "[sla
     print.set_task(params);
     print.process();
     print.finalize();
-    REQUIRE(print.raster_layers().empty());
-    SLAPrintEstimateCache cache;
-    const double          merged = cache.get(print).time_s;
-
-    print.process();
     REQUIRE_FALSE(print.raster_layers().empty());
+    const double merged = cache.get(print).time_s;
+    CHECK(merged == sla_print_estimate(print).time_s);
+    CHECK(merged < before);
+
+    print.set_task(PrintBase::TaskParams());
+    print.process();
     CHECK(cache.get(print).time_s == sla_print_estimate(print).time_s);
-    // Each split layer exposes and lifts twice.
-    CHECK(cache.get(print).time_s > merged);
+    CHECK(cache.get(print).time_s == merged);
 }
 
 TEST_CASE("A print file with one exposure time prints every object at the material's", "[sla_exposure_test]")
@@ -199,7 +203,8 @@ TEST_CASE("A print file with one exposure time prints every object at the materi
 
     CHECK(print.raster_layers().empty());
     CHECK(print.raster_layer_count() == print.print_layers().size());
-    const auto warnings = print.step_state_with_warnings(slapsRasterize).warnings;
+    // The split by exposure, and so this warning, belongs to the merge step.
+    const auto warnings = print.step_state_with_warnings(slapsMergeSlicesAndEval).warnings;
     CHECK(std::any_of(warnings.begin(), warnings.end(), [](const PrintStateBase::Warning &w) {
         return w.message.find("stores one exposure time") != std::string::npos;
     }));

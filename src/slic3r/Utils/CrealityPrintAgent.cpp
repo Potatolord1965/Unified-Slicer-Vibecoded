@@ -11,7 +11,6 @@
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 
-#include <boost/algorithm/string/predicate.hpp>
 #include <boost/log/trivial.hpp>
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
@@ -323,10 +322,8 @@ bool CrealityPrintAgent::upload_gcode(const std::string& local_path,
 
     // K2 firmware implements Creality's own /upload/ endpoint; Moonraker's
     // /server/files/upload answers 501 on it. print_uploaded_file starts the job once
-    // this returns. Creality Print serves /upload/ from the web server's default port
-    // (80, or 443 over TLS), so a Moonraker port in the print host is dropped.
-    const bool tls  = boost::algorithm::istarts_with(base_url, "https://");
-    auto       host = make_creality_host((tls ? "https://" : "http://") + Http::get_host_from_url(base_url), api_key);
+    // this returns.
+    auto host = make_creality_host(base_url, api_key);
 
     PrintHostUpload upload_data;
     upload_data.source_path = source_path;
