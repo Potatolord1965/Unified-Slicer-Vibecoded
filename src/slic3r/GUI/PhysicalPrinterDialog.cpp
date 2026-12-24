@@ -711,7 +711,7 @@ void PhysicalPrinterDialog::update(bool printer_change)
                 if (m_printhost_cafile_browse_btn)
                     m_printhost_cafile_browse_btn->Disable();
             } else if (opt->value == htAnycubicCloud) {
-                // Unified: the account and printer are chosen when printing, so the cloud needs no address.
+                // Unified: the print is saved for Anycubic's own app or website, so it needs no address.
                 m_optgroup->hide_field("print_host_webui");
                 m_optgroup->hide_field("printhost_apikey");
                 m_optgroup->disable_field("printhost_cafile");

@@ -36,6 +36,7 @@
 #include <boost/asio/ip/basic_endpoint.hpp>
 #include <boost/chrono/duration.hpp>
 #include <boost/filesystem/operations.hpp>
+#include <boost/system/error_code.hpp>
 #include <boost/filesystem/directory.hpp>
 #include <boost/format/exceptions.hpp>
 #include <boost/filesystem/file_status.hpp>
@@ -1470,6 +1471,16 @@ wxDEFINE_EVENT(EVT_UPDATE_BUNDLE_COMPLETE, wxCommandEvent);
 
 IMPLEMENT_APP(GUI_App)
 
+// Unified: before 1.5.0 the app signed in to Anycubic Cloud as Anycubic's own website. It no longer talks to
+// Anycubic, so the sign-ins those versions saved are deleted.
+static void remove_anycubic_cloud_sign_ins()
+{
+    boost::system::error_code ec;
+    const fs::path            dir(data_dir());
+    fs::remove(dir / "anycubic_cloud.json", ec);
+    fs::remove(dir / "cloud_accounts" / "anycubic.bin", ec);
+}
+
 //BBS: remove GCodeViewer as seperate APP logic
 //GUI_App::GUI_App(EAppMode mode)
 GUI_App::GUI_App()
@@ -1490,6 +1501,7 @@ GUI_App::GUI_App()
     m_shortcuts = std::make_unique<ShortcutRegistry>();
     m_shortcuts->load(*app_config);
     this->init_download_path();
+    remove_anycubic_cloud_sign_ins();
     // Note: the WebView2 runtime check (init_webview_runtime) used to run here, but
     // the constructor executes before wxWidgets is fully initialized and before the
     // event loop starts, so its modal prompt/installer could silently fail to appear.

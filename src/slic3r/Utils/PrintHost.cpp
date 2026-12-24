@@ -45,7 +45,7 @@
 #include "SimplyPrint.hpp"
 #include "ElegooLink.hpp"
 #include "HalotLink.hpp"
-#include "AnycubicCloudHost.hpp"
+#include "AnycubicHandoff.hpp"
 #include "3DPrinterOS.hpp"
 #include "Moonraker.hpp"
 #include "PreFormLink.hpp"
@@ -104,7 +104,7 @@ PrintHost* PrintHost::get_print_host(DynamicPrintConfig *config)
         case htMoonraker: return new Moonraker(config);
         case htHalot:     return new HalotLink(config);
         case htPreForm:   return new PreFormLink(config);
-        case htAnycubicCloud: return new AnycubicCloudHost(config);
+        case htAnycubicCloud: return new AnycubicHandoff(config);
         default:          return nullptr;
     }
 }
