@@ -11,6 +11,7 @@
 #include "Http.hpp"
 #include "PrintHost.hpp"
 #include "libslic3r/AppConfig.hpp"
+#include "libslic3r/Config.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "slic3r/GUI/AnycubicHandoffDialog.hpp"
 #include "slic3r/GUI/GUI.hpp"
