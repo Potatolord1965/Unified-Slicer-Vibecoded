@@ -372,3 +372,19 @@ TEST_CASE("Orca and the built-in Bambu Cloud are always offered", "[AppConfig][C
     const std::vector<std::string> with_creality{"orca", "bbl", "creality"};
     CHECK(config.get_cloud_providers() == with_creality);
 }
+
+TEST_CASE("Signing in releases the pre-wizard stealth default", "[AppConfig]") {
+    AppConfig config;
+    CHECK(config.get_stealth_mode());
+
+    config.set_cloud_logged_in(true);
+    CHECK_FALSE(config.get_stealth_mode());
+}
+
+TEST_CASE("The Stealth mode setting stays on after sign-in", "[AppConfig]") {
+    AppConfig config;
+    config.set("app", "stealth_mode", true);
+    config.set_cloud_logged_in(true);
+
+    CHECK(config.get_stealth_mode());
+}

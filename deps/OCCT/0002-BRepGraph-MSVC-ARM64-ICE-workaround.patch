@@ -1,12 +1,13 @@
 diff --git a/src/ModelingData/TKBRep/BRepGraph/BRepGraph_LayerTopoSupplement.cxx b/src/ModelingData/TKBRep/BRepGraph/BRepGraph_LayerTopoSupplement.cxx
-index 44e59b0..c0e10b2 100644
+index 44e59b0..8833fed 100644
 --- a/src/ModelingData/TKBRep/BRepGraph/BRepGraph_LayerTopoSupplement.cxx
 +++ b/src/ModelingData/TKBRep/BRepGraph/BRepGraph_LayerTopoSupplement.cxx
-@@ -21,6 +21,11 @@
+@@ -21,6 +21,12 @@
  #include <Standard_ProgramError.hxx>
  #include <TCollection_AsciiString.hxx>
  
-+// MSVC's ARM64 optimizer crashes on this file (C1001 at isSupportedOwnerKind's switch).
++// MSVC 14.52 for ARM64 crashes with an internal compiler error (C1001) while
++// optimizing this file, so it is compiled without optimization there.
 +#if defined(_MSC_VER) && !defined(__clang__) && defined(_M_ARM64)
 +  #pragma optimize("", off)
 +#endif
@@ -14,3 +15,11 @@ index 44e59b0..c0e10b2 100644
  IMPLEMENT_STANDARD_RTTIEXT(BRepGraph_LayerTopoSupplement, BRepGraph_Layer)
  
  namespace
+@@ -384,3 +390,7 @@ void BRepGraph_LayerTopoSupplement::removeOwner(const BRepGraph_NodeId theOwner)
+   myOwnerToUids.UnBind(theOwner);
+   touch();
+ }
++
++#if defined(_MSC_VER) && !defined(__clang__) && defined(_M_ARM64)
++  #pragma optimize("", on)
++#endif
