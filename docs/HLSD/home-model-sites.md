@@ -58,6 +58,15 @@ Signing in to Universe follows Unlayered Slicer's account provider protocol
 - With a token, the pane is signed in through `/api/slicer/web-session`, both on its first load and
   after a sign-in, and `slicer.getInfo` reports `account.signedIn` with the provider origin.
 
+## MakerWorld and Nexprint message constraints
+
+- Page messages are honoured only while the main document is on the site's own https origin.
+- On WebKit (macOS, Linux) every frame can post to the `wx` handler, so an ad's iframe on a trusted
+  page would pass that check. A document-start user script (`WebView::AddTopFrameMessageToken`)
+  makes the top frame's `wx.postMessage` prefix a random token that sub-frames never see, and
+  messages without it are dropped. WebView2 delivers top-frame messages only, so Windows needs none.
+  The Elegoo sign-in window uses the same guard.
+
 ## Unlayered bridge constraints
 
 - The shim is injected, and requests are honoured, only while the main document is on
