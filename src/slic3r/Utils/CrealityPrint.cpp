@@ -669,6 +669,25 @@ std::vector<std::string> CrealityPrint::start_print_commands(bool               
     return commands;
 }
 
+bool CrealityPrint::send_set_command(const std::string& key, int value, std::string& error) const
+{
+    try {
+        net::io_context ioc;
+        websocket::stream<beast::tcp_stream> ws{ioc};
+        ws_connect(ioc, ws, m_host, ws_settings.port, ws_settings.connect);
+        beast::get_lowest_layer(ws).expires_after(ws_settings.reply);
+        ws_send(ioc, ws, json{{"method", "set"}, {"params", {{key, value}}}});
+        // Best-effort, as after a plain start: keeps the close frame from following the command in the same burst.
+        beast::flat_buffer buffer;
+        ws_read(ioc, ws, buffer);
+        ws_close(ioc, ws, ws_settings.close);
+        return true;
+    } catch (const std::exception& e) {
+        error = e.what();
+        return false;
+    }
+}
+
 bool CrealityPrint::start_print(wxString &msg, const std::string &remote_path, const std::map<std::string, std::string>& extended_info) const
 {
     try {

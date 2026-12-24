@@ -11,6 +11,7 @@
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 
+#include <boost/algorithm/string/predicate.hpp>
 #include <boost/log/trivial.hpp>
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
@@ -322,8 +323,10 @@ bool CrealityPrintAgent::upload_gcode(const std::string& local_path,
 
     // K2 firmware implements Creality's own /upload/ endpoint; Moonraker's
     // /server/files/upload answers 501 on it. print_uploaded_file starts the job once
-    // this returns.
-    auto host = make_creality_host(base_url, api_key);
+    // this returns. Creality Print serves /upload/ from the web server's default port
+    // (80, or 443 over TLS), so a Moonraker port in the print host is dropped.
+    const bool tls  = boost::algorithm::istarts_with(base_url, "https://");
+    auto       host = make_creality_host((tls ? "https://" : "http://") + Http::get_host_from_url(base_url), api_key);
 
     PrintHostUpload upload_data;
     upload_data.source_path = source_path;
@@ -411,6 +414,38 @@ bool CrealityPrintAgent::print_uploaded_file(const PrintParams& params, const st
         return false;
     }
     return true;
+}
+
+int CrealityPrintAgent::pause_print(const std::string& dev_id)
+{
+    control_print(dev_id, "PAUSE", "pause", 1);
+    return BAMBU_NETWORK_SUCCESS;
+}
+
+int CrealityPrintAgent::resume_print(const std::string& dev_id)
+{
+    control_print(dev_id, "RESUME", "pause", 0);
+    return BAMBU_NETWORK_SUCCESS;
+}
+
+int CrealityPrintAgent::cancel_print(const std::string& dev_id)
+{
+    control_print(dev_id, "CANCEL_PRINT", "stop", 1);
+    return BAMBU_NETWORK_SUCCESS;
+}
+
+void CrealityPrintAgent::control_print(const std::string& dev_id, const std::string& gcode, const std::string& key, int value)
+{
+    // The fallback runs on the HTTP request's thread and holds copies only, so it outlives nothing.
+    send_gcode_async(dev_id, gcode, [ip = device_info.dev_ip, api_key = device_info.api_key, gcode, key, value](bool ok) {
+        if (ok || ip.empty())
+            return;
+        std::string error;
+        if (make_creality_host("http://" + ip, api_key)->send_set_command(key, value, error))
+            BOOST_LOG_TRIVIAL(info) << "CrealityPrintAgent: " << gcode << " sent over the WebSocket";
+        else
+            BOOST_LOG_TRIVIAL(error) << "CrealityPrintAgent: " << gcode << " failed over the WebSocket too: " << error;
+    });
 }
 
 bool CrealityPrintAgent::fetch_filament_info(std::string dev_id, FilamentSyncMode /*sync_mode*/)
