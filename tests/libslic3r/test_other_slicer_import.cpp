@@ -299,6 +299,26 @@ TEST_CASE("A preset is flattened through its parents in the app it came from", "
     }
 }
 
+TEST_CASE("A parent in a vendor folder without an index is found by its file name", "[OtherSlicerImport]")
+{
+    TempTree t;
+    make_orca(t.path);
+    write_file(t.path / "system" / "Loose" / "filament" / "Loose PLA.json",
+               R"({"type":"filament","name":"Loose PLA","instantiation":"true","nozzle_temperature":["205"]})");
+    write_file(t.path / "user" / "default" / "filament" / "Loose Child.json",
+               R"({"name":"Loose Child","inherits":"Loose PLA","from":"User","filament_settings_id":["Loose Child"]})");
+    const std::vector<Scan> scans{scan(location_at(App::OrcaSlicer, t.path))};
+
+    FakeTarget     fake;
+    const Plan     p     = plan(scans, fake.target(), ImportHistory());
+    const Planned *child = find_item(p, "Loose Child");
+    REQUIRE(child != nullptr);
+    CHECK(child->config["nozzle_temperature"] == json::array({"205"}));
+    // The indexed vendor still resolves alongside it.
+    REQUIRE(find_item(p, "My PLA") != nullptr);
+    CHECK(find_item(p, "My PLA")->config["hot_plate_temp"] == json::array({"60"}));
+}
+
 TEST_CASE("A printer's address is imported, its API key and password are not", "[OtherSlicerImport]")
 {
     TempTree t;

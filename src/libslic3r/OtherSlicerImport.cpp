@@ -7,6 +7,7 @@
 #include <memory>
 #include <regex>
 #include <sstream>
+#include <vector>
 
 #include <boost/algorithm/string.hpp>
 #include <boost/filesystem.hpp>
@@ -1278,7 +1279,9 @@ private:
         if (!m_json_indexed) {
             m_json_indexed = true;
             const char *list_key[] = {"machine_list", "filament_list", "process_list"};
-            for (const fs::path &root : m_scan.location.profile_roots)
+            for (const fs::path &root : m_scan.location.profile_roots) {
+                for (const fs::path &vendor : list(root, true))
+                    m_vendor_dirs.push_back(vendor);
                 for (const fs::path &index : list(root, false, ".json")) {
                     const fs::path vendor_dir = root / index.stem();
                     if (!dir_exists(vendor_dir))
@@ -1294,13 +1297,13 @@ private:
                         BOOST_LOG_TRIVIAL(warning) << "other slicers: cannot read " << index.string() << ": " << e.what();
                     }
                 }
+            }
         }
         std::vector<fs::path> candidates;
         if (auto it = m_json_index.find({kind, name}); it != m_json_index.end())
             candidates.push_back(it->second);
-        for (const fs::path &root : m_scan.location.profile_roots)
-            for (const fs::path &vendor : list(root, true))
-                candidates.push_back(vendor / kind_dir(kind) / (name + ".json"));
+        for (const fs::path &vendor : m_vendor_dirs)
+            candidates.push_back(vendor / kind_dir(kind) / (name + ".json"));
         for (const fs::path &file : candidates) {
             boost::system::error_code ec;
             if (!fs::is_regular_file(file, ec))
@@ -1330,6 +1333,7 @@ private:
     std::map<std::pair<Kind, std::string>, std::map<std::string, std::string>> m_prusa;
     bool                                                              m_json_indexed{false};
     std::map<std::pair<Kind, std::string>, fs::path>                  m_json_index;
+    std::vector<fs::path>                                             m_vendor_dirs; // Of every profile root, listed once
 };
 
 // The preset's own settings (not the ones it inherits) are those of the existing user preset.
