@@ -107,13 +107,21 @@ jobs:
   build_linux:
     strategy:
       fail-fast: false
-      # SELF_HOSTED skips arm64 (no arm self-hosted server). amd64's empty arch
-      # is load-bearing: it keeps the historical 'linux-clang' deps cache key and
+      # SELF_HOSTED skips arm64 (no arm self-hosted server), and so do pull
+      # requests, which build one leg per OS to finish sooner; pushes to main
+      # (which releases ship from) build every leg. amd64's empty arch is
+      # load-bearing: it keeps the historical 'linux-clang' deps cache key and
       # the unsuffixed asset names.
       matrix:
         include: ${{ fromJSON(vars.SELF_HOSTED
           && '[{"arch":"","os":"orca-lnx-server"}]'
+          || github.event_name == 'pull_request' && '[{"arch":"","os":"ubuntu-24.04"}]'
           || '[{"arch":"","os":"ubuntu-24.04"},{"arch":"aarch64","os":"ubuntu-24.04-arm"}]') }}
+    # contents: write lets Build OrcaSlicer store the deps as release assets
+    # (scripts/ci_prebuilt_deps.sh); actions: write lets it prune old compiler caches.
+    permissions:
+      actions: write
+      contents: write
     # Don't run scheduled builds on forks:
     if: ${{ !cancelled() && (github.event_name != 'schedule' || github.repository == 'OrcaSlicer/OrcaSlicer') }}
     uses: ./.github/workflows/build_check_cache.yml
@@ -126,10 +134,12 @@ jobs:
     name: Build Windows ${{ matrix.arch }}
     strategy:
       fail-fast: false
-      # SELF_HOSTED skips arm64 (the self-hosted Windows server is x64-only).
+      # SELF_HOSTED skips arm64 (the self-hosted Windows server is x64-only), and
+      # so do pull requests, as in build_linux.
       matrix:
         include: ${{ fromJSON(vars.SELF_HOSTED
           && '[{"arch":"x64","os":"orca-win-server","compiler":"clang"}]'
+          || github.event_name == 'pull_request' && '[{"arch":"x64","os":"windows-latest","compiler":"clang"}]'
           || '[{"arch":"x64","os":"windows-latest","compiler":"clang"},{"arch":"arm64","os":"windows-11-vs2026-arm","compiler":"clang"}]') }}
     needs: check_build_script
     # id-token lets release builds sign through Google Cloud Workload Identity Federation (see
@@ -155,6 +165,10 @@ jobs:
         arch:
           - arm64
           - x86_64
+    # As build_linux.
+    permissions:
+      actions: write
+      contents: write
     # Don't run scheduled builds on forks. Pull requests skip macOS: hosted macOS runners often aren't
     # available, so macOS builds on pushes, schedules, manual runs and releases only.
     if: ${{ !cancelled() && github.event_name != 'pull_request' && (github.event_name != 'schedule' || github.repository == 'OrcaSlicer/OrcaSlicer') }}
@@ -187,7 +201,7 @@ jobs:
   unit_tests_linux_aarch64:
     name: Linux aarch64
     needs: build_linux
-    if: ${{ !cancelled() && success() && !vars.SELF_HOSTED }}
+    if: ${{ !cancelled() && success() && !vars.SELF_HOSTED && github.event_name != 'pull_request' }}
     uses: ./.github/workflows/unit_tests.yml
     with:
       os: ubuntu-24.04-arm
@@ -203,7 +217,7 @@ jobs:
   unit_tests_windows_arm64:
     name: Windows arm64
     needs: build_windows
-    if: ${{ !cancelled() && success() && !vars.SELF_HOSTED }}
+    if: ${{ !cancelled() && success() && !vars.SELF_HOSTED && github.event_name != 'pull_request' }}
     uses: ./.github/workflows/unit_tests.yml
     with:
       os: windows-11-vs2026-arm
@@ -226,18 +240,19 @@ jobs:
   # Profile-only PRs are covered by check_profiles.yml's nightly binary; this
   # covers src/engine PRs with the PR-built binary.
   slice_check_linux:
-    name: Slice check (Linux ${{ vars.SELF_HOSTED && 'x86_64' || 'aarch64' }})
+    name: Slice check (Linux ${{ (vars.SELF_HOSTED || github.event_name == 'pull_request') && 'x86_64' || 'aarch64' }})
     needs: build_linux
     if: ${{ !cancelled() && success() }}
-    # Follows whichever Linux leg built the validator.
-    runs-on: ${{ vars.SELF_HOSTED && 'orca-lnx-server' || 'ubuntu-24.04-arm' }}
+    # Follows whichever Linux leg built the validator: x86_64 on pull requests,
+    # which build no arm64 leg.
+    runs-on: ${{ vars.SELF_HOSTED && 'orca-lnx-server' || github.event_name == 'pull_request' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
       - name: Download profile validator
         uses: actions/download-artifact@v8
         with:
-          name: ${{ github.sha }}-profile-validator-linux-${{ vars.SELF_HOSTED && 'x86_64' || 'aarch64' }}
+          name: ${{ github.sha }}-profile-validator-linux-${{ (vars.SELF_HOSTED || github.event_name == 'pull_request') && 'x86_64' || 'aarch64' }}
           path: validator-bin
       - name: Make the validator executable
         run: chmod +x validator-bin/OrcaSlicer_profile_validator
@@ -294,8 +309,10 @@ jobs:
             runner: ubuntu-24.04
           - arch: aarch64
             runner: ubuntu-24.04-arm
-    # Don't run scheduled builds on forks; skip entirely on self-hosted runners
-    if: ${{ !cancelled() && !vars.SELF_HOSTED && (github.event_name != 'schedule' || github.repository == 'OrcaSlicer/OrcaSlicer') }}
+    # Don't run scheduled builds on forks; skip entirely on self-hosted runners.
+    # Pull requests skip Flatpak: build_linux covers the same code, and Flatpak
+    # builds every dependency again inside its SDK.
+    if: ${{ !cancelled() && !vars.SELF_HOSTED && github.event_name != 'pull_request' && (github.event_name != 'schedule' || github.repository == 'OrcaSlicer/OrcaSlicer') }}
 
     runs-on: ${{ matrix.variant.runner }}
     env:
@@ -529,7 +546,7 @@ jobs:
   unit_tests_flatpak_x86_64:
     name: Flatpak x86_64
     needs: flatpak
-    if: ${{ !cancelled() && success() }}
+    if: ${{ !cancelled() && success() && github.event_name != 'pull_request' }}
     uses: ./.github/workflows/unit_tests_flatpak.yml
     with:
       os: ubuntu-24.04
@@ -537,7 +554,7 @@ jobs:
   unit_tests_flatpak_aarch64:
     name: Flatpak aarch64
     needs: flatpak
-    if: ${{ !cancelled() && success() }}
+    if: ${{ !cancelled() && success() && github.event_name != 'pull_request' }}
     uses: ./.github/workflows/unit_tests_flatpak.yml
     with:
       os: ubuntu-24.04-arm
