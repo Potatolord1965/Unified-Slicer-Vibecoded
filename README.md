@@ -89,8 +89,6 @@ All of these are part of the app; nothing is installed as a plugin:
 - [Unlayered Slicer](https://github.com/Unlayered3D/Unlayered-Slicer) for the non-planar slicing engine.
 - [ElegooSlicer](https://github.com/ELEGOO-3D/ElegooSlicer) and Elegoo's open-source elegoo-link SDK
   for how Elegoo printers and the Elegoo cloud talk.
-- [hass-anycubic_cloud](https://github.com/WaresWichall/hass-anycubic_cloud) (Copyright (c) WaresWichall
-  and contributors, GPL-3.0) for the Anycubic Cloud calls and request signing.
 - Resin printing builds on the documented formats and protocols of other open-source projects:
   [UVtools](https://github.com/sn4k3/UVtools) (AGPL-3.0) for the resin file formats,
   [mslicer](https://github.com/connorslade/mslicer) (GPL-3.0) and
