@@ -30,6 +30,7 @@
 #include "GUI_Utils.hpp"
 #include "I18N.hpp"
 #include "VendorSendDialog.hpp"
+#include "DeviceHub/CloudPrinterProvider.hpp"
 #include "Widgets/WebView.hpp"
 #include "libslic3r/AppConfig.hpp"
 #include "libslic3r/PresetBundle.hpp"
@@ -265,8 +266,10 @@ private:
 
     void list_printers(const json& id, const std::string& method)
     {
-        if (m_backend->needs_sign_in() && !m_backend->signed_in() && !m_backend->has_local_printers())
+        if (m_backend->needs_sign_in() && !m_backend->signed_in() && !m_backend->has_local_printers()) {
+            show_unofficial_notice_once(this, m_backend->provider_id());
             m_backend->sign_in(this);
+        }
         auto backend = m_backend;
         auto alive   = m_alive;
         std::thread([this, alive, backend, id, method]() {

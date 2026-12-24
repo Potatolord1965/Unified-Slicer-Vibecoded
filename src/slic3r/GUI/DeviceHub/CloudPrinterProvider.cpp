@@ -9,7 +9,9 @@
 #include <wx/app.h>
 #include <wx/defs.h>
 
+#include "libslic3r/AppConfig.hpp"
 #include "slic3r/GUI/GUI.hpp"
+#include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/MsgDialog.hpp"
 #include "slic3r/GUI/format.hpp"
@@ -44,8 +46,33 @@ std::vector<CloudAccountInfo> CloudPrinterProvider::accounts()
     return out;
 }
 
+void show_unofficial_notice_once(wxWindow* parent, const std::string& provider_id)
+{
+    AppConfig*        config = wxGetApp().app_config;
+    const std::string key    = "unofficial_notice_shown_" + provider_id;
+    if (config == nullptr || provider_id.empty() || config->get_bool(key))
+        return;
+    CloudPrinterProviders::register_builtin();
+    const CloudPrinterProviderPtr provider = CloudPrinterProviders::get(provider_id);
+    if (!provider || !provider->has_account())
+        return;
+    config->set_bool(key, true);
+    const wxString name = provider->display_name();
+    // TRN Shown once before the first sign-in to a printer service. %1% is the service, e.g. "Creality".
+    MessageDialog(parent, format_wxstr(_L("%1% support in Unified Slicer is unofficial and not endorsed by %1%. It may stop working if the service changes."), name),
+                  name, wxOK | wxICON_INFORMATION)
+        .ShowModal();
+}
+
+void CloudPrinterProvider::sign_in(wxWindow* parent)
+{
+    show_unofficial_notice_once(parent, id());
+    login(parent);
+}
+
 void CloudPrinterProvider::add_account(wxWindow* parent)
 {
+    show_unofficial_notice_once(parent, id());
     if (m_account_set)
         m_account_set->add([this, parent] { login(parent); });
     else

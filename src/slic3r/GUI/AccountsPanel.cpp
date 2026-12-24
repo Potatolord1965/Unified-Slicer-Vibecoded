@@ -161,7 +161,7 @@ void AccountsPanel::rebuild()
         row.brand              = p->brand_colour();
         row.signed_in          = [wp] { auto s = wp.lock(); return s && s->is_logged_in(); };
         row.account            = [wp] { auto s = wp.lock(); return s ? s->account_name() : wxString(); };
-        row.sign_in            = [wp](wxWindow* parent) { if (auto s = wp.lock()) s->login(parent); };
+        row.sign_in            = [wp](wxWindow* parent) { if (auto s = wp.lock()) s->sign_in(parent); };
         row.sign_out           = [wp] { if (auto s = wp.lock()) s->sign_out(); };
         row.available          = [wp] { auto s = wp.lock(); return s && s->is_available(); };
         row.unavailable_reason = [wp] { auto s = wp.lock(); return s ? s->unavailable_reason() : wxString(); };
@@ -298,7 +298,7 @@ void AccountsPanel::rebuild()
         row.brand              = p->brand_colour();
         row.signed_in          = [wp] { auto s = wp.lock(); return s && s->is_logged_in(); };
         row.account            = [wp] { auto s = wp.lock(); return s ? s->account_name() : wxString(); };
-        row.sign_in            = [wp](wxWindow* parent) { if (auto s = wp.lock()) s->login(parent); };
+        row.sign_in            = [wp](wxWindow* parent) { if (auto s = wp.lock()) s->sign_in(parent); };
         row.sign_out           = [wp] { if (auto s = wp.lock()) s->sign_out(); };
         row.available          = [wp] { auto s = wp.lock(); return s && s->is_available(); };
         row.unavailable_reason = [wp] { auto s = wp.lock(); return s ? s->unavailable_reason() : wxString(); };

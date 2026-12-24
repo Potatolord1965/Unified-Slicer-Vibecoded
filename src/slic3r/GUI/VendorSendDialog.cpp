@@ -766,7 +766,10 @@ private:
                 load_printers();
             else
                 show_sign_in();
-        } else if (m_backend.sign_in(this)) {
+            return;
+        }
+        show_unofficial_notice_once(this, m_backend.provider_id());
+        if (m_backend.sign_in(this)) {
             update_account();
             load_printers();
         }

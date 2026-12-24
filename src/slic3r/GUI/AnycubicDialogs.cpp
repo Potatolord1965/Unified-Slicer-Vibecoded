@@ -593,8 +593,11 @@ std::vector<AC::Session> anycubic_sessions()
 
 bool choose_anycubic_printer(wxWindow* parent, const wxString& file_name, bool resin, PrintHostUpload& upload)
 {
-    if (anycubic_sessions().empty() && !anycubic_sign_in(parent))
-        return false;
+    if (anycubic_sessions().empty()) {
+        show_unofficial_notice_once(parent, PROVIDER_ID);
+        if (!anycubic_sign_in(parent))
+            return false;
+    }
     AnycubicSendDialog dlg(parent, file_name, resin);
     if (dlg.ShowModal() != wxID_OK)
         return false;
