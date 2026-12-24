@@ -60,7 +60,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-        run: bash scripts/ci_prebuilt_deps.sh fetch "${{ inputs.cache-key }}" "${{ inputs.cache-path }}"
+        run: bash scripts/ci_release_cache.sh fetch "${{ inputs.cache-key }}" "${{ inputs.cache-path }}"
 
       - uses: lukka/get-cmake@16e8153a8b4918849d92aad131befe67a3705daa # v4.5.0 (latest)
         if: steps.prebuilt.outputs.found != 'true'
