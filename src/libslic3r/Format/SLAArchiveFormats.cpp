@@ -287,18 +287,20 @@ SLAPrintEstimate sla_print_estimate(const SLAPrint &print)
 
 const SLAPrintEstimate &SLAPrintEstimateCache::get(const SLAPrint &print)
 {
-    const std::vector<std::string> &keys      = msla_print_settings_keys();
-    const DynamicPrintConfig       &cfg       = print.full_print_config();
-    const size_t                    timestamp = print.step_state_with_timestamp(slapsMergeSlicesAndEval).timestamp;
-    bool                            same      = m_print == &print && m_timestamp == timestamp && m_options.size() == keys.size();
+    const std::vector<std::string> &keys = msla_print_settings_keys();
+    const DynamicPrintConfig       &cfg  = print.full_print_config();
+    // The merge step fills the layers and statistics; rasterizing splits layers by exposure (raster_layers()).
+    const std::array<size_t, 2>     timestamps{print.step_state_with_timestamp(slapsMergeSlicesAndEval).timestamp,
+                                               print.step_state_with_timestamp(slapsRasterize).timestamp};
+    bool same = m_print == &print && m_timestamps == timestamps && m_options.size() == keys.size();
     for (size_t k = 0; same && k < keys.size(); ++k) {
         const ConfigOption *now = cfg.option(keys[k]);
         same = now == nullptr ? m_options[k] == nullptr : m_options[k] != nullptr && *now == *m_options[k];
     }
     if (!same) {
-        m_estimate  = sla_print_estimate(print);
-        m_print     = &print;
-        m_timestamp = timestamp;
+        m_estimate   = sla_print_estimate(print);
+        m_print      = &print;
+        m_timestamps = timestamps;
         m_options.clear();
         for (const std::string &key : keys) {
             const ConfigOption *opt = cfg.option(key);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -139,7 +140,7 @@ SLAPrintEstimate sla_print_estimate(const SLAPrint &print);
 const std::vector<std::string> &msla_print_settings_keys();
 
 // The last sla_print_estimate() of a print, for a view that redraws often. It is computed again when the
-// step that fills the layers and statistics re-ran or a setting the estimate reads changed.
+// steps that fill the layers, statistics and raster layers re-ran or a setting the estimate reads changed.
 class SLAPrintEstimateCache
 {
 public:
@@ -147,7 +148,7 @@ public:
 
 private:
     const SLAPrint                            *m_print     = nullptr;
-    size_t                                     m_timestamp = 0;
+    std::array<size_t, 2>                      m_timestamps{}; // Of slapsMergeSlicesAndEval and slapsRasterize
     std::vector<std::unique_ptr<ConfigOption>> m_options; // By msla_print_settings_keys(), null where unset
     SLAPrintEstimate                           m_estimate;
 };

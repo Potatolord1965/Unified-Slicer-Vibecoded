@@ -165,6 +165,31 @@ TEST_CASE("Objects with their own exposure time print one after another at each 
     CHECK(s.layer_time_s(3) < s.layer_time_s(4));
 }
 
+TEST_CASE("The cached resin estimate counts the layers split by exposure", "[sla_exposure_test]")
+{
+    SLAPrint print;
+    Model    model;
+    print_two_cubes(print, model, slafGOO);
+
+    // Merged but not rasterized yet, as the preview can see it while the background process runs.
+    model.objects.front()->config.set_key_value("exposure_time_override", new ConfigOptionFloat(1.));
+    print.apply(model, print.full_print_config());
+    PrintBase::TaskParams params;
+    params.to_print_step = int(slapsMergeSlicesAndEval);
+    print.set_task(params);
+    print.process();
+    print.finalize();
+    REQUIRE(print.raster_layers().empty());
+    SLAPrintEstimateCache cache;
+    const double          merged = cache.get(print).time_s;
+
+    print.process();
+    REQUIRE_FALSE(print.raster_layers().empty());
+    CHECK(cache.get(print).time_s == sla_print_estimate(print).time_s);
+    // Each split layer exposes and lifts twice.
+    CHECK(cache.get(print).time_s > merged);
+}
+
 TEST_CASE("A print file with one exposure time prints every object at the material's", "[sla_exposure_test]")
 {
     SLAPrint print;
