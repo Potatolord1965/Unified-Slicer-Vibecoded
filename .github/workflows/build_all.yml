@@ -117,8 +117,8 @@ jobs:
           && '[{"arch":"","os":"orca-lnx-server"}]'
           || github.event_name == 'pull_request' && '[{"arch":"","os":"ubuntu-24.04"}]'
           || '[{"arch":"","os":"ubuntu-24.04"},{"arch":"aarch64","os":"ubuntu-24.04-arm"}]') }}
-    # contents: write lets Build OrcaSlicer store the deps as release assets
-    # (scripts/ci_prebuilt_deps.sh); actions: write lets it prune old compiler caches.
+    # contents: write lets Build OrcaSlicer store the deps and compiler cache
+    # as release assets (scripts/ci_release_cache.sh); actions as on Windows.
     permissions:
       actions: write
       contents: write

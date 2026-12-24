@@ -85,14 +85,14 @@ jobs:
           key: ${{ steps.changes.outputs.deps-key }}
 
       # Build OrcaSlicer stores each deps tree as release assets
-      # (scripts/ci_prebuilt_deps.sh), which outlive the cache entry.
+      # (scripts/ci_release_cache.sh), which outlive the cache entry.
       - name: Download prebuilt deps
         id: prebuilt
         if: steps.changes.outputs.cpp == 'true' && steps.deps_cache.outputs.cache-hit != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-        run: bash scripts/ci_prebuilt_deps.sh fetch "${{ steps.changes.outputs.deps-key }}" deps/build/OrcaSlicer_dep
+        run: bash scripts/ci_release_cache.sh fetch "${{ steps.changes.outputs.deps-key }}" deps/build/OrcaSlicer_dep
 
       - name: Look for a build to wait for
         id: wait_check
