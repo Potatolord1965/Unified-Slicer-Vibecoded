@@ -52,7 +52,7 @@ jobs:
           key: ${{ inputs.cache-key }}
           fail-on-cache-miss: true
 
-      # Stores the deps as release assets once per key (scripts/ci_prebuilt_deps.sh),
+      # Stores the deps as release assets once per key (scripts/ci_release_cache.sh),
       # so Build Deps downloads them after the cache entry is evicted. Runs before
       # the build, which needs the disk space. Only main and release branches
       # publish: main and releases link whatever is stored, so a pull request's
@@ -65,7 +65,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-        run: bash scripts/ci_prebuilt_deps.sh publish "${{ inputs.cache-key }}" "${{ inputs.cache-path }}"
+        run: bash scripts/ci_release_cache.sh publish "${{ inputs.cache-key }}" "${{ inputs.cache-path }}"
 
       - uses: lukka/get-cmake@16e8153a8b4918849d92aad131befe67a3705daa # v4.5.0 (latest)
         with:
@@ -73,22 +73,24 @@ jobs:
           useLocalCache: true         # <--= Use the local cache (default is 'false').
           useCloudCache: true
 
-      # Compiler cache. Pushes save it, so main keeps it warm; pull requests
-      # restore it and discard what they compiled. Objects are keyed on the
-      # preprocessed source, the compiler and the flags, so a leg only ever
-      # hits its own entries. A failed install costs the caching, not the build.
+      # Compiler cache, kept as assets of the ci-ccache release
+      # (scripts/ci_release_cache.sh): the 10 GB actions cache evicted it,
+      # after which a build recompiled everything. Pushes save each leg's
+      # cache, so main keeps it warm. A pull request saves its own, so its
+      # next push starts from it, and starts from main's before that. Objects
+      # are keyed on the preprocessed source, the compiler and the flags, so a
+      # leg only ever hits its own entries. A failed install costs the
+      # caching, not the build.
       - name: Name the compiler cache leg
         if: ${{ !inputs.macos-combine-only }}
         shell: bash
         run: |
           leg="${{ runner.os }}-${{ inputs.arch || 'amd64' }}${{ runner.os == 'Windows' && format('-{0}', inputs.compiler) || '' }}"
           echo "CCACHE_LEG=$leg" >> "$GITHUB_ENV"
-          echo "CCACHE_ENTRY=ccache-$leg-${{ github.run_id }}-${{ github.run_attempt }}" >> "$GITHUB_ENV"
+          pr="${{ github.event.pull_request.number }}"
+          echo "CCACHE_SAVE_LEG=ccache-${pr:+pr$pr-}$leg" >> "$GITHUB_ENV"
 
-      # The action only installs and configures ccache. Restore and save go
-      # through actions/cache with one path string, since the cache service
-      # only matches entries saved under the identical path and the action
-      # spells it differently on Windows.
+      # The action only installs and configures ccache, in .ccache.
       - name: Compiler cache
         id: ccache
         if: ${{ !inputs.macos-combine-only }}
@@ -105,11 +107,13 @@ jobs:
       - name: Restore compiler cache
         id: ccache_restore
         if: ${{ steps.ccache.outcome == 'success' }}
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ github.workspace }}/.ccache
-          key: ${{ env.CCACHE_ENTRY }}
-          restore-keys: ccache-${{ env.CCACHE_LEG }}-
+        working-directory: ${{ github.workspace }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ci-ccache
+        run: bash scripts/ci_release_cache.sh fetch-newest .ccache "$CCACHE_SAVE_LEG" "ccache-$CCACHE_LEG"
 
       - name: Enable compiler cache
         if: ${{ steps.ccache.outcome == 'success' }}
@@ -882,38 +886,21 @@ jobs:
           ccache --evict-older-than 7d
           ccache -s -v || ccache -s
 
-      # Entries are immutable, so the new one is saved first and the older
-      # ones for this leg on this ref are dropped afterwards: a failed save
-      # leaves the previous entry in place. A cancelled or failed build saves
-      # too, since what it compiled is still valid; a restore that did not
-      # finish does not, since the directory may be a truncated copy.
+      # A cancelled or failed build saves too, since what it compiled is still
+      # valid. Each leg keeps its two newest entries, so a job still
+      # downloading the older one isn't cut off; a pull request's entries go a
+      # week after they were saved. The entries are compressed already.
       - name: Save compiler cache
-        id: ccache_save
-        if: ${{ always() && steps.ccache_restore.outcome == 'success' && github.event_name != 'pull_request' }}
-        uses: actions/cache/save@v6
-        with:
-          path: ${{ github.workspace }}/.ccache
-          key: ${{ env.CCACHE_ENTRY }}
-
-      - name: Drop older compiler cache entries
-        if: ${{ always() && steps.ccache_save.outcome == 'success' }}
-        # A read-only token (fork PRs) cannot delete; that only costs storage.
-        # Older means a lower run id, so two runs finishing close together keep
-        # the newer entry whichever of them cleans up last.
+        if: ${{ always() && steps.ccache_restore.outcome == 'success' }}
         continue-on-error: true
+        working-directory: ${{ github.workspace }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          # The save step reports success even when its tar failed, so keep
-          # the older entries unless the new one is listed.
-          if ! gh cache list --ref "$GITHUB_REF" --key "$CCACHE_ENTRY" --json key \
-              | jq -e --arg entry "$CCACHE_ENTRY" 'any(.[]; .key == $entry)' > /dev/null; then
-            echo "$CCACHE_ENTRY was not saved; keeping the older entries."
-            exit 0
-          fi
-          gh cache list --ref "$GITHUB_REF" --key "ccache-$CCACHE_LEG-" --limit 100 --json id,key \
-            | jq -r --arg prefix "ccache-$CCACHE_LEG-" --argjson run "$GITHUB_RUN_ID" \
-                '.[] | select((.key | ltrimstr($prefix) | split("-")[0] | tonumber?) < $run) | .id' \
-            | tr -d '\r' \
-            | while read -r id; do gh cache delete "$id"; done
+          REPO: ${{ github.repository }}
+          TAG: ci-ccache
+          KEEP: 2
+          LEVEL: 1
+          STALE_PREFIX: ccache-pr
+          STALE_DAYS: 7
+        run: bash scripts/ci_release_cache.sh publish "$CCACHE_SAVE_LEG-${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}" .ccache
