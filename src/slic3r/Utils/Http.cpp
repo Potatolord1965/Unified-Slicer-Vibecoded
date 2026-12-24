@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <boost/algorithm/string/predicate.hpp>
 #include <boost/filesystem/operations.hpp>
 #include <cassert>
 #include <cctype>
@@ -691,6 +692,15 @@ Http& Http::tls_verify(bool enable)
 		::curl_easy_setopt(p->curl, CURLOPT_SSL_VERIFYPEER, enable ? 1L : 0L);
 		::curl_easy_setopt(p->curl, CURLOPT_SSL_VERIFYHOST, enable ? 2L : 0L);
 		::curl_easy_setopt(p->curl, CURLOPT_SSL_OPTIONS, CURLSSLOPT_NATIVE_CA);
+		// A verified https request is not followed to plain http (http_perform follows redirects),
+		// which would hand its answer, or the file it downloads, to an unverified server.
+		if (enable && boost::algorithm::istarts_with(p->url, "https://")) {
+#if LIBCURL_VERSION_NUM >= 0x075500 // 7.85.0 deprecates CURLOPT_REDIR_PROTOCOLS
+			::curl_easy_setopt(p->curl, CURLOPT_REDIR_PROTOCOLS_STR, "https");
+#else
+			::curl_easy_setopt(p->curl, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTPS);
+#endif
+		}
 	}
 	return *this;
 }
