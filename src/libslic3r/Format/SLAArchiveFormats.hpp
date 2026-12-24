@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "libslic3r/Config.hpp"
 #include "libslic3r/GCode/ThumbnailData.hpp"
 
 #include "libslic3r/PrintConfig.hpp"

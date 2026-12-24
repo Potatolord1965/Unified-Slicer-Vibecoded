@@ -1,6 +1,7 @@
 #include "OtherSlicerImportDialog.hpp"
 
 #include <algorithm>
+#include <exception>
 #include <functional>
 #include <map>
 #include <memory>
@@ -13,6 +14,7 @@
 #include <boost/filesystem.hpp>
 #include <boost/log/trivial.hpp>
 
+#include <wx/app.h>
 #include <wx/button.h>
 #include <wx/checkbox.h>
 #include <wx/sizer.h>
@@ -23,6 +25,7 @@
 
 #include "libslic3r_version.h"
 #include "libslic3r/AppConfig.hpp"
+#include "libslic3r/OtherSlicerImport.hpp"
 #include "libslic3r/Preset.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/Semver.hpp"
