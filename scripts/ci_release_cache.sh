@@ -216,8 +216,9 @@ publish() {
   fi
   rm -rf "$work"
   mkdir -p "$work"
-  # Through files, not a pipe, as in unpack.
-  tar -cf "$work/archive.tar" "$path" && zstd -T0 -"$LEVEL" -q --rm "$work/archive.tar" -o "$work/archive.tar.zst" || return 1
+  # A pipe here measured faster than going through a file on Windows (1.4 vs
+  # 2.5 minutes for the compiler cache), unlike unpacking.
+  tar -cf - "$path" | zstd -T0 -"$LEVEL" -q -o "$work/archive.tar.zst" || return 1
   local sum
   sum=$(sha256 "$work/archive.tar.zst" | cut -c1-12)
   (cd "$work" && split -b "$PART_SIZE" -a 2 archive.tar.zst "$key.$sum.tar.zst." && rm archive.tar.zst \
