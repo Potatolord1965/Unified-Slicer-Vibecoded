@@ -429,6 +429,15 @@ TEST_CASE("Anti-aliasing settings shape the display raster", "[sla_archive]")
     cfg.sla_image_blur.value     = 2;
     const std::vector<uint8_t> blurred = draw_display_raster(cfg, triangle);
     CHECK(std::count_if(blurred.begin(), blurred.end(), is_gray) > std::count_if(aa.begin(), aa.end(), is_gray));
+
+    // The filtered raster gives the image apply_raster_filter() makes of the drawn one.
+    cfg.sla_min_grey_level.value = 90;
+    for (int blur : {0, 1, 3}) {
+        cfg.sla_image_blur.value = blur;
+        std::vector<uint8_t> expected = aa;
+        sla::apply_raster_filter(expected.data(), 20, 20, sla_raster_filter(cfg));
+        CHECK(draw_display_raster(cfg, triangle) == expected);
+    }
 }
 
 TEST_CASE("Resin print files get their format's extension", "[sla_archive]")
@@ -883,6 +892,16 @@ TEST_CASE("Resin print estimate times MSLA layers by their motion", "[sla_archiv
     CHECK(std::abs(goo.volume_ml - 0.2) < 0.02);
     CHECK(std::abs(goo.weight_g - goo.volume_ml * 1.1) < 1e-3);
     CHECK(std::abs(goo.cost - goo.volume_ml * 0.03) < 1e-4);
+
+    // The cached estimate follows a price change, which re-runs no step.
+    SLAPrintEstimateCache cache;
+    CHECK(cache.get(print).cost == goo.cost);
+    config.set_key_value("bottle_cost", new ConfigOptionFloat(60.));
+    print.apply(model, config);
+    print.process();
+    CHECK(cache.get(print).cost == sla_print_estimate(print).cost);
+    CHECK(std::abs(cache.get(print).cost - 2. * goo.cost) < 1e-4);
+    CHECK(cache.get(print).time_s == goo.time_s);
 
     // SL1 tilts instead of lifting, so it keeps the engine's own estimate.
     config.set_key_value("sla_archive_format", new ConfigOptionEnum<SLAArchiveFormat>(slafSL1));

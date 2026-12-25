@@ -275,6 +275,10 @@ TEST_CASE("Files that aren't Lychee exports are refused", "[ResinProfileImport]"
     const std::vector<std::uint8_t> plain = json::to_msgpack(json::array({lychee_resin()}));
     CHECK(read_lychee(std::string(plain.begin(), plain.end())).error != Error::None);
     CHECK(read_lychee(lychee_file(json::array({json{{"name", "x"}}}))).error == Error::NoResins);
+    // Arrays nested deeper than the stack holds (0x91: an array of one), ending in nil.
+    std::string nested(1000000, char(0x91));
+    nested += char(0xC0);
+    CHECK(read_lychee(lychee_obfuscate(nested)).error == Error::NotLychee);
 }
 
 TEST_CASE("Resin profile files are read by their extension", "[ResinProfileImport]")

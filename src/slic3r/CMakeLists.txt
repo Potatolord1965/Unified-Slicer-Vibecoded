@@ -20,8 +20,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/Widgets/FilamentLoad.hpp
     GUI/AboutDialog.cpp
     GUI/AboutDialog.hpp
-    GUI/AnycubicDialogs.cpp
-    GUI/AnycubicDialogs.hpp
+    GUI/AnycubicHandoffDialog.cpp
+    GUI/AnycubicHandoffDialog.hpp
     GUI/AnimatedTexture.cpp
     GUI/AnimatedTexture.hpp
     GUI/AmsMappingPopup.cpp
@@ -861,10 +861,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/FlashAir.hpp
     Utils/HalotLink.cpp
     Utils/HalotLink.hpp
-    Utils/AnycubicCloud.cpp
-    Utils/AnycubicCloud.hpp
-    Utils/AnycubicCloudHost.cpp
-    Utils/AnycubicCloudHost.hpp
+    Utils/AnycubicHandoff.cpp
+    Utils/AnycubicHandoff.hpp
     Utils/Flashforge.cpp
     Utils/Flashforge.hpp
     Utils/FontConfigHelp.cpp

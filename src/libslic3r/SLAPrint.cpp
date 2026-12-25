@@ -735,9 +735,10 @@ bool SLAPrint::set_plate_origin(const Vec3d &origin)
     std::scoped_lock<std::mutex> lock(this->state_mutex());
     if (origin == m_plate_origin)
         return false;
+    // The layers are merged in the plate's coordinates. Invalidate first, which stops the step that reads the origin.
+    const bool invalidated = this->invalidate_step(slapsMergeSlicesAndEval);
     m_plate_origin = origin;
-    // The layers are merged in the plate's coordinates.
-    return this->invalidate_step(slapsMergeSlicesAndEval);
+    return invalidated;
 }
 
 bool SLAPrint::invalidate_step(SLAPrintStep step)
@@ -943,8 +944,9 @@ bool SLAPrint::invalidate_state_by_config_options(const std::vector<t_config_opt
 
     for (const t_config_option_key &opt_key : opt_keys) {
         if (opt_key == "bottom_layer_count") {
-            // The bottom layers are never split by exposure time (SLAPrint::raster_layers()).
-            steps.emplace_back(slapsRasterize);
+            // The bottom layers are never split by exposure time (SLAPrint::Steps::split_layers_by_exposure(),
+            // which runs in this step).
+            steps.emplace_back(slapsMergeSlicesAndEval);
         } else if (steps_rasterize.find(opt_key) != steps_rasterize.end()) {
             // These options only affect the final rasterization, or they are just notes without influence on the output,
             // so there is nothing to invalidate.
@@ -1138,28 +1140,31 @@ bool SLAPrint::update_layer_tops()
     }
 
     bool invalidated = false;
+    // Invalidate before changing the data: invalidate_step() stops the background step that reads it.
     if (tops != m_layer_tops) {
-        m_layer_tops = std::move(tops);
         // Every object is sliced on the shared layers.
         for (SLAPrintObject *po : m_objects)
             invalidated |= po->invalidate_step(slaposObjectSlice);
+        m_layer_tops = std::move(tops);
     }
     // A format that hands the models on (PreForm) leaves the layers to the program that slices them.
     const bool unsupported = variable && !supported && m_printer && m_printer->rasterizes();
     if (unsupported != m_layer_heights_unsupported) {
-        m_layer_heights_unsupported = unsupported;
         // The step that warns about it.
         invalidated |= this->invalidate_step(slapsMergeSlicesAndEval);
+        m_layer_heights_unsupported = unsupported;
     }
     return invalidated;
 }
 
 // The layer height the profile asks for at the model's Z: interpolated between its points, as FFF slicing does.
-static double profile_layer_height(const std::vector<double> &profile, double z)
+// cursor is where the previous call stopped, for a z no lower than this one: the search resumes there.
+static double profile_layer_height(const std::vector<double> &profile, double z, size_t &cursor)
 {
-    size_t i = 0;
+    size_t i = cursor;
     while (i + 2 < profile.size() && profile[i + 2] <= z)
         i += 2;
+    cursor = i;
     if (i + 2 >= profile.size() || z <= profile[i])
         return profile[i + 1];
     return lerp(profile[i + 1], profile[i + 3], (z - profile[i]) / (profile[i + 2] - profile[i]));
@@ -1178,15 +1183,18 @@ std::vector<coord_t> sla_variable_layer_tops(double first_layer, double layer_he
     const coord_t end = scaled(top);
 
     std::vector<coord_t> tops{scaled(first_layer)};
+    // Each object's place in its profile. The layers go up, so a search never has to go back.
+    std::vector<size_t> cursors(objects.size(), 0);
     while (tops.back() < end) {
         const double z      = unscaled(tops.back());
         double       height = std::numeric_limits<double>::max();
-        for (const SLALayerHeightObject &o : objects) {
+        for (size_t idx = 0; idx < objects.size(); ++idx) {
+            const SLALayerHeightObject &o = objects[idx];
             if (z < o.bottom - EPSILON || z >= o.bottom + o.height || o.height <= 0.)
                 continue;
             const bool has_profile = o.profile.size() >= 2 && o.profile.size() % 2 == 0 && o.profile[o.profile.size() - 2] > 0.;
             const double wanted = has_profile ?
-                std::clamp(profile_layer_height(o.profile, (z - o.bottom) / o.height * o.profile[o.profile.size() - 2]),
+                std::clamp(profile_layer_height(o.profile, (z - o.bottom) / o.height * o.profile[o.profile.size() - 2], cursors[idx]),
                            min_height, max_height) :
                 layer_height;
             height = std::min(height, wanted);

@@ -1,6 +1,7 @@
 #ifndef slic3r_Http_App_hpp_
 #define slic3r_Http_App_hpp_
 
+#include <boost/asio/ip/address_v4.hpp>
 #include <boost/asio/ip/basic_endpoint.hpp>
 #include <functional>
 #include <boost/asio/io_context.hpp>
@@ -141,7 +142,9 @@ private:
         boost::asio::ip::tcp::acceptor     acceptor;
         std::set<std::shared_ptr<session>> sessions;
 
-        IOServer(HttpServer& server) : server(server), acceptor(io_service, {boost::asio::ip::tcp::v4(), server.port}) {}
+        // Loopback only: every sign-in redirect goes to localhost/127.0.0.1, and other hosts on the
+        // network must not be able to hand the app a code or token of their own.
+        IOServer(HttpServer& server) : server(server), acceptor(io_service, boost::asio::ip::tcp::endpoint(boost::asio::ip::address_v4::loopback(), server.port)) {}
 
         void do_accept();
 

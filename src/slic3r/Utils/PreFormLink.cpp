@@ -31,6 +31,10 @@ PreFormLink::PreFormLink(DynamicPrintConfig *config) : m_printer(config->opt_str
 
 fs::path PreFormLink::find_preform()
 {
+#if !defined(_WIN32) && !defined(__APPLE__)
+    // PreForm has no Linux version and upload() can't start it here, so a configured path doesn't count.
+    return {};
+#else
     boost::system::error_code ec;
     if (GUI::wxGetApp().app_config != nullptr) {
         const fs::path configured(GUI::into_path(GUI::from_u8(GUI::wxGetApp().app_config->get("preform_path"))));
@@ -50,6 +54,7 @@ fs::path PreFormLink::find_preform()
         return app;
 #endif
     return {};
+#endif
 }
 
 bool PreFormLink::test(wxString &msg) const

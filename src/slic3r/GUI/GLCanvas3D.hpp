@@ -14,6 +14,7 @@
 #include "libslic3r/BoundingBox.hpp"
 #include <array>
 #include "libslic3r/Config.hpp"
+#include "libslic3r/Format/SLAArchiveFormats.hpp"
 #include "libslic3r/Polygon.hpp"
 #include "libslic3r/Technologies.hpp"
 #include "libslic3r/Model.hpp"
@@ -772,6 +773,8 @@ private:
     bool m_initialized;
     //BBS: add flag to controll rendering
     bool m_render_preview{ true };
+    // What the resin print info box shows, kept between frames.
+    mutable SLAPrintEstimateCache m_sla_print_estimate;
     bool m_enable_render { true };
     bool m_apply_zoom_to_volumes_filter;
     bool m_picking_enabled;

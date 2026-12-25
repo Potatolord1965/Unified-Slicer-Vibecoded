@@ -778,7 +778,8 @@ void GLCanvas3D::LayersEditing::render_volumes(const GLCanvas3D& canvas, const G
         if (!glvolume->is_active || glvolume->composite_id.object_id != this->last_object_id || glvolume->is_modifier)
             continue;
 
-        shader->set_uniform("volume_world_matrix", glvolume->world_matrix());
+        // The profile is in object z: leave out the resin support elevation (zero for FFF) the volume is drawn raised by.
+        shader->set_uniform("volume_world_matrix", Geometry::translation_transform(-glvolume->get_sla_shift_z() * Vec3d::UnitZ()) * glvolume->world_matrix());
         shader->set_uniform("object_max_z", 0.0f);
         const Transform3d& view_matrix = camera.get_view_matrix();
         const Transform3d model_matrix = glvolume->world_matrix();
@@ -12738,7 +12739,7 @@ void GLCanvas3D::_render_sla_print_info() const
     if (print->printer_config().sla_archive_format.value == slafPreForm)
         return;
 
-    const SLAPrintEstimate estimate = sla_print_estimate(*print);
+    const SLAPrintEstimate &estimate = m_sla_print_estimate.get(*print);
     ImGuiWrapper          *imgui    = wxGetApp().imgui();
     // Where the FDM legend sits: top right, left of the layer slider, clear of the plate list on the left.
     const float scale = m_gcode_viewer.get_scale();

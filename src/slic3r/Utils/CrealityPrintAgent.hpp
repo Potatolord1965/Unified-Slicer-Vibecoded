@@ -80,6 +80,14 @@ public:
                                              const std::string&      vendor,
                                              const std::string&      brand_name,
                                              const std::string&      base_type);
+
+private:
+    // Moonraker's G-code first, as for any Klipper printer; when that fails (K2 firmware answers
+    // /printer/gcode/script with 501) the port-9999 WebSocket command Creality Print sends.
+    int  pause_print(const std::string& dev_id) override;
+    int  resume_print(const std::string& dev_id) override;
+    int  cancel_print(const std::string& dev_id) override;
+    void control_print(const std::string& dev_id, const std::string& gcode, const std::string& key, int value);
 };
 
 } // namespace Slic3r

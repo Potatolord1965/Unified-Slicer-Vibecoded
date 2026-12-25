@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -8,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "libslic3r/Config.hpp"
 #include "libslic3r/GCode/ThumbnailData.hpp"
 
 #include "libslic3r/PrintConfig.hpp"
@@ -135,6 +137,23 @@ struct SLAPrintEstimate
 
 SLAPrintEstimate sla_print_estimate(const SLAPrint &print);
 
+// The full_print_config() keys msla_print_settings() reads.
+const std::vector<std::string> &msla_print_settings_keys();
+
+// The last sla_print_estimate() of a print, for a view that redraws often. It is computed again when the
+// steps that fill the layers, statistics and raster layers re-ran or a setting the estimate reads changed.
+class SLAPrintEstimateCache
+{
+public:
+    const SLAPrintEstimate &get(const SLAPrint &print);
+
+private:
+    const SLAPrint                            *m_print     = nullptr;
+    std::array<size_t, 2>                      m_timestamps{}; // Of slapsMergeSlicesAndEval and slapsRasterize
+    std::vector<std::unique_ptr<ConfigOption>> m_options; // By msla_print_settings_keys(), null where unset
+    SLAPrintEstimate                           m_estimate;
+};
+
 // A byte buffer for the binary MSLA formats, which differ in byte order.
 class MSLABuffer
 {
@@ -162,6 +181,17 @@ public:
         bytes(text.data(), n);
         m_data.insert(m_data.end(), size - n, 0);
     }
+    // Makes room for the layers that follow and their records (up to 256 bytes each, plus the file's tail), so that
+    // writing them doesn't regrow the buffer, which is about as large as the file.
+    void reserve_layers(const std::vector<sla::EncodedRaster> &layers)
+    {
+        size_t size = m_data.size() + layers.size() * 256 + 4096;
+        for (const sla::EncodedRaster &layer : layers)
+            size += layer.size();
+        m_data.reserve(size);
+    }
+    // The buffer from offset on, which must already be in it, to change in place.
+    uint8_t *bytes_at(size_t offset) { return m_data.data() + offset; }
     // Overwrites the bytes at offset, which must already be in the buffer.
     void set_bytes(size_t offset, const std::vector<uint8_t> &data) { std::copy(data.begin(), data.end(), m_data.begin() + offset); }
     void set_u32(size_t offset, uint32_t v)

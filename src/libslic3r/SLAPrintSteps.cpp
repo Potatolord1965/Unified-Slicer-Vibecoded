@@ -1214,6 +1214,11 @@ void SLAPrint::Steps::merge_slices_and_eval_stats() {
 
     warn_close_parts();
 
+    // Split here rather than in rasterize(): the preview reads raster_layers() once this step is done
+    // (sla_print_estimate()), so the vector must not change while rasterization runs.
+    if (m_print->m_printer && m_print->m_printer->rasterizes())
+        split_layers_by_exposure();
+
     report_status(-2, "", SlicingStatus::RELOAD_SLA_PREVIEW);
 }
 
@@ -1236,38 +1241,55 @@ void SLAPrint::Steps::split_layers_by_exposure()
 
     const float  material_s = float(m_print->m_material_config.exposure_time.getFloat());
     const size_t bottom     = size_t(std::max(m_print->m_material_config.bottom_layer_count.getInt(), 0));
-    out.reserve(input.size());
-    for (size_t i = 0; i < input.size(); ++i) {
+    const Point  origin     = m_print->plate_origin_scaled();
+    // Each print layer's raster layers, computed in parallel, then joined in layer order.
+    std::vector<std::vector<RasterLayer>> per_layer(input.size());
+    sla::ccr::for_each(size_t(0), input.size(), [&](size_t i) {
+        if (canceled())
+            return;
+        std::vector<RasterLayer> &layer_out = per_layer[i];
         // The bottom layers all print at the bottom exposure time.
         if (i < bottom) {
-            out.push_back({i, 0.f, {}});
-            continue;
+            layer_out.push_back({i, 0.f, {}});
+            return;
         }
         // The layer's areas by the exposure time of their object, 0 for the material's.
+        // A time with no areas gets no entry: an empty RasterLayer::slices exposes the whole print layer.
         std::map<float, ExPolygons> by_time;
         for (const SliceRecord &record : input[i].slices()) {
-            ExPolygons &areas = by_time[own_time(*record.print_obj())];
-            append(areas, get_all_polygons(record, soModel, m_print->plate_origin_scaled()));
-            append(areas, get_all_polygons(record, soSupport, m_print->plate_origin_scaled()));
+            ExPolygons record_areas = get_all_polygons(record, soModel, origin);
+            append(record_areas, get_all_polygons(record, soSupport, origin));
+            if (!record_areas.empty())
+                append(by_time[own_time(*record.print_obj())], std::move(record_areas));
         }
         if (by_time.size() < 2) {
-            out.push_back({i, by_time.empty() ? 0.f : by_time.begin()->first, {}});
-            continue;
+            layer_out.push_back({i, by_time.empty() ? 0.f : by_time.begin()->first, {}});
+            return;
         }
         // Shortest first, one layer per time at this height.
         std::vector<std::pair<float, ExPolygons>> times(std::make_move_iterator(by_time.begin()), std::make_move_iterator(by_time.end()));
         auto seconds = [material_s](float own) { return own > 0.f ? own : material_s; };
         std::stable_sort(times.begin(), times.end(), [&seconds](const auto &a, const auto &b) { return seconds(a.first) < seconds(b.first); });
         for (auto &[own, areas] : times)
-            out.push_back({i, own, union_ex(areas)});
-    }
+            if (ExPolygons merged = union_ex(areas); !merged.empty())
+                layer_out.push_back({i, own, std::move(merged)});
+        // Keep one layer at this height if every group merged to nothing (degenerate areas only).
+        if (layer_out.empty())
+            layer_out.push_back({i, times.front().first, {}});
+    });
+    throw_if_canceled();
+
+    size_t count = 0;
+    for (const std::vector<RasterLayer> &layer : per_layer)
+        count += layer.size();
+    out.reserve(count);
+    for (std::vector<RasterLayer> &layer : per_layer)
+        std::move(layer.begin(), layer.end(), std::back_inserter(out));
 }
 
 void SLAPrint::Steps::rasterize()
 {
     if(canceled() || !m_print->m_printer || !m_print->m_printer->rasterizes()) return;
-
-    split_layers_by_exposure();
 
     // coefficient to map the rasterization state (0-99) to the allocated
     // portion (slot) of the process state

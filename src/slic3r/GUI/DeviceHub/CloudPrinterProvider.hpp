@@ -93,6 +93,8 @@ public:
     virtual wxString account_name() const { return {}; }
     virtual void     login(wxWindow* parent) = 0;
     virtual void     logout() = 0;
+    // login() from the user interface, after show_unofficial_notice_once().
+    void             sign_in(wxWindow* parent);
 
     // Several accounts at once. A provider that supports it creates m_account_set; login() and
     // logout() then act on the active account, and the user interface goes through these instead.
@@ -146,6 +148,11 @@ protected:
 };
 
 using CloudPrinterProviderPtr = std::shared_ptr<CloudPrinterProvider>;
+
+// Before the first sign-in to a provider's account: tells the user, once per provider, that its
+// support is unofficial. Only an OK button; the sign-in goes on either way. Does nothing for an
+// unknown id or a provider without an account.
+void show_unofficial_notice_once(wxWindow* parent, const std::string& provider_id);
 
 // Registry of the providers the Device tab shows.
 class CloudPrinterProviders

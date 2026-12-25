@@ -976,6 +976,9 @@ void WebViewPanel::SendAllProjects()
             if (home == nullptr || request != home->m_projects_request)
                 return;
             json list = json::array();
+            home->m_listed_projects.clear();
+            for (const ProjectLibrary::Project& project : projects)
+                home->m_listed_projects.insert(project.path);
             for (const ProjectLibrary::Project& project : projects)
                 list.push_back({{"path", project.path},
                                 {"project_name", boost::filesystem::path(project.path).filename().string()},
@@ -993,8 +996,17 @@ void WebViewPanel::SendAllProjects()
     }).detach();
 }
 
+bool WebViewPanel::is_listed_project(const std::string& path) const
+{
+    if (m_listed_projects.count(path) > 0)
+        return true;
+    const std::vector<std::string> recent = wxGetApp().app_config->get_recent_projects();
+    return std::any_of(recent.begin(), recent.end(), [&path](const std::string& p) { return ProjectLibrary::same_path(p, path); });
+}
+
 void WebViewPanel::SendProjectThumbnails(std::vector<std::string> paths)
 {
+    paths.erase(std::remove_if(paths.begin(), paths.end(), [this](const std::string& path) { return !is_listed_project(path); }), paths.end());
     // The page asks for the cards in view; this bounds a single answer.
     constexpr size_t max_batch = 64;
     if (paths.size() > max_batch)
@@ -1074,6 +1086,10 @@ bool WebViewPanel::relocate_project(const std::string& from, const boost::filesy
 
 void WebViewPanel::RenameProject(const std::string& path, std::string name)
 {
+    if (!is_listed_project(path)) {
+        BOOST_LOG_TRIVIAL(warning) << "home page: not renaming a file that is not a listed project";
+        return;
+    }
     boost::algorithm::trim(name);
     if (boost::algorithm::iends_with(name, ".3mf"))
         name.resize(name.size() - 4);
@@ -1091,6 +1107,10 @@ void WebViewPanel::RenameProject(const std::string& path, std::string name)
 
 void WebViewPanel::MoveProject(const std::string& path)
 {
+    if (!is_listed_project(path)) {
+        BOOST_LOG_TRIVIAL(warning) << "home page: not moving a file that is not a listed project";
+        return;
+    }
     const boost::filesystem::path source(path);
     wxDirDialog dialog(this, _L("Move the project to"), from_u8(source.parent_path().string()), wxDD_DEFAULT_STYLE | wxDD_DIR_MUST_EXIST);
     if (dialog.ShowModal() != wxID_OK)

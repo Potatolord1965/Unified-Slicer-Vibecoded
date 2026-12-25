@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cctype>
 #include <cmath>
 #include <utility>
@@ -169,11 +170,30 @@ sla::RasterFilter sla_raster_filter(const SLAPrinterConfig &cfg)
     return filter;
 }
 
+const std::vector<std::string> &msla_print_settings_keys()
+{
+    static const std::vector<std::string> keys{
+        "display_pixels_x", "display_pixels_y", "display_width", "display_height", "display_orientation", "printable_height",
+        "layer_height", "initial_layer_height", "exposure_time", "initial_exposure_time", "bottom_layer_count",
+        "lift_distance", "lift_speed", "bottom_lift_distance", "bottom_lift_speed", "retract_speed",
+        "wait_before_exposure", "wait_after_exposure", "wait_after_lift", "lift_distance2", "lift_speed2",
+        "bottom_lift_distance2", "bottom_lift_speed2", "retract_distance2", "retract_speed2", "bottle_volume",
+        "bottle_weight", "material_density", "bottle_cost", "sla_archive_format"};
+    return keys;
+}
+
+[[maybe_unused]] static bool is_msla_print_settings_key(const char *key)
+{
+    const std::vector<std::string> &keys = msla_print_settings_keys();
+    return std::find(keys.begin(), keys.end(), key) != keys.end();
+}
+
 MSLAPrintSettings msla_print_settings(const SLAPrint &print, size_t layer_count)
 {
     const DynamicPrintConfig &cfg = print.full_print_config();
-    auto f = [&cfg](const char *key) { return cfg.has(key) ? float(cfg.option(key)->getFloat()) : 0.f; };
-    auto i = [&cfg](const char *key) { return cfg.has(key) ? cfg.option(key)->getInt() : 0; };
+    // SLAPrintEstimateCache only notices changes to the listed keys.
+    auto f = [&cfg](const char *key) { assert(is_msla_print_settings_key(key)); return cfg.has(key) ? float(cfg.option(key)->getFloat()) : 0.f; };
+    auto i = [&cfg](const char *key) { assert(is_msla_print_settings_key(key)); return cfg.has(key) ? cfg.option(key)->getInt() : 0; };
 
     MSLAPrintSettings s;
     s.res_x             = uint32_t(std::max(i("display_pixels_x"), 0));
@@ -263,6 +283,31 @@ SLAPrintEstimate sla_print_estimate(const SLAPrint &print)
     e.weight_g  = s.weight_g;
     e.cost      = s.cost;
     return e;
+}
+
+const SLAPrintEstimate &SLAPrintEstimateCache::get(const SLAPrint &print)
+{
+    const std::vector<std::string> &keys = msla_print_settings_keys();
+    const DynamicPrintConfig       &cfg  = print.full_print_config();
+    // The merge step fills the layers and statistics; rasterizing splits layers by exposure (raster_layers()).
+    const std::array<size_t, 2>     timestamps{print.step_state_with_timestamp(slapsMergeSlicesAndEval).timestamp,
+                                               print.step_state_with_timestamp(slapsRasterize).timestamp};
+    bool same = m_print == &print && m_timestamps == timestamps && m_options.size() == keys.size();
+    for (size_t k = 0; same && k < keys.size(); ++k) {
+        const ConfigOption *now = cfg.option(keys[k]);
+        same = now == nullptr ? m_options[k] == nullptr : m_options[k] != nullptr && *now == *m_options[k];
+    }
+    if (!same) {
+        m_estimate   = sla_print_estimate(print);
+        m_print      = &print;
+        m_timestamps = timestamps;
+        m_options.clear();
+        for (const std::string &key : keys) {
+            const ConfigOption *opt = cfg.option(key);
+            m_options.emplace_back(opt != nullptr ? opt->clone() : nullptr);
+        }
+    }
+    return m_estimate;
 }
 
 float MSLAPrintSettings::off_time_s(bool bottom) const

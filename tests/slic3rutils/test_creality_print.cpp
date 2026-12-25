@@ -762,3 +762,33 @@ TEST_CASE("A printer without CFS support gets the plain start command", "[Creali
     CHECK(params["opGcodeFile"] == "printprt:" + gcode_path);
     CHECK_FALSE(params.contains("enableSelfTest"));
 }
+
+TEST_CASE("Pausing, resuming and stopping send Creality Print's set command in a text frame", "[CrealityPrint]")
+{
+    // Creality Print's LAN device page sends these over the port-9999 WebSocket.
+    const auto [key, value] = GENERATE(table<std::string, int>({{"pause", 1}, {"pause", 0}, {"stop", 1}}));
+    CAPTURE(key, value);
+
+    FakeCrealityPrinter printer(Behavior::Answers, "F008");
+    const auto host = make_host(printer, 5s);
+    std::string error;
+
+    CHECK(host->send_set_command(key, value, error));
+    CHECK(error.empty());
+    const std::vector<Message> messages = printer.messages();
+    REQUIRE(messages.size() == 1);
+    CHECK(messages[0].text);
+    CHECK(nlohmann::json::parse(messages[0].payload) == nlohmann::json{{"method", "set"}, {"params", {{key, value}}}});
+}
+
+TEST_CASE("A set command to a printer that hangs up fails within its deadlines", "[CrealityPrint]")
+{
+    FakeCrealityPrinter printer(Behavior::HangsUp, "F008");
+    const auto host = make_host(printer, 200ms);
+    std::string error;
+    bool sent = true;
+
+    CHECK(finishes_within(printer, 3s, [&] { sent = host->send_set_command("pause", 1, error); }));
+    CHECK_FALSE(sent);
+    CHECK_FALSE(error.empty());
+}

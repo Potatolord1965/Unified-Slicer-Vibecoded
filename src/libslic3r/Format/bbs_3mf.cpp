@@ -34,6 +34,7 @@
 #include <cstring>
 #include <boost/spirit/home/qi/parse.hpp>
 #include <boost/spirit/home/qi/numeric/int.hpp>
+#include <cerrno>
 #include <cstdlib>
 #include <cstddef>
 #include <boost/algorithm/string/constants.hpp>
@@ -1597,16 +1598,18 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
         if (!_extract_xml_from_archive(archive, RELATIONSHIPS_FILE, _handle_start_relationships_element, _handle_end_relationships_element))
             return false;
         if (m_thumbnail_middle.empty()) m_thumbnail_middle = m_thumbnail_path;
-        if (!m_thumbnail_middle.empty()) {
-            return _extract_from_archive(archive, m_thumbnail_middle, [&data](auto &archive, auto const &stat) -> bool {
-                data.resize(stat.m_uncomp_size);
-                return mz_zip_reader_extract_to_mem(&archive, stat.m_file_index, data.data(), data.size(), 0);
-            });
-        }
-        return _extract_from_archive(archive, THUMBNAIL_FILE, [&data](auto &archive, auto const &stat) -> bool {
-            data.resize(stat.m_uncomp_size);
+        // The Home page reads thumbnails of projects the user hasn't opened, so the size the archive claims
+        // is not trusted: a plate thumbnail is a few hundred KB.
+        auto extract = [&data](auto &archive, auto const &stat) -> bool {
+            constexpr mz_uint64 max_thumbnail_size = 32u << 20;
+            if (stat.m_uncomp_size > max_thumbnail_size)
+                return false;
+            data.resize(size_t(stat.m_uncomp_size));
             return mz_zip_reader_extract_to_mem(&archive, stat.m_file_index, data.data(), data.size(), 0);
-        });
+        };
+        if (!m_thumbnail_middle.empty())
+            return _extract_from_archive(archive, m_thumbnail_middle, extract);
+        return _extract_from_archive(archive, THUMBNAIL_FILE, extract);
     }
 
     static size_t mz_zip_read_istream(void *pOpaque, mz_uint64 file_ofs, void *pBuf, size_t n)
@@ -2112,11 +2115,18 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
                     _extract_embossed_svg_shape_file(name, archive, stat);
                 }
                 else if (boost::algorithm::istarts_with(name, TEXTURE_DISPLACEMENT_DIR)) {
-                    std::string contents(stat.m_uncomp_size, '\0');
-                    if (mz_zip_reader_extract_to_mem(&archive, stat.m_file_index, contents.data(), stat.m_uncomp_size, 0))
-                        m_texture_displacement_files.emplace(name, std::move(contents));
-                    else
-                        add_error("Error while reading texture displacement data");
+                    // The size the archive claims is capped before it is allocated, as for the CAD recipe; it is
+                    // far above any texture worth printing (a 16-bit 8K x 8K height map is 128 MiB uncompressed).
+                    constexpr mz_uint64 max_texture_displacement_file = mz_uint64(256) << 20;
+                    if (stat.m_uncomp_size > max_texture_displacement_file) {
+                        add_error("Texture displacement data exceeds the size limit");
+                    } else {
+                        std::string contents(size_t(stat.m_uncomp_size), '\0');
+                        if (mz_zip_reader_extract_to_mem(&archive, stat.m_file_index, contents.data(), contents.size(), 0))
+                            m_texture_displacement_files.emplace(name, std::move(contents));
+                        else
+                            add_error("Error while reading texture displacement data");
+                    }
                 }
                 else if (!dont_load_config && boost::algorithm::iequals(name, SLICE_INFO_CONFIG_FILE)) {
                     m_parsing_slice_info = true;
@@ -3189,6 +3199,18 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
         }
     }
 
+    // Reads the number after a "..._format_version=" key, as std::stoi does, without throwing.
+    static bool parse_format_version(const std::string &text, int &version)
+    {
+        char      *end    = nullptr;
+        errno             = 0;
+        const long parsed = std::strtol(text.c_str(), &end, 10);
+        if (end == text.c_str() || errno == ERANGE || parsed < std::numeric_limits<int>::min() || parsed > std::numeric_limits<int>::max())
+            return false;
+        version = int(parsed);
+        return true;
+    }
+
     void _BBS_3MF_Importer::_extract_brim_ear_points_from_archive(mz_zip_archive& archive, const mz_zip_archive_file_stat& stat)
     {
         if (stat.m_uncomp_size > 0) {
@@ -3210,7 +3232,11 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
             std::string key("brim_points_format_version=");
             if (!objects.empty() && objects[0].find(key) != std::string::npos) {
                 objects[0].erase(objects[0].begin(), objects[0].begin() + long(key.size())); // removes the string
-                version = std::stoi(objects[0]);
+                // A malformed header loses only this file's data, not the project (std::stoi would throw).
+                if (!parse_format_version(objects[0], version)) {
+                    add_error("Invalid brim ear points format version");
+                    return;
+                }
                 objects.erase(objects.begin()); // pop the header
             }
 
@@ -3247,7 +3273,7 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
 
                 std::vector<BrimPoint> brim_ear_points;
                 if (version == 0) {
-                    for (unsigned int i=0; i<object_data_points.size(); i+=4)
+                    for (unsigned int i=0; i + 4 <= object_data_points.size(); i+=4)
                     brim_ear_points.emplace_back(float(std::atof(object_data_points[i+0].c_str())),
                                                     float(std::atof(object_data_points[i+1].c_str())),
                                                     float(std::atof(object_data_points[i+2].c_str())),
@@ -3280,7 +3306,11 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
             std::string key("support_points_format_version=");
             if (!objects.empty() && objects[0].find(key) != std::string::npos) {
                 objects[0].erase(objects[0].begin(), objects[0].begin() + long(key.size())); // removes the string
-                version = std::stoi(objects[0]);
+                // A malformed header loses only this file's data, not the project (std::stoi would throw).
+                if (!parse_format_version(objects[0], version)) {
+                    add_error("Invalid SLA support points format version");
+                    return;
+                }
                 objects.erase(objects.begin()); // pop the header
             }
 
@@ -3366,7 +3396,11 @@ void PlateData::parse_filament_info(GCodeProcessorResult *result)
             std::string key("drain_holes_format_version=");
             if (!objects.empty() && objects[0].find(key) != std::string::npos) {
                 objects[0].erase(objects[0].begin(), objects[0].begin() + long(key.size())); // removes the string
-                version = std::stoi(objects[0]);
+                // A malformed header loses only this file's data, not the project (std::stoi would throw).
+                if (!parse_format_version(objects[0], version)) {
+                    add_error("Invalid SLA drain holes format version");
+                    return;
+                }
                 objects.erase(objects.begin()); // pop the header
             }
 

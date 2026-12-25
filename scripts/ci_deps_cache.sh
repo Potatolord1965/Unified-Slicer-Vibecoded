@@ -2,7 +2,8 @@
 # Lets a pull request's macOS deps build, or its clang-tidy job, wait for a
 # build that saves the deps cache it needs, from a Linux job. `check` runs after
 # a cache miss and names a queued or running push build of the base branch with
-# the same deps/ and .github/ to wait for, unless the pull request changes either.
+# the same deps/, build scripts and .github/ to wait for, unless the pull request
+# changes any of them.
 # `own` names the pull request's own build instead, for clang-tidy when the pull
 # request changes deps/. `wait` waits until that build saves KEY under CACHE_REF,
 # or its deps job fails. actions/cache then confirms the entry can be restored.
@@ -25,11 +26,17 @@ deps_job_name="$job / Build Deps / Build Deps"
 
 out() { echo "$1" >> "${GITHUB_OUTPUT:-/dev/stdout}"; }
 
-# The cache key depends on deps/ and on the workflows under .github/.
-local_key_inputs() { echo "$(git rev-parse "$1:.github") $(git rev-parse "$1:deps")"; }
+# The cache key depends on deps/, the build scripts and the workflows under .github/.
+key_paths=(.github deps build_linux.sh build_win.bat build_release_macos.sh)
+local_key_inputs() {
+  local p shas=()
+  for p in "${key_paths[@]}"; do shas+=("$(git rev-parse "$1:$p")"); done
+  echo "${shas[*]}"
+}
 remote_key_inputs() {
   gh api "repos/$REPO/git/trees/$1" < /dev/null \
-    --jq '[.tree[] | select(.path == ".github" or .path == "deps") | {key: .path, value: .sha}] | from_entries | "\(.[".github"]) \(.deps)"'
+    --jq '[.tree[] | {key: .path, value: .sha}] | from_entries
+      | "\(.[".github"]) \(.deps) \(.["build_linux.sh"]) \(.["build_win.bat"]) \(.["build_release_macos.sh"])"'
 }
 
 # Prints the id of a push build of the base branch that has not finished, is not
@@ -55,13 +62,13 @@ check() {
   KEY_INPUTS=$(local_key_inputs HEAD)
   out "key-inputs=$KEY_INPUTS"
   if [ "$KEY_INPUTS" != "$(local_key_inputs HEAD^1)" ]; then
-    echo "This pull request changes deps/ or .github/, so it builds its own deps."
+    echo "This pull request changes deps/, a build script or .github/, so it builds its own deps."
     return
   fi
   local id
   id=$(matching_base_build)
   if [ -n "$id" ]; then
-    echo "Build $id of $BASE_REF has the same deps/ and .github/. Waiting for its cache."
+    echo "Build $id of $BASE_REF has the same deps/, build scripts and .github/. Waiting for its cache."
     out "wait-for=$id"
     out "wait-since=$(date +%s)"
   else

@@ -114,7 +114,8 @@ unpack() {
     return 1
   fi
   rm -rf "$path"
-  if ! (cd "$work" && cat "${parts[@]}") | zstd -dc | tar -xf -; then
+  # Extracts only the tree itself, so the archive cannot write elsewhere in the workspace.
+  if ! (cd "$work" && cat "${parts[@]}") | zstd -dc | tar -xf - "$path"; then
     echo "::warning title=$TAG::Unpacking $key failed."
     rm -rf "$path"
     return 1
@@ -164,10 +165,19 @@ fetch_newest() {
   done
 }
 
+# The deps trees hold third-party binaries, several under (L)GPL, so that release says
+# where their licences and corresponding sources are.
+notes() {
+  echo "Build trees for CI, written by scripts/ci_release_cache.sh. Not an app release."
+  [ "$TAG" = ci-deps ] || return 0
+  echo
+  echo "The archives hold third-party libraries, each under its own licence: see the licence files installed in each tree and THIRD_PARTY_NOTICES.txt in the repository. Sources: the URL and SHA-256 of each library are in deps/<Name>/<Name>.cmake, with the patches beside them, at the commit whose deps/ and build scripts produce the key in the asset name."
+}
+
 ensure_release() {
   gh release view "$TAG" -R "$REPO" > /dev/null 2>&1 && return 0
   gh release create "$TAG" -R "$REPO" --prerelease --latest=false --title "CI build cache ($TAG)" \
-    --notes "Build trees for CI, written by scripts/ci_release_cache.sh. Not an app release." \
+    --notes "$(notes)" \
     || gh release view "$TAG" -R "$REPO" > /dev/null 2>&1
 }
 
@@ -215,6 +225,8 @@ publish() {
   retry gh release upload "$TAG" "$work/$key.sha256" -R "$REPO" --clobber || return 1
   rm -rf "$work"
   echo "Published $key to $TAG."
+  # Keeps the notes of a release created before they named the licences.
+  [ "$TAG" != ci-deps ] || gh release edit "$TAG" -R "$REPO" --notes "$(notes)" > /dev/null || true
   prune
 }
 

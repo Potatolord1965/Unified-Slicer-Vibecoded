@@ -37,8 +37,6 @@
 #endif
 #include <windows.h>
 #include <wincrypt.h>
-#else
-#include <sys/stat.h>
 #endif
 
 namespace Slic3r { namespace CrealityCloud {
@@ -290,15 +288,8 @@ void SessionStore::save_locked()
     j["region"]     = region_to_string(s_session.region);
     j["device_uid"] = s_device_uid;
     try {
-        const std::string data = protect_session(j.dump(4));
-        const std::string file = session_file_locked();
-        {
-            boost::nowide::ofstream out(file, std::ios::out | std::ios::binary | std::ios::trunc);
-            out.write(data.data(), data.size());
-        }
-#ifndef _WIN32
-        ::chmod(file.c_str(), 0600);
-#endif
+        // Owner-only from creation, so the session is never readable by others.
+        SecretBox::write_private_file(session_file_locked(), protect_session(j.dump(4)));
     } catch (const std::exception& e) {
         BOOST_LOG_TRIVIAL(warning) << "CrealityCloud: could not save the session: " << e.what();
     }

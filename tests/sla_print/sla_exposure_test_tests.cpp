@@ -18,6 +18,8 @@
 #include "libslic3r/SLAPrint.hpp"
 #include "libslic3r/TriangleMesh.hpp"
 #include "libslic3r/TriangleMeshSlicer.hpp"
+
+#include "test_utils.hpp"
 #include "libslic3r/libslic3r.h"
 
 using namespace Slic3r;
@@ -71,6 +73,17 @@ TEST_CASE("Resin exposure test labels its plate with the exposure time", "[sla_e
     CHECK(Test::exposure_label(3.) == "3");
     CHECK(Test::exposure_label(0.5) == "0.5");
     CHECK(Test::exposure_label(1.999) == "2");
+    {
+        // The GUI runs with the user's numeric locale; the plate must still read 2.25, not 225.
+        const size_t vertices = Test::mesh(2.25).vertices.size();
+        ProcessCommaNumericLocale comma;
+        if (comma.apply()) {
+            CHECK(Test::exposure_label(2.25) == "2.25");
+            CHECK(Test::exposure_label(3.) == "3");
+            // The size labels on the plate too.
+            CHECK(Test::mesh(2.25).vertices.size() == vertices);
+        }
+    }
 
     // The label adds islands on the base, and stays on it.
     const float label_z = float(Test::base_height + Test::label_height / 2.);
@@ -152,6 +165,35 @@ TEST_CASE("Objects with their own exposure time print one after another at each 
     CHECK(s.layer_time_s(3) < s.layer_time_s(4));
 }
 
+TEST_CASE("The cached resin estimate counts the layers split by exposure", "[sla_exposure_test]")
+{
+    SLAPrint print;
+    Model    model;
+    print_two_cubes(print, model, slafGOO);
+    SLAPrintEstimateCache cache;
+    const double          before = cache.get(print).time_s;
+
+    // A shorter exposure for the first object, merged but not rasterized yet, as the preview can see
+    // it while the background process runs:
+    // the layers are already split there, so the estimate must not change once rasterizing ends.
+    model.objects.front()->config.set_key_value("exposure_time_override", new ConfigOptionFloat(1.));
+    print.apply(model, print.full_print_config());
+    PrintBase::TaskParams params;
+    params.to_print_step = int(slapsMergeSlicesAndEval);
+    print.set_task(params);
+    print.process();
+    print.finalize();
+    REQUIRE_FALSE(print.raster_layers().empty());
+    const double merged = cache.get(print).time_s;
+    CHECK(merged == sla_print_estimate(print).time_s);
+    CHECK(merged < before);
+
+    print.set_task(PrintBase::TaskParams());
+    print.process();
+    CHECK(cache.get(print).time_s == sla_print_estimate(print).time_s);
+    CHECK(cache.get(print).time_s == merged);
+}
+
 TEST_CASE("A print file with one exposure time prints every object at the material's", "[sla_exposure_test]")
 {
     SLAPrint print;
@@ -161,7 +203,8 @@ TEST_CASE("A print file with one exposure time prints every object at the materi
 
     CHECK(print.raster_layers().empty());
     CHECK(print.raster_layer_count() == print.print_layers().size());
-    const auto warnings = print.step_state_with_warnings(slapsRasterize).warnings;
+    // The split by exposure, and so this warning, belongs to the merge step.
+    const auto warnings = print.step_state_with_warnings(slapsMergeSlicesAndEval).warnings;
     CHECK(std::any_of(warnings.begin(), warnings.end(), [](const PrintStateBase::Warning &w) {
         return w.message.find("stores one exposure time") != std::string::npos;
     }));

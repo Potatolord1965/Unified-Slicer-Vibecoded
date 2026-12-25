@@ -478,9 +478,15 @@ struct SdcpV1Session::Impl
                 // A response without an Ack still answers the request.
                 acks[id] = root.get<int>("Data.Data.Ack", 0);
         } else if (boost::algorithm::starts_with(topic, STATUS_TOPIC)) {
+            const SdcpV1Transfer previous = transfer;
             if (sdcp_v1_parse_status(payload, status, &transfer)) {
                 ++status_count;
-                last_activity = Clock::now();
+                // Only a change in the transfer counts: the printer sends a status every few seconds
+                // whether or not the download moves, and the stall timeout must still fire. The printer's
+                // check of a downloaded file does not move the offset, so a status while it checks counts too.
+                if (transfer.offset != previous.offset || transfer.status != previous.status || transfer.active != previous.active ||
+                    (transfer.active && transfer.status == SdcpV1Transfer::Checking))
+                    last_activity = Clock::now();
                 saw_transfer |= transfer.active;
             }
         }
@@ -707,6 +713,9 @@ bool SdcpV1Session::upload(const std::string& path, const std::string& filename,
     const std::string data = R"({"Check":0,"CleanCache":1,"Compress":0,"FileSize":)" + std::to_string(d.file_size) +
                              R"(,"Filename":)" + json_string(filename) + R"(,"MD5":)" + json_string(md5) +
                              R"(,"URL":"http://${ipaddr}:)" + std::to_string(d.http_acceptor.local_endpoint().port()) + d.route + "\"}";
+    // The transfer state as it stood before this request, to tell a fresh failure from a stale one.
+    const SdcpV1Transfer before      = d.transfer;
+    const bool           knew_before = d.status_count > 0;
     if (!d.request(CMD_UPLOAD_FILE, data))
         return false;
 
@@ -721,14 +730,20 @@ bool SdcpV1Session::upload(const std::string& path, const std::string& filename,
         if (d.http_sent != reported) {
             reported        = d.http_sent;
             d.last_activity = Clock::now();
-            if (progress && progress(reported, d.file_size)) {
-                d.stop_serving();
-                d.error = SdcpV1Error::Cancelled;
-                return false;
-            }
+        }
+        // Asked on every pass, not only on progress, so Cancel works while nothing moves.
+        if (progress && progress(reported, d.file_size)) {
+            d.stop_serving();
+            d.error = SdcpV1Error::Cancelled;
+            return false;
         }
         // A finished transfer from before this one can still be in the status until the printer starts downloading.
-        const bool started = d.saw_transfer || d.http_sent > 0;
+        // A failure for this file that the printer reports before it ever starts counts once the status has changed.
+        const bool failed_early = knew_before && d.transfer.filename == filename && !d.transfer.active &&
+                                  (d.transfer.status != before.status || d.transfer.filename != before.filename) &&
+                                  (d.transfer.status == SdcpV1Transfer::Error || d.transfer.status == SdcpV1Transfer::Cancelled ||
+                                   d.transfer.status == SdcpV1Transfer::IncorrectHash);
+        const bool started = d.saw_transfer || d.http_sent > 0 || failed_early;
         if (started && d.status_count > status_before && !d.transfer.active) {
             switch (d.transfer.status) {
             case SdcpV1Transfer::Complete:

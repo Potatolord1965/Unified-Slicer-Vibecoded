@@ -39,6 +39,7 @@ private:
     static std::string device_id();
 
     wxWebView*            m_browser{nullptr};
+    std::string           m_frame_token; // carried by the top frame's messages (WebView::AddTopFrameMessageToken)
     bool                  m_checking{false};
     std::shared_ptr<bool> m_alive{std::make_shared<bool>(true)}; // expires with the window
 };

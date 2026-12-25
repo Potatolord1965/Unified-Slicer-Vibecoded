@@ -71,8 +71,10 @@ is listed to the person after the import, by the source's own key names.
 - Lychee `.lyr` (resins) and `.lyp` (printers with their resins) are MessagePack with every byte
   raised by a fixed 36-byte key. Numbers are `{value, unit}`; a unit not known here leaves the
   setting out rather than guess. With Two Step Motion Control the second distance adds to the first,
-  and the slower of the two retract speeds is used near the film. This layout comes from another
-  open-source importer and has not been checked against a file Lychee wrote.
+  and the slower of the two retract speeds is used near the film. This layout follows the Lychee
+  importer of [breadslicer](https://github.com/breadslicer-app/breadslicer)
+  (`libs/print-profiles/src/import/lychee.rs`, Copyright 2026 SynrgStudio, Apache-2.0) and has not
+  been checked against a file Lychee wrote.
 
 ## Preview
 
@@ -263,8 +265,9 @@ profile hands the models on instead: `PreForm3MFArchive::rasterizes()` is false,
 draws nothing, and the Formlabs print profile turns supports, pad and hollowing off, since PreForm
 adds its own. The preview's time and resin estimate is hidden for them.
 
-Encrypted CTB uses Chitubox's own key, as UVtools and mslicer do; Chitubox licenses its format to other
-slicers (Lychee uses its SDK), so this writer is a reimplementation without that licence.
+Encrypted CTB is written for interoperability with printers whose firmware only accepts it, as UVtools
+and mslicer do. The writer only produces the user's own print files; the app never decrypts files made by
+CHITUBOX. Profiles whose firmware accepts the unencrypted version 3 use `ctb` instead.
 
 ## Projects
 
@@ -325,9 +328,9 @@ which also starts the print. PreForm's Local API (a separate server program) is 
 
 Anycubic's Wi-Fi resin printers (M3 Premium, Mono M5, M5s, M5s Pro, M7 Pro, M7 Max, Mono 4 Ultra, P1,
 P1 Max) have no protocol on the local network; they print only through Anycubic Cloud. Their profiles set
-the `anycubic_cloud` host type, so they need no connection either: Print asks which printer of the
-signed-in Anycubic accounts prints the file, and `AnycubicCloudHost` uploads it and starts it. See
-[anycubic-cloud.md](anycubic-cloud.md).
+the `anycubic_cloud` host type, so they need no connection either: Print saves the file in the download
+folder and asks the user to print it from Anycubic's app or website, or from Photon Workshop when it is
+installed. See [anycubic-cloud.md](anycubic-cloud.md).
 
 ## Exposure calibration
 

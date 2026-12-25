@@ -67,6 +67,11 @@ public:
         return start_print(msg, safe_filename(remote_path), extended_info);
     }
 
+    // Sends {"method":"set","params":{key:value}} over the port-9999 WebSocket, as Creality Print's
+    // device page pauses ({"pause":1}), resumes ({"pause":0}) and stops ({"stop":1}) a LAN print.
+    // Blocks for up to the connect and reply timeouts; false, with the error, when it is not sent.
+    bool send_set_command(const std::string& key, int value, std::string& error) const;
+
 protected:
     virtual void set_auth(Http& http) const;
 

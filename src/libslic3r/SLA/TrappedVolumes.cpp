@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <map>
 #include <numeric>
@@ -241,27 +242,33 @@ std::vector<TrappedVolume> find_trapped_volumes(const std::vector<ExPolygons> &s
             a = parent[a] = parent[parent[a]];
         return a;
     };
-    for (size_t i = 1; i < n; ++i)
+    // The pairs that share area are found for each layer in parallel, then joined in the same order as one pass would.
+    std::vector<std::vector<std::pair<size_t, size_t>>> links(n);
+    ccr::for_each(size_t(1), n, [&](size_t i) {
         for (size_t a : ids[i])
             for (size_t b : ids[i - 1])
                 if (shares_area(trapped[i][pieces[a].idx], trapped[i - 1][pieces[b].idx]))
-                    parent[root(a)] = root(b);
+                    links[i].emplace_back(a, b);
+    });
+    for (const std::vector<std::pair<size_t, size_t>> &layer : links)
+        for (const auto &[a, b] : layer)
+            parent[root(a)] = root(b);
 
     // A volume is open when resin can leave it upwards, through the layer
-    // above or past the model's top.
-    std::vector<bool> open(pieces.size(), false);
-    for (size_t i = 0; i < n; ++i) {
+    // above or past the model's top. Bytes, not std::vector<bool>, as the layers set their pieces in parallel.
+    std::vector<uint8_t> open(pieces.size(), 0);
+    ccr::for_each(size_t(0), n, [&](size_t i) {
         if (trapped[i].empty())
-            continue;
+            return;
         if (i + 1 == n) {
             for (size_t a : ids[i])
-                open[a] = true;
-            continue;
+                open[a] = 1;
+            return;
         }
         const ExPolygons free_above = opening_ex(diff_ex(trapped[i], with(slices[i + 1], trapped[i + 1])), NoiseWidth);
         for (size_t a : ids[i])
             open[a] = holds_any(trapped[i][pieces[a].idx], free_above);
-    }
+    });
 
     std::map<size_t, TrappedVolume> by_root;
     std::map<size_t, size_t>        last_layer;

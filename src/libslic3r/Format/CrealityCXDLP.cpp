@@ -253,6 +253,7 @@ void CrealityCXDLPArchive::export_print(const std::string    &fname,
     out.u8(filter.blur_radius > 0 ? uint8_t(filter.blur_radius) : uint8_t(2)); // image blur level
     out.bytes(PAGE_BREAK, 2);
 
+    out.reserve_layers(m_layers);
     for (size_t i = 0; i < layer_count; ++i) {
         const sla::EncodedRaster &layer = m_layers[i];
         out.u32(areas[i]);

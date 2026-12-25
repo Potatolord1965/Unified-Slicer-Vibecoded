@@ -8051,7 +8051,9 @@ bool Tab::select_preset(
 		const PresetWithVendorProfile new_printer_preset_with_vendor_profile = m_presets->get_preset_with_vendor_profile(new_printer_preset);
         PrinterTechnology    old_printer_technology = m_presets->get_edited_preset().printer_technology();
         PrinterTechnology    new_printer_technology = new_printer_preset.printer_technology();
-        if (new_printer_technology == ptSLA && old_printer_technology == ptFFF && !wxGetApp().may_switch_to_SLA_preset(_omitL("New printer preset selected")))
+        // Only ask about merging parts here: the merge waits until no dialog below can cancel the switch.
+        const bool merge_for_sla = new_printer_technology == ptSLA && old_printer_technology == ptFFF;
+        if (merge_for_sla && !wxGetApp().ask_merge_parts_for_SLA(_omitL("New printer preset selected")))
             canceled = true;
         else {
             struct PresetUpdate {
@@ -8077,6 +8079,8 @@ bool Tab::select_preset(
                 if (!canceled)
                     canceled = pu.old_preset_dirty && !may_discard_current_dirty_preset(pu.presets, preset_name, false, no_transfer_variant) && !pu.new_preset_compatible && !force_select;
             }
+            if (!canceled && merge_for_sla && !wxGetApp().merge_parts_for_SLA())
+                canceled = true;
             if (!canceled) {
                 for (PresetUpdate &pu : updates) {
                     // The preset will be switched to a different, compatible preset, or the '-- default --'.

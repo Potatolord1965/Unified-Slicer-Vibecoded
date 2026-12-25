@@ -6,6 +6,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -84,6 +85,9 @@ private:
     // Ends the status loop. The UI thread does not wait for a loop that is inside a network call:
     // it is retired and joined in the destructor (wait = true).
     void stop_status(bool wait = false);
+    // Waits up to `total`, returning early once `stop()` holds; every stop path calls wake().
+    void wait_for(std::chrono::milliseconds total, const std::function<bool()>& stop);
+    void wake();
 
     void post(std::function<void()> fn);
     void dispatch_message(const std::string& dev_id, const std::string& payload);
@@ -117,6 +121,9 @@ private:
     std::atomic<uint64_t> m_status_generation{0};
     std::thread           m_status_thread;
     std::vector<std::thread> m_retired_status_threads;
+
+    std::mutex              m_wake_mutex;
+    std::condition_variable m_wake;
 };
 
 } // namespace Slic3r

@@ -318,7 +318,6 @@
 #include "DeviceCore/DevDefs.h"
 #include "BBLTopbar.hpp"
 #include "VendorSendDialog.hpp"
-#include "AnycubicDialogs.hpp"
 
 namespace fs = boost::filesystem;
 using namespace nlohmann;
@@ -22144,13 +22143,10 @@ void Plater::send_gcode_legacy(int plate_idx, Export3mfProgressFn proFn)
                                           ff_code_opt != nullptr && !ff_code_opt->value.empty();
 
         std::unique_ptr<PrintHostSendDialog> pDlg;
-        // Unified: PreForm asks for everything it needs itself, so a Formlabs printer skips the send dialog.
-        if (host_type == htPreForm) {
+        // Unified: PreForm asks for everything it needs itself, and an Anycubic print is only saved for Anycubic's
+        // own app or website, so neither has a send dialog.
+        if (host_type == htPreForm || host_type == htAnycubicCloud) {
             upload_job.upload_data.upload_path = default_output_file.filename();
-        } else if (host_type == htAnycubicCloud) {
-            // Unified: Anycubic Cloud asks which of the accounts' printers prints it.
-            if (!choose_anycubic_printer(this, from_path(default_output_file.filename()), sla, upload_job.upload_data))
-                return;
         } else if (sla) {
             pDlg = std::make_unique<PrintHostSendDialog>(default_output_file, upload_job.printhost->get_post_upload_actions(), groups,
                                                          storage_paths, storage_names, config->get_bool("open_device_tab_post_upload"));
@@ -23537,10 +23533,17 @@ bool Plater::add_resin_exposure_tests(const std::vector<double> &exposures)
     wxGetApp().mainframe->select_tab(TAB_ID_PREPARE);
     Plater::TakeSnapshot snapshot(this, _u8L("Add resin exposure test"));
 
+    // new_project() left one plate at the origin: the build volume read above includes the old plate's
+    // offset, so take the centre from the plate the test goes on (all plates have the same size).
+    plate = p->partplate_list.get_curr_plate();
+    if (plate == nullptr)
+        return false;
+    const Vec3d center = plate->get_build_volume().center();
+
     const size_t used_cols = std::min(cols, exposures.size());
     const size_t used_rows = (exposures.size() + used_cols - 1) / used_cols;
-    const Vec2d  first(bed.center().x() - (double(used_cols) * (w + gap) - gap) / 2. + w / 2.,
-                       bed.center().y() + (double(used_rows) * (d + gap) - gap) / 2. - d / 2.);
+    const Vec2d  first(center.x() - (double(used_cols) * (w + gap) - gap) / 2. + w / 2.,
+                       center.y() + (double(used_rows) * (d + gap) - gap) / 2. - d / 2.);
     std::vector<size_t> added;
     for (size_t i = 0; i < exposures.size(); ++i) {
         // TRN Name of one plate of the resin exposure test. %1% is its exposure time in seconds.

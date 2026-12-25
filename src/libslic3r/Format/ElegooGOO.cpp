@@ -270,6 +270,8 @@ std::vector<uint8_t> goo_encode_layer(const uint8_t *pixels, size_t count)
     for (size_t k = 1; k < out.size(); ++k)
         sum = uint8_t(sum + out[k]);
     out.push_back(uint8_t(~sum));
+    // The archive keeps every layer until the print changes: give back the unused part of the reserve.
+    out.shrink_to_fit();
     return out;
 }
 
@@ -348,6 +350,7 @@ void ElegooGOOArchive::export_print(const std::string    &fname,
     const size_t layer_def_offset_pos = write_goo_header(out, "V3.0", m_cfg, s, machine, thumbnails, projectname, layer_count);
     out.set_u32(layer_def_offset_pos, uint32_t(out.size()));
 
+    out.reserve_layers(m_layers);
     for (size_t i = 0; i < m_layers.size(); ++i) {
         write_goo_layer_def(out, s, i);
         out.u32(uint32_t(m_layers[i].size()));
@@ -425,6 +428,7 @@ void ElegooGOO5Archive::export_print(const std::string    &fname,
 
     constexpr uint32_t LAYER_DEF_SIZE  = 66;
     constexpr uint32_t RESIN_DEF_SIZE  = 270;
+    out.reserve_layers(m_layers);
     out.u8(0xA1);
     for (uint32_t i = 0; i < layer_count; ++i) {
         out.u32(content + LAYER_DEF_SIZE * i);

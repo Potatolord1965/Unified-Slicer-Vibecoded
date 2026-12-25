@@ -50,5 +50,6 @@ std::vector<uint8_t> ctb_encode_preview(const ThumbnailsList &thumbnails, unsign
 
 // Scrambles (or unscrambles) the encoded layer layer_index with the file's key. Key 0 leaves it as is.
 void ctb_crypt_layer(uint32_t key, uint32_t layer_index, std::vector<uint8_t> &data);
+void ctb_crypt_layer(uint32_t key, uint32_t layer_index, uint8_t *data, size_t size);
 
 } // namespace Slic3r

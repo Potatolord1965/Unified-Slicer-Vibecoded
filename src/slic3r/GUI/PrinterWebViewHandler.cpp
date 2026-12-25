@@ -8,8 +8,10 @@
 #include "slic3r/Utils/PrintHost.hpp"
 #include "libslic3r/Preset.hpp"
 
+#include <algorithm>
 #include <memory>
 #include <cstdint>
+#include <set>
 #include "libslic3r/Config.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include <nlohmann/json.hpp>
@@ -85,6 +87,13 @@ boost::filesystem::path path_from_utf8(const std::string& utf8_path)
 #endif
 }
 
+// The panel turns '\\' into '/' before it passes a chosen path back, so compare with forward slashes.
+std::string path_key(std::string utf8_path)
+{
+    std::replace(utf8_path.begin(), utf8_path.end(), '\\', '/');
+    return utf8_path;
+}
+
 std::string filename_to_utf8(const boost::filesystem::path& path)
 {
 #ifdef _WIN32
@@ -132,10 +141,10 @@ public:
 
         if (method == "open" || method == "common_openurl") {
             const std::string url = json_string(params, "url").empty() ? json_string(root, "url") : json_string(params, "url");
-            if (!url.empty())
-                wxLaunchDefaultBrowser(url);
+            // The page may be the printer's own plain-HTTP UI: only web links go to the browser.
+            const bool opened = !url.empty() && WebView::OpenExternalLink(wxString::FromUTF8(url));
             if (!request_id.empty())
-                send_ipc_message("response", request_id, method, 0, "success");
+                send_ipc_message("response", request_id, method, opened ? 0 : 1, opened ? "success" : "Unsupported URL");
             return;
         }
 
@@ -207,6 +216,14 @@ private:
         if (file_path.empty()) {
             upload_in_progress = false;
             send_ipc_message("response", request_id, method, 1, "Missing filePath");
+            return;
+        }
+
+        // Upload only a file the user picked in open_file_dialog, never a path the page made up:
+        // the page may be the printer's own plain-HTTP UI, which must not read local files.
+        if (chosen_files.count(path_key(file_path)) == 0) {
+            upload_in_progress = false;
+            send_ipc_message("response", request_id, method, 1, "The file was not chosen in the file dialog");
             return;
         }
 
@@ -287,8 +304,11 @@ private:
 
         json data = json::object();
         data["files"] = json::array();
-        if (open_file_dialog.ShowModal() != wxID_CANCEL)
-            data["files"].push_back(open_file_dialog.GetPath().ToUTF8().data());
+        if (open_file_dialog.ShowModal() != wxID_CANCEL) {
+            const std::string path = open_file_dialog.GetPath().ToUTF8().data();
+            chosen_files.insert(path_key(path));
+            data["files"].push_back(path);
+        }
 
         send_ipc_message("response", request_id, method, 0, "success", dump_json(data));
     }
@@ -307,6 +327,8 @@ private:
         send_ipc_message("response", request_id, method, 0, "success", dump_json(data));
     }
 
+    // Files the user picked in open_file_dialog; touched on the UI thread only.
+    std::set<std::string> chosen_files;
     std::atomic<bool> upload_in_progress { false };
     std::atomic<bool> stop_upload { false };
     std::thread       upload_thread;

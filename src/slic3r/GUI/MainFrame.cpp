@@ -2073,8 +2073,8 @@ bool MainFrame::can_send_gcode() const
     {
         auto cfg = wxGetApp().preset_bundle->printers.get_edited_preset().config;
 
-        // Unified: a Formlabs printer is "sent" to the installed PreForm, and Anycubic Cloud picks its printer when
-        // printing; neither needs an address.
+        // Unified: a Formlabs printer is "sent" to the installed PreForm, and an Anycubic print is saved for
+        // Anycubic's own app or website; neither needs an address.
         if (const auto *host_type = cfg.option<ConfigOptionEnum<PrintHostType>>("host_type");
             host_type != nullptr && (host_type->value == htPreForm || host_type->value == htAnycubicCloud))
             return true;
@@ -2199,6 +2199,9 @@ wxString print_select_type_label(MainFrame::PrintSelectType type)
                                     nullptr;
         if (host_type != nullptr && host_type->value == htPreForm)
             return _L("Open in PreForm");
+        // Unified: an Anycubic print is saved for Anycubic's own app or website, which print it.
+        if (host_type != nullptr && host_type->value == htAnycubicCloud)
+            return _L("Export for Anycubic");
         return _L_CONTEXT("Print", "Verb");
     }
     case MainFrame::eSendToPrinter:       return _L("Send");

@@ -497,6 +497,10 @@ ModelSiteView::ModelSiteView(wxWindow* parent, const std::string& site)
         return;
     }
     m_browser->SetWindowStyleFlag(wxNO_BORDER);
+    // Their commands are trusted by the top-level page's origin, so a sub-frame (an ad) must not
+    // send them. Unlayered's bridge has its own per-load token.
+    if (m_site == "makerworld" || m_site == "nexprint")
+        m_frame_token = WebView::AddTopFrameMessageToken(m_browser);
 
 #ifdef __linux__
     // Keep the sites' sign-ins across restarts, as the cloud pane does.
@@ -751,7 +755,9 @@ void ModelSiteView::on_webview_event(wxWebViewEvent& evt)
     } else if (type == wxEVT_WEBVIEW_NAVIGATED || type == wxEVT_WEBVIEW_ERROR) {
         update_toolbar();
     } else if (type == wxEVT_WEBVIEW_SCRIPT_MESSAGE_RECEIVED) {
-        on_script_message(evt.GetString().utf8_string());
+        wxString body = evt.GetString();
+        if (WebView::TakeTopFrameMessage(body, m_frame_token))
+            on_script_message(body.utf8_string());
     }
 }
 

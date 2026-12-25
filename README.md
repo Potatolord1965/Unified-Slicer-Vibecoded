@@ -16,7 +16,7 @@ printing to each brand's printers, a Device tab that switches between their clou
 slicing from [Unlayered Slicer](https://github.com/Unlayered3D/Unlayered-Slicer), and filament tracking.
 
 > Unified Slicer is unofficial free software, provided as is, with no warranty. It is not affiliated
-> with or endorsed by OrcaSlicer, Bambu Lab, Elegoo, Creality, Markforged, Snapmaker or Unlayered;
+> with or endorsed by OrcaSlicer, Unlayered or any printer maker or software vendor it works with;
 > their names and trademarks belong to their owners. Vendor cloud features are unofficial and used at
 > your own risk. See [PRIVACY.md](PRIVACY.md) for what the app sends and where.
 
@@ -89,6 +89,16 @@ All of these are part of the app; nothing is installed as a plugin:
 - [Unlayered Slicer](https://github.com/Unlayered3D/Unlayered-Slicer) for the non-planar slicing engine.
 - [ElegooSlicer](https://github.com/ELEGOO-3D/ElegooSlicer) and Elegoo's open-source elegoo-link SDK
   for how Elegoo printers and the Elegoo cloud talk.
+- Resin printing builds on the documented formats and protocols of other open-source projects:
+  [UVtools](https://github.com/sn4k3/UVtools) (AGPL-3.0) for the resin file formats,
+  [mslicer](https://github.com/connorslade/mslicer) (GPL-3.0) and
+  [cassini](https://github.com/vvuk/cassini) (Copyright (c) 2023 Vladimir Vukicevic, MIT) for SDCP V1, and
+  [HalotMageProSharp](https://github.com/mrtska/HalotMageProSharp) (Copyright (c) 2024 mrtska, MIT) for
+  Creality HALOT printers. The Lychee profile import follows the importer in
+  [breadslicer](https://github.com/breadslicer-app/breadslicer) (Copyright 2026 SynrgStudio, Apache-2.0).
+- [open-bamboo-networking](https://github.com/ClusterM/open-bamboo-networking) (AGPL-3.0), built from
+  the [persano fork](https://github.com/persano/open-bamboo-networking), for the open Bambu networking
+  plug-in.
 
 ## License
 

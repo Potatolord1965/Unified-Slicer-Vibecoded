@@ -1,9 +1,9 @@
 #include "ExposureTest.hpp"
 
 #include <cstddef>
-#include <cstdio>
 #include <string>
 
+#include "libslic3r/LocalesUtils.hpp"
 #include "libslic3r/Point.hpp"
 #include "libslic3r/TriangleMesh.hpp"
 #include "libslic3r/libslic3r.h"
@@ -37,11 +37,10 @@ constexpr double spacing   = 0.35; // between glyphs
 constexpr double dot_w     = stroke;
 
 // The text without its leading zero, as resin slicers label sizes: 0.15 becomes ".15".
+// The labels are printed on the plate, so they always use a decimal point, whatever the user's locale.
 std::string size_label(double mm)
 {
-    char buf[16];
-    std::snprintf(buf, sizeof(buf), "%g", mm);
-    std::string s(buf);
+    const std::string s = float_to_string_decimal_point(mm);
     return s.rfind("0.", 0) == 0 ? s.substr(1) : s;
 }
 
@@ -83,9 +82,7 @@ void add_label(indexed_triangle_set &out, const std::string &text, double x_cent
 
 std::string ExposureTest::exposure_label(double exposure_s)
 {
-    char buf[32];
-    std::snprintf(buf, sizeof(buf), "%.2f", exposure_s);
-    std::string s(buf);
+    std::string s = float_to_string_decimal_point(exposure_s, 2);
     s.erase(s.find_last_not_of('0') + 1);
     if (!s.empty() && s.back() == '.')
         s.pop_back();

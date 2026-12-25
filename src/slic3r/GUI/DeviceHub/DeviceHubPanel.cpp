@@ -291,7 +291,7 @@ CloudProviderPage::CloudProviderPage(wxWindow* parent, CloudPrinterProviderPtr p
         else if (m_provider->has_account() && m_provider->is_logged_in())
             m_provider->sign_out();
         else
-            m_provider->login(this);
+            m_provider->sign_in(this);
         refresh();
     });
     header->Add(m_login_btn, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(8));

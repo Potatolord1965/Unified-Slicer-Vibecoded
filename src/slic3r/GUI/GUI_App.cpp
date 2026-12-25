@@ -36,11 +36,13 @@
 #include <boost/asio/ip/basic_endpoint.hpp>
 #include <boost/chrono/duration.hpp>
 #include <boost/filesystem/operations.hpp>
+#include <boost/system/error_code.hpp>
 #include <boost/filesystem/directory.hpp>
 #include <boost/format/exceptions.hpp>
 #include <boost/filesystem/file_status.hpp>
 #include <boost/filesystem/fstream.hpp>
 #include <boost/filesystem/exception.hpp>
+#include <boost/filesystem/path.hpp>
 #include <boost/locale/encoding_utf.hpp>
 #include <boost/log/detail/native_typeof.hpp>
 #include <cstdint>
@@ -1470,6 +1472,16 @@ wxDEFINE_EVENT(EVT_UPDATE_BUNDLE_COMPLETE, wxCommandEvent);
 
 IMPLEMENT_APP(GUI_App)
 
+// Unified: before 1.5.0 the app signed in to Anycubic Cloud as Anycubic's own website. It no longer talks to
+// Anycubic, so the sign-ins those versions saved are deleted.
+static void remove_anycubic_cloud_sign_ins()
+{
+    boost::system::error_code ec;
+    const fs::path            dir(data_dir());
+    fs::remove(dir / "anycubic_cloud.json", ec);
+    fs::remove(dir / "cloud_accounts" / "anycubic.bin", ec);
+}
+
 //BBS: remove GCodeViewer as seperate APP logic
 //GUI_App::GUI_App(EAppMode mode)
 GUI_App::GUI_App()
@@ -1490,6 +1502,7 @@ GUI_App::GUI_App()
     m_shortcuts = std::make_unique<ShortcutRegistry>();
     m_shortcuts->load(*app_config);
     this->init_download_path();
+    remove_anycubic_cloud_sign_ins();
     // Note: the WebView2 runtime check (init_webview_runtime) used to run here, but
     // the constructor executes before wxWidgets is fully initialized and before the
     // event loop starts, so its modal prompt/installer could silently fail to appear.
@@ -1663,6 +1676,17 @@ static std::string decode(std::string const& extra, std::string const& path = {}
     return Slic3r::decode_path(path.c_str());
 }
 
+// Downloaded plug-in packages go to a folder of the user's own data dir, not the shared system
+// temp folder, where another local user could plant a file under the same predictable name.
+static fs::path plugin_package_path(const std::string& package_name)
+{
+    // Kept out of the plug-in folders, whose contents install_plugin() copies to their backup.
+    const fs::path dir = fs::path(data_dir()) / ".plugin_download";
+    boost::system::error_code ec;
+    fs::create_directories(dir, ec);
+    return dir / package_name;
+}
+
 int GUI_App::download_plugin(std::string name, std::string package_name, InstallProgressFn pro_fn, WasCancelledFn cancel_fn)
 {
     int result = 0;
@@ -1679,8 +1703,7 @@ int GUI_App::download_plugin(std::string name, std::string package_name, Install
 
     BOOST_LOG_TRIVIAL(info) << "[download_plugin]: enter";
     m_networking_cancel_update = false;
-    // get temp path
-    fs::path target_file_path = (fs::temp_directory_path() / package_name);
+    fs::path target_file_path = plugin_package_path(package_name);
     fs::path tmp_path = target_file_path;
     tmp_path += format(".%1%%2%", get_current_pid(), ".tmp");
 
@@ -1701,7 +1724,8 @@ int GUI_App::download_plugin(std::string name, std::string package_name, Install
     std::string download_url;
     Slic3r::Http http_url = Slic3r::Http::get(url);
     BOOST_LOG_TRIVIAL(info) << "[download_plugin]: check the plugin from " << url;
-    http_url.timeout_connect(TIMEOUT_CONNECT)
+    http_url.tls_verify(true)
+        .timeout_connect(TIMEOUT_CONNECT)
         .timeout_max(TIMEOUT_RESPONSE)
         .header("X-BBL-OS-Type", os_type)
         .on_complete(
@@ -1787,7 +1811,8 @@ int GUI_App::download_plugin(std::string name, std::string package_name, Install
     // download
     Slic3r::Http http = Slic3r::Http::get(download_url);
     int reported_percent = 0;
-    http.header("X-BBL-OS-Type", os_type)
+    http.tls_verify(true)
+        .header("X-BBL-OS-Type", os_type)
         .on_progress(
         [this, &pro_fn, cancel_fn, &result, &reported_percent, &err_msg](Slic3r::Http::Progress progress, bool& cancel) {
             int percent = 0;
@@ -1840,7 +1865,7 @@ int GUI_App::download_plugin(std::string name, std::string package_name, Install
 int GUI_App::install_plugin(std::string name, std::string package_name, InstallProgressFn pro_fn, WasCancelledFn cancel_fn)
 {
     bool cancel = false;
-    std::string target_file_path = (fs::temp_directory_path() / package_name).string();
+    std::string target_file_path = plugin_package_path(package_name).string();
 
     BOOST_LOG_TRIVIAL(info) << "[install_plugin] enter";
     // get plugin folder
@@ -2019,6 +2044,10 @@ int GUI_App::install_plugin(std::string name, std::string package_name, InstallP
     }
 
     close_zip_reader(&archive);
+    {
+        boost::system::error_code ec;
+        fs::remove(target_file_path, ec); // extracted; don't keep the package in the data dir
+    }
 
     if (name == "plugins") {
         std::string config_version = app_config->get_network_plugin_version();
@@ -10437,20 +10466,31 @@ void GUI_App::open_web_page_localized(const std::string &http_address)
 // Because of we can't to print the multi-part objects with SLA technology.
 bool GUI_App::may_switch_to_SLA_preset(const wxString& caption)
 {
-    Model &model = this->model();
-    if (!model_has_multi_part_objects(model))
-        return true;
+    return ask_merge_parts_for_SLA(caption) && merge_parts_for_SLA();
+}
 
-    // Resin slicing prints the model parts of an object as one solid (ModelObject::raw_mesh) and has no
-    // modifiers, negative parts or per-part settings, so a resin printer takes one part per object.
-    // Offer to merge such objects instead of refusing the printer switch without a word.
+// Indices of the objects a resin printer cannot print as they are: several parts, or a modifier or negative part.
+static std::vector<size_t> objects_to_merge_for_SLA(const Model &model)
+{
     std::vector<size_t> obj_idxs;
     for (size_t i = 0; i < model.objects.size(); ++i) {
         const ModelObject *object = model.objects[i];
         if (object->volumes.size() != 1 || !object->volumes.front()->is_model_part())
             obj_idxs.push_back(i);
     }
-    const int n = int(obj_idxs.size());
+    return obj_idxs;
+}
+
+bool GUI_App::ask_merge_parts_for_SLA(const wxString& caption)
+{
+    const Model &model = this->model();
+    if (!model_has_multi_part_objects(model))
+        return true;
+
+    // Resin slicing prints the model parts of an object as one solid (ModelObject::raw_mesh) and has no
+    // modifiers, negative parts or per-part settings, so a resin printer takes one part per object.
+    // Offer to merge such objects instead of refusing the printer switch without a word.
+    const int n = int(objects_to_merge_for_SLA(model).size());
     // TRN %1% is the number of objects. Asked before switching from a filament printer to a resin printer.
     const wxString message = format_wxstr(_L_PLURAL("%1% object has several parts, modifiers or negative parts. A resin printer prints each object as one solid part, "
                                                     "so its parts will be merged and its modifiers and negative parts removed.\n\nMerge and switch to the resin printer?",
@@ -10459,10 +10499,17 @@ bool GUI_App::may_switch_to_SLA_preset(const wxString& caption)
                                                     n),
                                           n);
     MessageDialog dlg(mainframe, message, caption.IsEmpty() ? _L("Switch to resin printer") : caption, wxICON_WARNING | wxYES_NO | wxNO_DEFAULT);
-    if (dlg.ShowModal() != wxID_YES)
-        return false;
+    return dlg.ShowModal() == wxID_YES;
+}
 
-    Plater::TakeSnapshot snapshot(plater(), "Merge parts for resin printer");
+bool GUI_App::merge_parts_for_SLA()
+{
+    Model &model = this->model();
+    if (!model_has_multi_part_objects(model))
+        return true;
+
+    const std::vector<size_t> obj_idxs = objects_to_merge_for_SLA(model);
+    Plater::TakeSnapshot snapshot(plater(), _u8L("Merge parts for resin printer"));
     for (size_t i : obj_idxs) {
         ModelObject *object = model.objects[i];
         TriangleMesh mesh   = object->raw_mesh();

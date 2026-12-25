@@ -1,6 +1,8 @@
 #ifndef slic3r_GUI_WebView_hpp_
 #define slic3r_GUI_WebView_hpp_
 
+#include <string>
+
 #include <wx/string.h>
 #include <wx/setup.h>
 #include <wx/webview.h>
@@ -30,6 +32,16 @@ public:
     // Opens a link from a web page in the system browser or mail app. Only http, https and mailto
     // links are passed on; any other scheme would start whatever app the OS registered for it.
     static bool OpenExternalLink(const wxString &url);
+
+    // WebKit (macOS, Linux) delivers "wx" messages from every frame, a sub-frame of another origin
+    // (an ad in an iframe) included, while the event names only the top-level URL. This adds a user
+    // script, before the view loads, that makes the top frame's messages start with a fresh random
+    // token a sub-frame never sees, and returns that token. WebView2 delivers top-frame messages
+    // only, so on Windows nothing is added and "" is returned.
+    static std::string AddTopFrameMessageToken(wxWebView *webView);
+    // True for a message the top frame sent, with the token taken off. An empty token (Windows)
+    // accepts every message unchanged.
+    static bool TakeTopFrameMessage(wxString &message, const std::string &token);
 
     // Marks "wx" as registered so CreateWebView's deferred add skips the duplicate.
     static void MarkScriptMessageHandlerAdded(wxWebView * webView);

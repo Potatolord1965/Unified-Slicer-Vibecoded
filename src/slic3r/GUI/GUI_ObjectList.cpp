@@ -326,11 +326,11 @@ ObjectList::ObjectList(wxWindow* parent) :
 
     GetMainWindow()->Bind(wxEVT_MOTION, [this](wxMouseEvent& event) {
         const wxPoint pos = this->get_mouse_position_in_control();
-#ifdef __WXMSW__
+#ifndef __WXOSX__
         // BBS
         // this->SetFocus();
         set_tooltip_for_item(pos);
-#endif //__WXMSW__
+#endif //__WXOSX__
         // Tell the user the grip is grabbable before they try it.
         GetMainWindow()->SetCursor(is_over_drag_handle(pos) ? wxCursor(wxCURSOR_SIZENS) : wxNullCursor);
         event.Skip();

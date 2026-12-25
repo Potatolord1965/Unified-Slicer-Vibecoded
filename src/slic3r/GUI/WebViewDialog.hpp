@@ -14,6 +14,7 @@
 #include <vector>
 #include <functional>
 #include <map>
+#include <set>
 #include <wx/dialog.h>
 #include <wx/accel.h>
 #include <wx/webview.h>
@@ -108,6 +109,10 @@ public:
 
     // Counts SendAllProjects() calls, so a search that finishes after a newer one started is dropped.
     unsigned m_projects_request{0};
+    // The paths of the last "All projects" list sent to the page.
+    std::set<std::string> m_listed_projects;
+    // The page may only act on files it was given: the app's recent projects and the All projects list.
+    bool is_listed_project(const std::string& path) const;
     bool relocate_project(const std::string& from, const boost::filesystem::path& to);
 
 public:

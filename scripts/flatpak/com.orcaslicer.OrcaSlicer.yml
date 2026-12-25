@@ -427,6 +427,7 @@ modules:
         install -Dm755 umount /app/bin
 
       - install -Dm644 LICENSE.txt /app/share/licenses/${FLATPAK_ID}/LICENSE.txt
+      - install -Dm644 THIRD_PARTY_NOTICES.txt /app/share/licenses/${FLATPAK_ID}/THIRD_PARTY_NOTICES.txt
 
       - | # Install fonts into fontconfig-scanned directory so Pango finds them
         # before initialization (avoids ensure_faces crash from AddPrivateFont)
@@ -459,6 +460,8 @@ modules:
         path: ../../CMakeLists.txt
       - type: file
         path: ../../LICENSE.txt
+      - type: file
+        path: ../../THIRD_PARTY_NOTICES.txt
       - type: file
         path: ../../version.inc
       - type: file

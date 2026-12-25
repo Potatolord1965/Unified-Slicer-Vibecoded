@@ -5,6 +5,9 @@
 
 #include <algorithm>
 #include <boost/log/trivial.hpp>
+#include <boost/uuid/random_generator.hpp>
+#include <boost/uuid/uuid.hpp>
+#include <boost/uuid/uuid_io.hpp>
 
 #include <cassert>
 #include <chrono>
@@ -495,6 +498,42 @@ bool WebView::OpenExternalLink(const wxString &url)
     if (!lower.StartsWith("http://") && !lower.StartsWith("https://") && !lower.StartsWith("mailto:"))
         return false;
     return wxLaunchDefaultBrowser(url);
+}
+
+std::string WebView::AddTopFrameMessageToken(wxWebView *webView)
+{
+#ifdef __WIN32__
+    (void) webView;
+    return {};
+#else
+    boost::uuids::random_generator gen;
+    std::string token = boost::uuids::to_string(gen()) + boost::uuids::to_string(gen());
+    // The top frame's "wx" handler object (window.wx is the same object) gets its own postMessage,
+    // which puts the token in front. It is installed at document start, before any page script can
+    // hook what it uses, and the token lives in a closure no page script can read. The handler is
+    // kept on window so its JS wrapper, and with it the override, is never collected.
+    webView->AddUserScript(wxString::FromUTF8(
+        "(function(){try{"
+        "if(window.top!==window||window.__wxTopFrameHandler)return;"
+        "var w=window.webkit,h=w&&w.messageHandlers&&w.messageHandlers.wx;"
+        "if(!h||typeof h.postMessage!=='function')return;"
+        "var post=h.postMessage.bind(h),T='" + token + "';"
+        "Object.defineProperty(h,'postMessage',{value:function(m){return post(T+(typeof m==='string'?m:JSON.stringify(m)));}});"
+        "Object.defineProperty(window,'__wxTopFrameHandler',{value:h});"
+        "}catch(e){}})();"));
+    return token;
+#endif
+}
+
+bool WebView::TakeTopFrameMessage(wxString &message, const std::string &token)
+{
+    if (token.empty())
+        return true;
+    const wxString prefix = wxString::FromUTF8(token);
+    if (!message.StartsWith(prefix))
+        return false;
+    message.erase(0, prefix.length());
+    return true;
 }
 
 bool WebView::RunScript(wxWebView *webView, wxString const &javascript)

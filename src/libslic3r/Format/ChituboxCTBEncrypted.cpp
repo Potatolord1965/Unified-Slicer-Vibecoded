@@ -230,14 +230,14 @@ void ChituboxCTBEncryptedArchive::export_print(const std::string    &fname,
     }
 
     // The layer pointers, then each layer's definition followed by its data.
+    out.reserve_layers(m_layers);
     const size_t pointers = out.size();
     for (uint32_t i = 0; i < layer_count * CTBE_LAYER_POINTER_SIZE; ++i)
         out.u8(0);
     for (uint32_t i = 0; i < layer_count; ++i) {
-        const bool           bottom = s.is_bottom(i);
-        const auto          *rle    = static_cast<const uint8_t *>(m_layers[i].data());
-        std::vector<uint8_t> data(rle, rle + m_layers[i].size());
-        ctb_crypt_layer(CTBE_LAYER_XOR_KEY, i, data);
+        const bool   bottom = s.is_bottom(i);
+        const auto  *rle    = static_cast<const uint8_t *>(m_layers[i].data());
+        const size_t size   = m_layers[i].size();
 
         // Addresses past 4 GiB count in pages of 4 GiB.
         const uint64_t def_at  = out.size();
@@ -255,7 +255,7 @@ void ChituboxCTBEncryptedArchive::export_print(const std::string    &fname,
         out.f32(0.f); // light-off delay
         out.u32(uint32_t(data_at));
         out.u32(uint32_t(data_at >> 32));
-        out.u32(uint32_t(data.size()));
+        out.u32(uint32_t(size));
         out.u32(0);
         out.u32(0); // the layer data is not AES encrypted
         out.u32(0);
@@ -271,7 +271,10 @@ void ChituboxCTBEncryptedArchive::export_print(const std::string    &fname,
         out.f32(s.wait_before_exposure); // rest after retract
         out.f32(255.f);                  // light PWM
         out.u32(0);
-        out.bytes(data.data(), data.size());
+        // Scrambled in place, in the file.
+        const size_t at = out.size();
+        out.bytes(rle, size);
+        ctb_crypt_layer(CTBE_LAYER_XOR_KEY, i, out.bytes_at(at), size);
     }
 
     if (v5) {
