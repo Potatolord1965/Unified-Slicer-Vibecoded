@@ -750,6 +750,27 @@ DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_
             event.Veto();
             return;
         }
+        // A downloaded update installs once the app has closed. Say so, and let the user choose
+        // whether the app opens again afterwards. Without a veto (Windows is shutting down) it
+        // installs without relaunching.
+        if (event.CanVeto() && UnifiedUpdater::instance().install_waiting_at_exit()) {
+            const wxString version = wxString::FromUTF8(UnifiedUpdater::instance().release().version);
+            // TRN %s is a version number.
+            MessageDialog dlg(this,
+                              wxString::Format(_L("Unified Slicer %s is ready to install. It installs as Unified Slicer closes, "
+                                                  "which takes a moment. Should Unified Slicer open again when the update is done?"),
+                                               version),
+                              _L("Install update"), wxICON_INFORMATION);
+            dlg.AddButton(wxID_YES, _L("Update and relaunch"), true);
+            dlg.AddButton(wxID_NO, _L("Update and close"), false);
+            dlg.AddButton(wxID_CANCEL, _L("Cancel"), false);
+            const int answer = dlg.ShowModal();
+            if (answer != wxID_YES && answer != wxID_NO) {
+                event.Veto();
+                return;
+            }
+            UnifiedUpdater::instance().set_relaunch_after_install(answer == wxID_YES);
+        }
 
     #if 0 // BBS
         //if (m_plater != nullptr) {
