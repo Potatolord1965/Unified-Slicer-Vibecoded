@@ -15,6 +15,7 @@
 #include <boost/filesystem/path.hpp>
 #include <boost/log/trivial.hpp>
 
+#include <wx/app.h>
 #include <wx/choice.h>
 #include <wx/dcbuffer.h>
 #include <wx/dcclient.h>
@@ -30,6 +31,7 @@
 #include <wx/statbmp.h>
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
+#include <wx/weakref.h>
 #include <wx/wrapsizer.h>
 
 #include "GUI_App.hpp"
@@ -751,6 +753,13 @@ private:
             provider->add_account(this);
         update_account();
         load_printers();
+        // The new account is saved once the sign-in's queued events have run (CloudAccountSet::add).
+        wxTheApp->CallAfter([self = wxWeakRef<VendorSendDialog>(this)] {
+            if (self) {
+                self->update_account();
+                self->load_printers();
+            }
+        });
     }
 
     void on_account_link()

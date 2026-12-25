@@ -34,7 +34,7 @@ struct SavedCloudAccount
 // <data_dir>/cloud_accounts/<provider id>.bin. See docs/HLSD/accounts-tab.md.
 //
 // Thread safe: background printer fetches write refreshed tokens back with update().
-class CloudAccountSet
+class CloudAccountSet : public std::enable_shared_from_this<CloudAccountSet>
 {
 public:
     struct Hooks
@@ -64,7 +64,12 @@ public:
     bool                           switch_to(const std::string& key);
     // Signs in to one more account: the active one is set aside (still saved) while `login` runs the
     // service's sign-in. When that ends without a new sign-in, the account set aside is active again.
-    void                           add(const std::function<void()>& login);
+    // A sign-in window may report its sign-in in a queued event after it closes, so that check, and
+    // saving the new account, run once the events queued meanwhile have run; `done` runs after them.
+    void                           add(const std::function<void()>& login, std::function<void()> done = nullptr);
+    // True while add() runs a sign-in: sign-in pages then start signed out (WebView::LoadUrlSignedOut),
+    // so a web session the page remembers doesn't sign the account set aside straight back in.
+    static bool                    adding();
     // Forgets an account. For the active one `sign_out` runs the service's own sign-out, then the next
     // saved account becomes active.
     void                           remove(const std::string& key, const std::function<void()>& sign_out);

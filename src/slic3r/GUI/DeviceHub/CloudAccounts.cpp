@@ -11,6 +11,7 @@
 #include <boost/filesystem/path.hpp>
 #include <boost/log/trivial.hpp>
 #include <boost/nowide/fstream.hpp>
+#include <wx/app.h>
 #include <wx/string.h>
 
 #include "libslic3r/Time.hpp"
@@ -177,7 +178,13 @@ bool CloudAccountSet::switch_to(const std::string& key)
     return ok;
 }
 
-void CloudAccountSet::add(const std::function<void()>& login)
+namespace {
+bool s_adding = false;
+} // namespace
+
+bool CloudAccountSet::adding() { return s_adding; }
+
+void CloudAccountSet::add(const std::function<void()>& login, std::function<void()> done)
 {
     sync();
     const std::string before = m_hooks.active_key();
@@ -191,12 +198,31 @@ void CloudAccountSet::add(const std::function<void()>& login)
         }
         m_hooks.detach();
     }
-    login();
-    // The sign-in windows are modal, so the sign-in has finished here. Cancelled: back to the
-    // account that was in use.
-    if (m_hooks.active_key().empty() && !before_data.is_null())
-        m_hooks.apply(before_data);
-    sync();
+    {
+        struct Adding
+        {
+            Adding() { s_adding = true; }
+            ~Adding() { s_adding = false; }
+        } adding;
+        login();
+    }
+    // The sign-in windows are modal, but some (the Bambu and Creality sign-in page) close first and
+    // report the sign-in in an event queued behind them: decide once that has run.
+    std::weak_ptr<CloudAccountSet> weak = weak_from_this();
+    auto finish = [weak, before_data, done = std::move(done)] {
+        if (std::shared_ptr<CloudAccountSet> self = weak.lock()) {
+            // Cancelled: back to the account that was in use.
+            if (self->m_hooks.active_key().empty() && !before_data.is_null())
+                self->m_hooks.apply(before_data);
+            self->sync();
+        }
+        if (done)
+            done();
+    };
+    if (wxTheApp != nullptr)
+        wxTheApp->CallAfter(std::move(finish));
+    else
+        finish();
 }
 
 void CloudAccountSet::remove(const std::string& key, const std::function<void()>& sign_out)
