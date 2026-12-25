@@ -1159,6 +1159,7 @@ wxBoxSizer *PreferencesDialog::create_item_checkbox(wxString title, wxString too
                 wxGetApp().associate_files(L"step");
             } else {
                 wxGetApp().disassociate_files(L"step");
+                wxGetApp().disassociate_files(L"stp");
             }
         }
 

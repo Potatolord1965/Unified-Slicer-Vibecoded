@@ -1386,7 +1386,17 @@ set(CPACK_NSIS_CREATE_ICONS_EXTRA "CreateShortCut '$DESKTOP\\\\${SLIC3R_APP_NAME
 set(CPACK_NSIS_DELETE_ICONS_EXTRA "Delete '$DESKTOP\\\\${SLIC3R_APP_NAME}.lnk'")
 # The in-app updater (resources/updater/apply_update.ps1) leaves its log and the list of the files it
 # installed next to the app; without removing them the uninstaller can't remove the folder.
-set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS "Delete '$INSTDIR\\\\apply_update.log'\nDelete '$INSTDIR\\\\.update-manifest.txt'")
+set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS "Delete '$INSTDIR\\\\apply_update.log'\nDelete '$INSTDIR\\\\.update-manifest.txt'\nCall un.FileTypesUninstall")
+# "Default apps" page: checkboxes that make the app open 3MF, STL, OBJ, STEP and G-code files.
+# The installer has no components, so CPack leaves CPACK_NSIS_PAGE_COMPONENTS (the page slot after
+# the Start menu page) and CPACK_NSIS_DEFINES to us. The page's functions live in an included file,
+# with its path escaped like sign_windows.nsh below.
+configure_file(${CMAKE_SOURCE_DIR}/scripts/nsis/file_types.nsh.in ${CMAKE_BINARY_DIR}/file_types.nsh @ONLY)
+file(TO_NATIVE_PATH "${CMAKE_BINARY_DIR}/file_types.nsh" _file_types_nsh_path)
+string(REPLACE "\\" "\\\\" _file_types_nsh_path "${_file_types_nsh_path}")
+set(CPACK_NSIS_DEFINES "!include \\\"${_file_types_nsh_path}\\\"")
+set(CPACK_NSIS_PAGE_COMPONENTS "Page custom FileTypesPage FileTypesPageLeave")
+set(CPACK_NSIS_EXTRA_INSTALL_COMMANDS "Call FileTypesInstall")
 set (CPACK_RESOURCE_FILE_LICENSE ${CMAKE_SOURCE_DIR}/LICENSE.txt) # must also include in install command
 
 # CI release builds Authenticode-sign the installer as makensis builds it: the payload before it is
