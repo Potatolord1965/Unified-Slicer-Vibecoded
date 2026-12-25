@@ -16,6 +16,7 @@
 #include "Widgets/WebViewHostDialog.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <exception>
 #include <set>
 #include <string>
@@ -25,6 +26,7 @@
 #include <boost/filesystem/path.hpp>
 #include <wx/app.h>
 #include <wx/event.h>
+#include <wx/panel.h>
 #include <wx/sizer.h>
 #include <wx/string.h>
 #include <wx/webview.h>
