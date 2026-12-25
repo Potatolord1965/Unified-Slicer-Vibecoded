@@ -209,22 +209,29 @@ void CloudAccountSet::add(const std::function<void()>& login, std::function<void
         login();
     }
     // The sign-in windows are modal, but some (the Bambu and Creality sign-in page) close first and
-    // report the sign-in in an event queued behind them: decide once that has run.
+    // report the sign-in in an event queued behind them: decide once that has run. Without a running
+    // event loop (tests) or a shared owner, nothing is queued, so decide now.
     std::weak_ptr<CloudAccountSet> weak = weak_from_this();
-    auto finish = [weak, before_data, done = std::move(done)] {
-        if (std::shared_ptr<CloudAccountSet> self = weak.lock()) {
-            // Cancelled: back to the account that was in use.
-            if (self->m_hooks.active_key().empty() && !before_data.is_null())
-                self->m_hooks.apply(before_data);
-            self->sync();
-        }
+    if (weak.expired() || wxTheApp == nullptr || !wxApp::IsMainLoopRunning()) {
+        finish_add(before_data);
         if (done)
             done();
-    };
-    if (wxTheApp != nullptr)
-        wxTheApp->CallAfter(std::move(finish));
-    else
-        finish();
+        return;
+    }
+    wxTheApp->CallAfter([weak, before_data, done = std::move(done)] {
+        if (std::shared_ptr<CloudAccountSet> self = weak.lock())
+            self->finish_add(before_data);
+        if (done)
+            done();
+    });
+}
+
+void CloudAccountSet::finish_add(const nlohmann::json& before_data)
+{
+    // Cancelled: back to the account that was in use.
+    if (m_hooks.active_key().empty() && !before_data.is_null())
+        m_hooks.apply(before_data);
+    sync();
 }
 
 void CloudAccountSet::remove(const std::string& key, const std::function<void()>& sign_out)

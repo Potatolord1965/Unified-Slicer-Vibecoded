@@ -89,6 +89,8 @@ private:
     bool read_locked();
     void load_locked();
     void save_locked();
+    // The end of add(): back to `before_data` when the sign-in was cancelled, then saves the new account.
+    void finish_add(const nlohmann::json& before_data);
     // sync() without notify_changed(), for the methods that notify once at their end.
     void sync_active();
     // Runs Hooks::changed once for the saves made since the last call.
