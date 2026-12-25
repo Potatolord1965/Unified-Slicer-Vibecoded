@@ -1,0 +1,161 @@
+; "Default apps" page of the Windows installer: lets the user open 3MF, STL, OBJ, STEP and G-code
+; files with Unified Slicer. CMakeLists.txt configures this file and includes it through
+; CPACK_NSIS_DEFINES, and puts the page where CPack's template takes the (unused) components page.
+;
+; The keys match GUI_App::associate_files(), so Preferences > "Associate ... files" sees the same
+; state: HKCU\Software\Classes\.<ext> defaults to the ProgID " Unified.Slicer.1" (the leading space
+; is the app's own spelling). Each type also lists the app under OpenWithProgids, and the app is
+; registered under RegisteredApplications so it shows in Windows' Default apps settings.
+; Windows keeps a default the user picked before ("Always use this app"), and installers cannot
+; change it, so the installer offers to open Default apps for those types instead.
+
+!include "nsDialogs.nsh"
+!include "LogicLib.nsh"
+
+!define US_PROG_ID " Unified.Slicer.1"
+!define US_APP_NAME "@SLIC3R_APP_NAME@"
+!define US_APP_EXE "@SLIC3R_APP_EXE@.exe"
+!define US_REG_APP "@SLIC3R_APP_KEY@"
+!define US_CAPABILITIES "Software\@SLIC3R_APP_KEY@\Capabilities"
+
+; "0" = leave the type alone. Anything else, including empty in a silent install where the page
+; never shows, sets Unified Slicer as the default, like the page's checked default.
+Var US_FT_3MF
+Var US_FT_STL
+Var US_FT_OBJ
+Var US_FT_STEP
+Var US_FT_GCODE
+Var US_FT_CB_3MF
+Var US_FT_CB_STL
+Var US_FT_CB_OBJ
+Var US_FT_CB_STEP
+Var US_FT_CB_GCODE
+Var US_FT_FOREIGN
+
+!macro US_FT_CHECKBOX Y TEXT HWND STATE
+  ${NSD_CreateCheckbox} 0 ${Y} 100% 12u "${TEXT}"
+  Pop ${HWND}
+  ${If} ${STATE} != "0"
+    ${NSD_Check} ${HWND}
+  ${EndIf}
+!macroend
+
+Function FileTypesPage
+  !insertmacro MUI_HEADER_TEXT "Default apps" "Choose which files open with ${US_APP_NAME}."
+  nsDialogs::Create 1018
+  Pop $0
+  ${If} $0 == error
+    Abort
+  ${EndIf}
+  ${NSD_CreateLabel} 0 0 100% 20u "Open these file types with ${US_APP_NAME} when you double-click them:"
+  Pop $0
+  !insertmacro US_FT_CHECKBOX 24u "3MF projects (.3mf, including sliced .gcode.3mf)" $US_FT_CB_3MF $US_FT_3MF
+  !insertmacro US_FT_CHECKBOX 40u "STL models (.stl)" $US_FT_CB_STL $US_FT_STL
+  !insertmacro US_FT_CHECKBOX 56u "OBJ models (.obj)" $US_FT_CB_OBJ $US_FT_OBJ
+  !insertmacro US_FT_CHECKBOX 72u "STEP models (.step, .stp)" $US_FT_CB_STEP $US_FT_STEP
+  !insertmacro US_FT_CHECKBOX 88u "G-code (.gcode, including .3mf.gcode)" $US_FT_CB_GCODE $US_FT_GCODE
+  ${NSD_CreateLabel} 0 110u 100% 30u "You can change this later in ${US_APP_NAME} Preferences or in Windows Settings > Apps > Default apps."
+  Pop $0
+  nsDialogs::Show
+FunctionEnd
+
+Function FileTypesPageLeave
+  ${NSD_GetState} $US_FT_CB_3MF $US_FT_3MF
+  ${NSD_GetState} $US_FT_CB_STL $US_FT_STL
+  ${NSD_GetState} $US_FT_CB_OBJ $US_FT_OBJ
+  ${NSD_GetState} $US_FT_CB_STEP $US_FT_STEP
+  ${NSD_GetState} $US_FT_CB_GCODE $US_FT_GCODE
+FunctionEnd
+
+; Appends " .ext" to $US_FT_FOREIGN when the user already picked another default app for it.
+!macro US_FT_CHECK_USER_CHOICE EXT
+  StrCpy $1 ""
+  ReadRegStr $1 HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.${EXT}\UserChoiceLatest\ProgId" "ProgId"
+  ${If} $1 == ""
+    ReadRegStr $1 HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.${EXT}\UserChoiceLatest" "ProgId"
+  ${EndIf}
+  ${If} $1 == ""
+    ReadRegStr $1 HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.${EXT}\UserChoice" "ProgId"
+  ${EndIf}
+  ${If} $1 != ""
+  ${AndIf} $1 != "${US_PROG_ID}"
+    StrCpy $US_FT_FOREIGN "$US_FT_FOREIGN .${EXT}"
+  ${EndIf}
+!macroend
+
+!macro US_FT_ASSOCIATE EXT
+  WriteRegStr HKCU "Software\Classes\.${EXT}" "" "${US_PROG_ID}"
+  WriteRegStr HKCU "Software\Classes\.${EXT}\OpenWithProgids" "${US_PROG_ID}" ""
+  !insertmacro US_FT_CHECK_USER_CHOICE ${EXT}
+!macroend
+
+; Every type the app opens is listed for Default apps and "Open with", checked or not.
+!macro US_FT_CAPABILITY EXT
+  WriteRegStr HKCU "${US_CAPABILITIES}\FileAssociations" ".${EXT}" "${US_PROG_ID}"
+!macroend
+
+Function FileTypesInstall
+  WriteRegStr HKCU "Software\Classes\${US_PROG_ID}" "" "${US_APP_NAME}"
+  WriteRegStr HKCU "Software\Classes\${US_PROG_ID}\DefaultIcon" "" '"$INSTDIR\${US_APP_EXE}",0'
+  WriteRegStr HKCU "Software\Classes\${US_PROG_ID}\Shell\Open\Command" "" '"$INSTDIR\${US_APP_EXE}" "%1"'
+
+  WriteRegStr HKCU "${US_CAPABILITIES}" "ApplicationName" "${US_APP_NAME}"
+  WriteRegStr HKCU "${US_CAPABILITIES}" "ApplicationDescription" "Slice and print 3D models on all your printers."
+  !insertmacro US_FT_CAPABILITY 3mf
+  !insertmacro US_FT_CAPABILITY stl
+  !insertmacro US_FT_CAPABILITY obj
+  !insertmacro US_FT_CAPABILITY step
+  !insertmacro US_FT_CAPABILITY stp
+  !insertmacro US_FT_CAPABILITY gcode
+  WriteRegStr HKCU "Software\RegisteredApplications" "${US_REG_APP}" "${US_CAPABILITIES}"
+
+  StrCpy $US_FT_FOREIGN ""
+  ${If} $US_FT_3MF != "0"
+    !insertmacro US_FT_ASSOCIATE 3mf
+  ${EndIf}
+  ${If} $US_FT_STL != "0"
+    !insertmacro US_FT_ASSOCIATE stl
+  ${EndIf}
+  ${If} $US_FT_OBJ != "0"
+    !insertmacro US_FT_ASSOCIATE obj
+  ${EndIf}
+  ${If} $US_FT_STEP != "0"
+    !insertmacro US_FT_ASSOCIATE step
+    !insertmacro US_FT_ASSOCIATE stp
+  ${EndIf}
+  ${If} $US_FT_GCODE != "0"
+    !insertmacro US_FT_ASSOCIATE gcode
+  ${EndIf}
+  ; SHCNE_ASSOCCHANGED, SHCNF_IDLIST: refresh Explorer's icons and handlers.
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+
+  ${If} $US_FT_FOREIGN != ""
+    MessageBox MB_YESNO|MB_ICONINFORMATION "Windows keeps the app you chose before for:$US_FT_FOREIGN$\r$\n$\r$\nOpen Default apps to switch them to ${US_APP_NAME}?" /SD IDNO IDNO us_ft_done
+    ExecShell "open" "ms-settings:defaultapps?registeredAppUser=${US_REG_APP}"
+  us_ft_done:
+  ${EndIf}
+FunctionEnd
+
+; Undoes only what still points at Unified Slicer; other apps' entries stay.
+!macro US_FT_DISASSOCIATE EXT
+  ReadRegStr $1 HKCU "Software\Classes\.${EXT}" ""
+  ${If} $1 == "${US_PROG_ID}"
+    DeleteRegValue HKCU "Software\Classes\.${EXT}" ""
+  ${EndIf}
+  DeleteRegValue HKCU "Software\Classes\.${EXT}\OpenWithProgids" "${US_PROG_ID}"
+!macroend
+
+Function un.FileTypesUninstall
+  !insertmacro US_FT_DISASSOCIATE 3mf
+  !insertmacro US_FT_DISASSOCIATE stl
+  !insertmacro US_FT_DISASSOCIATE obj
+  !insertmacro US_FT_DISASSOCIATE step
+  !insertmacro US_FT_DISASSOCIATE stp
+  !insertmacro US_FT_DISASSOCIATE gcode
+  !insertmacro US_FT_DISASSOCIATE drc
+  DeleteRegKey HKCU "Software\Classes\${US_PROG_ID}"
+  DeleteRegValue HKCU "Software\RegisteredApplications" "${US_REG_APP}"
+  DeleteRegKey HKCU "${US_CAPABILITIES}"
+  DeleteRegKey /ifempty HKCU "Software\@SLIC3R_APP_KEY@"
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+FunctionEnd

@@ -3099,20 +3099,18 @@ void GUI_App::init_app_config()
         // Save orig_version here, so its empty if no app_config existed before this run.
         m_last_config_version = app_config->orig_version();//parse_semver_from_ini(app_config->config_path());
     }
-    else {
 #ifdef _WIN32
-        // update associate files from registry information
-        if (is_associate_files(L"3mf")) {
-            app_config->set("associate_3mf", "true");
-        }
-        if (is_associate_files(L"stl")) {
-            app_config->set("associate_stl", "true");
-        }
-        if (is_associate_files(L"step") && is_associate_files(L"stp")) {
-            app_config->set("associate_step", "true");
-        }
+    // Pick up file types the installer (or an earlier run) made open with this app, so Preferences
+    // shows them ticked. Only ever turns a setting on: unticking one removes the registry entry.
+    if (is_associate_files(L"3mf"))
+        app_config->set("associate_3mf", "true");
+    if (is_associate_files(L"stl"))
+        app_config->set("associate_stl", "true");
+    if (is_associate_files(L"step") && is_associate_files(L"stp"))
+        app_config->set("associate_step", "true");
+    if (is_associate_files(L"gcode"))
+        app_config->set("associate_gcode", "true");
 #endif // _WIN32
-    }
     // Speed Dial opens on a bare Space from any page by default. Seed the flag so Preferences and the
     // MainFrame shortcut read the same value; an existing config (true or false) is left untouched.
     if (app_config->get("enable_speed_dial").empty())
@@ -10862,29 +10860,6 @@ static bool set_into_win_registry(HKEY hkeyHive, const wchar_t* pszVar, const wc
     return ret;
 }
 
-static bool del_win_registry(HKEY hkeyHive, const wchar_t *pszVar, const wchar_t *pszValue)
-{
-    wchar_t szValueCurrent[1000];
-    DWORD   dwType;
-    DWORD   dwSize = sizeof(szValueCurrent);
-
-    int iRC = ::RegGetValueW(hkeyHive, pszVar, nullptr, RRF_RT_ANY, &dwType, szValueCurrent, &dwSize);
-
-    bool bDidntExist = iRC == ERROR_FILE_NOT_FOUND;
-
-    if ((iRC != ERROR_SUCCESS) && !bDidntExist)
-        return false;
-
-    if (!bDidntExist) {
-        iRC      = ::RegDeleteKeyExW(hkeyHive, pszVar, KEY_ALL_ACCESS, 0);
-        if (iRC == ERROR_SUCCESS) {
-            return true;
-        }
-    }
-
-    return false;
-}
-
 #endif // __WXMSW__
 
 void GUI_App::associate_files(std::wstring extend)
@@ -10921,31 +10896,26 @@ void GUI_App::disassociate_files(std::wstring extend)
 #ifdef WIN32
     if (is_running_in_msix())
         return;
-    wchar_t app_path[MAX_PATH];
-    ::GetModuleFileNameW(nullptr, app_path, sizeof(app_path));
+    const std::wstring prog_id  = L" Unified.Slicer.1";
+    const std::wstring reg_base = L"Software\\Classes";
 
-    std::wstring prog_path = L"\"" + std::wstring(app_path) + L"\"";
-    std::wstring prog_id = L" Unified.Slicer.1";
-    std::wstring prog_desc = L"Unified Slicer";
-    std::wstring prog_command = prog_path + L" \"%1\"";
-    std::wstring reg_base = L"Software\\Classes";
-    std::wstring reg_extension = reg_base + L"\\." + extend;
-    std::wstring reg_prog_id = reg_base + L"\\" + prog_id;
-    std::wstring reg_prog_id_command = reg_prog_id + L"\\Shell\\Open\\Command";
-
-    bool is_new = false;
-    is_new |= del_win_registry(HKEY_CURRENT_USER, reg_extension.c_str(), prog_id.c_str());
-
-    bool is_associate_3mf  = app_config->get("associate_3mf") == "true";
-    bool is_associate_stl  = app_config->get("associate_stl") == "true";
-    bool is_associate_step = app_config->get("associate_step") == "true";
-    if (!is_associate_3mf && !is_associate_stl && !is_associate_step)
-    {
-        is_new |= del_win_registry(HKEY_CURRENT_USER, reg_prog_id.c_str(), prog_desc.c_str());
-        is_new |= del_win_registry(HKEY_CURRENT_USER, reg_prog_id_command.c_str(), prog_command.c_str());
+    // Clear only the extension's default handler: the key also holds other apps' OpenWithProgids
+    // and the installer's entry for this app.
+    bool changed = false;
+    if (is_associate_files(extend)) {
+        HKEY key;
+        if (::RegOpenKeyExW(HKEY_CURRENT_USER, (reg_base + L"\\." + extend).c_str(), 0, KEY_SET_VALUE, &key) == ERROR_SUCCESS) {
+            changed = ::RegDeleteValueW(key, nullptr) == ERROR_SUCCESS;
+            ::RegCloseKey(key);
+        }
     }
 
-    if (is_new)
+    // Keep the ProgID while any type, including ones only the installer sets (OBJ), still opens with it.
+    static const wchar_t* const all_extensions[] = {L"3mf", L"stl", L"step", L"stp", L"obj", L"gcode", L"drc"};
+    if (std::none_of(std::begin(all_extensions), std::end(all_extensions), [](const wchar_t* ext) { return is_associate_files(ext); }))
+        changed |= ::RegDeleteTreeW(HKEY_CURRENT_USER, (reg_base + L"\\" + prog_id).c_str()) == ERROR_SUCCESS;
+
+    if (changed)
        ::SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
 #endif // WIN32
 }
