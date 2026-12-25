@@ -8,8 +8,10 @@ Unified Slicer release of this repository, and the app follows that single feed.
 
 `UnifiedUpdater` (`src/slic3r/GUI/UnifiedUpdater.*`) asks the GitHub API for the latest release of
 `Potatolord1965/Unified-Slicer-Vibecoded` once per start (not in stealth mode). A release is offered
-when its tag `vX.Y.Z` is newer than `UNIFIED_VERSION` from `version.inc`; drafts and pre-releases are
-ignored.
+when its tag (`X.Y.Z`, or `vX.Y.Z` for releases before 1.5.0) is newer than `UNIFIED_VERSION` from
+`version.inc`; drafts and pre-releases are ignored. `release_unified.yml` tags new releases without
+the `v` because this fork keeps OrcaSlicer's own `vX.Y.Z` tags, and a release made on one of those
+would point at Orca's old commit.
 
 ## Beta channel
 
