@@ -1,5 +1,6 @@
 #include "AccountsPanel.hpp"
 
+#include <cstddef>
 #include <map>
 #include <memory>
 #include <utility>
@@ -9,7 +10,7 @@
 #include <wx/dcbuffer.h>
 #include <wx/defs.h>
 #include <wx/brush.h>
-#include <wx/pen.h>
+#include <wx/gdicmn.h>
 #include <wx/event.h>
 #include <wx/panel.h>
 #include <wx/sizer.h>

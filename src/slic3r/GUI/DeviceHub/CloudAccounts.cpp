@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <exception>
+#include <functional>
 #include <iterator>
+#include <memory>
 #include <set>
 #include <thread>
 #include <utility>
