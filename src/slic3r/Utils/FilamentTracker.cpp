@@ -13,6 +13,7 @@
 #include <fstream>
 #include <functional>
 #include <ios>
+#include <iterator>
 #include <map>
 #include <mutex>
 #include <random>
@@ -321,6 +322,45 @@ void weigh_spool(json& db, const std::string& spool_id, double gross_g)
     if (spool == nullptr)
         throw std::runtime_error(_u8L("Spool not found."));
     (*spool)["remaining_g"] = round2(std::max(0.0, gross_g - field(*spool, "tare_g")));
+}
+
+json& duplicate_spool(json& db, const std::string& spool_id)
+{
+    const json* source = find_spool(db, spool_id);
+    if (source == nullptr)
+        throw std::runtime_error(_u8L("Spool not found."));
+    json copy = *source;
+    copy["id"]          = new_id();
+    copy["created"]     = now_s();
+    copy["archived"]    = false;
+    copy["remaining_g"] = field(copy, "total_g", 1000.0);
+    db["spools"].push_back(std::move(copy));
+    return db["spools"].back();
+}
+
+namespace {
+void drop_from_slots(json& db, const std::string& spool_id)
+{
+    for (auto it = db["slots"].begin(); it != db["slots"].end();)
+        it = it.value() == spool_id ? db["slots"].erase(it) : std::next(it);
+}
+} // namespace
+
+void set_archived(json& db, const std::string& spool_id, bool archived)
+{
+    json* spool = find_spool(db, spool_id);
+    if (spool == nullptr)
+        throw std::runtime_error(_u8L("Spool not found."));
+    (*spool)["archived"] = archived;
+    if (archived)
+        drop_from_slots(db, spool_id);
+}
+
+void delete_spool(json& db, const std::string& spool_id)
+{
+    json& spools = db["spools"];
+    spools.erase(std::remove_if(spools.begin(), spools.end(), [&spool_id](const json& s) { return text(s, "id") == spool_id; }), spools.end());
+    drop_from_slots(db, spool_id);
 }
 
 void auto_assign_slots(json& db, const std::vector<std::string>& presets)

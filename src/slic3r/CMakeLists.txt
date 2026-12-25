@@ -140,8 +140,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/ActionRegistry.hpp
     GUI/NativeCommands.cpp
     GUI/NativeCommands.hpp
-    GUI/FilamentTrackerDialog.cpp
-    GUI/FilamentTrackerDialog.hpp
+    GUI/FilamentManagerPanel.cpp
+    GUI/FilamentManagerPanel.hpp
     GUI/PluginsConfigDialog.cpp
     GUI/PluginsConfigDialog.hpp
     GUI/ProcessRunner.cpp

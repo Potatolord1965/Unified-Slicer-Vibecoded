@@ -55,6 +55,7 @@
 #define TAB_ID_PROJECT       "project"
 #define TAB_ID_CALIBRATION   "calibration"
 #define TAB_ID_ACCOUNTS      "accounts"
+#define TAB_ID_FILAMENTS     "filaments"
 
 #define ENABEL_PRINT_ALL 0
 
@@ -103,6 +104,7 @@ class MainFrame;
 class WebViewPanel;
 class DeviceHubPanel;
 class AccountsPanel;
+class FilamentManagerPanel;
 class ParamsDialog;
 enum class Shortcut : uint8_t;
 struct KeyChord;
@@ -552,6 +554,7 @@ public:
     DeviceHubPanel*       m_device_hub{nullptr};
     // Unified Slicer: the Accounts tab, every account the app signs in to.
     AccountsPanel*        m_accounts_page{nullptr};
+    LazyPage<FilamentManagerPanel>* m_filaments_page{nullptr};
     PluginPages           m_plugin_pages;
     wxLogWindow*          m_log_window { nullptr };
     // BBS

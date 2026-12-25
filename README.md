@@ -91,7 +91,7 @@ All of these are part of the app; nothing is installed as a plugin:
 | Centauri Carbon 2 over your network: Device tab status and printing | `src/slic3r/Utils/ElegooCC2LanPrinterAgent.*` |
 | Centauri Carbon 2 through the Elegoo cloud | `src/slic3r/Utils/ElegooCloud.*` |
 | Markforged printers through Eiger | `src/slic3r/Utils/MarkforgedEiger*.*` |
-| Filament Tracker: spool inventory and usage (File > Filament Tracker) | `src/slic3r/Utils/FilamentTracker.*`, `src/slic3r/GUI/FilamentTrackerDialog.*` |
+| Filaments tab: spool inventory and usage, like Bambu Studio's Filament Manager | `src/slic3r/Utils/FilamentTracker.*`, `src/slic3r/GUI/FilamentManagerPanel.*` |
 
 ## Credits
 
