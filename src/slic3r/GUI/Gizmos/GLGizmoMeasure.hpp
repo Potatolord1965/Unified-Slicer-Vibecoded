@@ -279,7 +279,7 @@ protected:
     void         show_selection_ui();
     void         load_measure_units();
     void         render_units_combo();
-    std::string  format_length(double mm) const;
+    std::string  format_length(double mm);
     void         show_distance_xyz_ui();
     //void         show_point_point_assembly();
     void         show_face_face_assembly_common();

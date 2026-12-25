@@ -84,7 +84,7 @@ void GLGizmoMeasure::load_measure_units()
     m_units                  = " " + unit_label(m_use_inches);
 }
 
-std::string GLGizmoMeasure::format_length(double mm) const
+std::string GLGizmoMeasure::format_length(double mm)
 {
     std::string text = format_double(m_use_inches ? GizmoObjectManipulation::mm_to_in * mm : mm) + m_units;
     if (m_show_both_units)
@@ -96,7 +96,7 @@ void GLGizmoMeasure::render_units_combo()
 {
     const bool prefs_inches = wxGetApp().app_config->get_bool("use_inches");
     // TRN Measure tool, Units menu: show two units at once, e.g. "mm + in". %1% is the main unit, %2% the second one.
-    const std::string both = format(_u8L("%1% + %2%"), unit_label(prefs_inches), unit_label(!prefs_inches));
+    const std::string both = GUI::format(_u8L("%1% + %2%"), unit_label(prefs_inches), unit_label(!prefs_inches));
     const std::vector<std::string> options = {unit_label(false), unit_label(true), both};
     int selection = m_show_both_units ? 2 : (m_use_inches ? 1 : 0);
     ImGui::AlignTextToFramePadding();
