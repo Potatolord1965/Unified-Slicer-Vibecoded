@@ -1,6 +1,8 @@
 #include "SupportNeighbourClip.hpp"
 
+#include "../BoundingBox.hpp"
 #include "../ClipperUtils.hpp"
+#include "../ExPolygon.hpp"
 #include "../ExtrusionEntity.hpp"
 #include "../ExtrusionEntityCollection.hpp"
 #include "../Layer.hpp"

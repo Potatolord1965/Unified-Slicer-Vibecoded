@@ -8,6 +8,7 @@
 #include "../Layer.hpp"
 #include "../LocalesUtils.hpp"
 #include "../Point.hpp"
+#include "../Polygon.hpp"
 #include "../Print.hpp"
 #include "../PrintConfig.hpp"
 #include "../Slicing.hpp"
