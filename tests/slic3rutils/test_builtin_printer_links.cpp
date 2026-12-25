@@ -123,3 +123,35 @@ TEST_CASE("Filament Tracker reads usage, captures jobs and subtracts them", "[Fi
     CHECK(db["spools"][0]["remaining_g"].get<double>() == Catch::Approx(500.0));
     CHECK(FT::stats(db)["spools"] == 2);
 }
+
+TEST_CASE("Filaments tab: duplicate, use up and delete spools", "[FilamentTracker]")
+{
+    json db = {{"version", 1}, {"spools", json::array()}, {"slots", json::object()}, {"jobs", json::array()},
+               {"options", {{"auto_deduct_on_upload", false}, {"low_stock_g", 50}}}};
+    // A spool saved by an earlier version (the plug-in's fields) still loads and edits.
+    db["spools"].push_back({{"id", "old1"}, {"name", "Acme PLA Red"}, {"brand", "Acme"}, {"material", "PLA"}, {"color", "Red"},
+                            {"hex", "#ff0000"}, {"total_g", 1000}, {"remaining_g", 420}, {"tare_g", 230}, {"archived", false}});
+    db["slots"]["1"] = "old1";
+
+    const json copy = FT::duplicate_spool(db, "old1");
+    CHECK(copy["id"] != "old1");
+    CHECK(copy["brand"] == "Acme");
+    CHECK(copy["remaining_g"].get<double>() == Catch::Approx(1000.0)); // a new, full spool
+    CHECK(db["spools"].size() == 2);
+
+    // Editing with an empty name names it from brand, material and colour.
+    FT::upsert_spool(db, {{"id", "old1"}, {"name", ""}, {"color", "Blue"}});
+    CHECK(db["spools"][0]["name"] == "Acme PLA Blue");
+    CHECK(db["spools"][0]["remaining_g"].get<double>() == Catch::Approx(420.0));
+
+    FT::set_archived(db, "old1", true);
+    CHECK(db["spools"][0]["archived"] == true);
+    CHECK_FALSE(db["slots"].contains("1"));
+    CHECK(FT::stats(db)["spools"] == 1);
+
+    db["slots"]["2"] = copy["id"];
+    FT::delete_spool(db, copy["id"]);
+    CHECK(db["spools"].size() == 1);
+    CHECK(db["slots"].empty());
+    CHECK_THROWS(FT::duplicate_spool(db, "missing"));
+}
