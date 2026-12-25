@@ -277,6 +277,9 @@ protected:
 
     //virtual void on_render_for_picking() override;
     void         show_selection_ui();
+    void         load_measure_units();
+    void         render_units_combo();
+    std::string  format_length(double mm) const;
     void         show_distance_xyz_ui();
     //void         show_point_point_assembly();
     void         show_face_face_assembly_common();
@@ -335,7 +338,10 @@ protected:
     bool                     m_flip_volume_2{false};
     float                    m_space_size;
     float                    m_input_size_max;
-    bool                     m_use_inches;
+    // Measure tool units: the primary unit is used by the edit boxes, the second one is
+    // display-only. Stored in app_config "measure_units" (mm / in / both, empty = Preferences).
+    bool                     m_use_inches{false};
+    bool                     m_show_both_units{false};
     bool                     m_only_select_plane{false};
     std::string              m_units;
     mutable bool             m_same_model_object;
