@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include <wx/bookctrl.h>
+#include <wx/colour.h>
 #include <wx/event.h>
 #include <wx/gdicmn.h>
 #include <wx/debug.h>
@@ -48,6 +49,8 @@ public:
     const wxSize& GetPaddingSize(size_t n);
     void SetPaddingSize(const wxSize& size);
     void SetFooterText(const wxString& text);
+    // The light-mode colour of the strip and its unselected buttons; mapped for dark mode at paint.
+    void SetButtonsBackground(const wxColour& colour);
     TabButton*                      pageButton;
 
 private:
@@ -59,6 +62,7 @@ private:
     int                             m_btn_margin;
     int                             m_line_margin;
     wxStaticText*                   m_footer_text {nullptr};
+    wxColour                        m_button_bg;
 };
 
 class Tabbook: public wxBookCtrlBase
