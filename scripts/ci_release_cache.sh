@@ -114,8 +114,11 @@ unpack() {
     return 1
   fi
   rm -rf "$path"
-  # Extracts only the tree itself, so the archive cannot write elsewhere in the workspace.
-  if ! (cd "$work" && cat "${parts[@]}") | zstd -dc | tar -xf - "$path"; then
+  # Through files, not pipes: pipes in Git Bash on Windows are slow, which made
+  # a 1.4 GB compiler cache take minutes to unpack. Extracts only the tree
+  # itself, so the archive cannot write elsewhere in the workspace.
+  if ! (cd "$work" && cat "${parts[@]}" > archive.tar.zst && rm -f "${parts[@]}" \
+      && zstd -d -q --rm -T0 archive.tar.zst -o archive.tar) || ! tar -xf "$work/archive.tar" "$path"; then
     echo "::warning title=$TAG::Unpacking $key failed."
     rm -rf "$path"
     return 1
@@ -213,7 +216,8 @@ publish() {
   fi
   rm -rf "$work"
   mkdir -p "$work"
-  tar -cf - "$path" | zstd -T0 -"$LEVEL" -q -o "$work/archive.tar.zst" || return 1
+  # Through files, not a pipe, as in unpack.
+  tar -cf "$work/archive.tar" "$path" && zstd -T0 -"$LEVEL" -q --rm "$work/archive.tar" -o "$work/archive.tar.zst" || return 1
   local sum
   sum=$(sha256 "$work/archive.tar.zst" | cut -c1-12)
   (cd "$work" && split -b "$PART_SIZE" -a 2 archive.tar.zst "$key.$sum.tar.zst." && rm archive.tar.zst \
