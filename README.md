@@ -4,16 +4,20 @@
 
 # Unified Slicer
 
-One slicer for every printer on the bench: Bambu Lab, Elegoo, Creality, Markforged and any Klipper,
-OctoPrint or custom machine, plus non-planar printing.
+One slicer for every printer on the bench: filament printers from Bambu Lab, Elegoo, Creality,
+Snapmaker, UltiMaker and Markforged, resin printers from Elegoo, Anycubic, Creality, Phrozen and
+Formlabs, and any Klipper, OctoPrint or custom machine, plus non-planar printing.
+
+**[Download the latest release](https://github.com/Potatolord1965/Unified-Slicer-Vibecoded/releases/latest)**
 
 </div>
 
-Unified Slicer is a modified version of [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) 2.5.0,
+Unified Slicer is a modified version of [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) 2.5.4,
 changed in 2026 by the Unified Slicer contributors. It
 keeps everything OrcaSlicer does and adds the parts that normally need a separate vendor app:
-printing to each brand's printers, a Device tab that switches between their clouds, non-planar
-slicing from [Unlayered Slicer](https://github.com/Unlayered3D/Unlayered-Slicer), and filament tracking.
+printing to each brand's printers, a Device tab that switches between their clouds, resin (MSLA)
+slicing, non-planar slicing from [Unlayered Slicer](https://github.com/Unlayered3D/Unlayered-Slicer),
+and filament tracking.
 
 > Unified Slicer is unofficial free software, provided as is, with no warranty. It is not affiliated
 > with or endorsed by OrcaSlicer, Unlayered or any printer maker or software vendor it works with;
@@ -25,11 +29,19 @@ slicing from [Unlayered Slicer](https://github.com/Unlayered3D/Unlayered-Slicer)
 | Area | What you get |
 | --- | --- |
 | **Elegoo** | Centauri Carbon 2 printing over the local network and through the Elegoo cloud. Live status in the Device tab, plus an ElegooSlicer-style send dialog with filament (Canvas) mapping. |
-| **Bambu Lab** | OrcaSlicer's Bambu support, unchanged. Your Bambu account is separate from your other clouds. |
-| **Creality** | Creality Print-style send dialog for LAN printers (CFS mapping), and Creality K-series profiles. |
+| **Bambu Lab** | OrcaSlicer's Bambu support. Bambu Lab's network plug-in only sends prints from apps Bambu has signed, so cloud prints open in Bambu Connect. |
+| **Creality** | Creality Print-style send dialog for LAN printers (CFS mapping), Creality Cloud printing, and Creality K-series profiles. |
+| **Snapmaker** | U1 printing over the local network and through Snapmaker's cloud, plus a Snapmaker Space home tab. |
+| **UltiMaker** | Printing to UltiMaker printers over the local network, through Digital Factory, and to MakerBot printers. |
 | **Markforged** | Profiles for Mark Two, Onyx One/Pro, X3/X5/X7, FX10 and FX20. Printers and job progress from Eiger in the Device tab. Print sends the plate to Eiger, which slices it and starts or queues it. |
-| **Device tab** | One tab for all your printers. A button rail on the side switches between Bambu, Elegoo, Creality and Markforged clouds. |
-| **Model browser** | Home-screen tabs to browse and import `.3mf` files from Unlayered Universe, MakerWorld, Elegoo's model site and Thingiverse. |
+| **Resin printing** | MSLA slicing with editable supports, hollowing (with an infill lattice), drain holes, variable layer height, an exposure test, and resin profiles from each brand's own settings. Writes Chitubox `.ctb` (including encrypted), Elegoo `.goo`, Anycubic Photon files (`.pwmx`, `.pm4n`, `.pm7` and others), Creality Halot `.cxdlp`, and `.sl1`. Sends to Elegoo resin printers (SDCP) and Creality Halot printers over the network. Anycubic Wi-Fi printers print from Anycubic's own app, so the file is saved for you to send there. Formlabs Form 4 jobs open in PreForm. Imports Lychee and Chitubox profiles. |
+| **Device tab** | One tab for all your printers. A button rail on the side switches between Bambu, Elegoo, Creality, Snapmaker, UltiMaker and Markforged clouds. |
+| **Accounts tab** | Every sign-in in one list, with several accounts per service signed in at once. |
+| **Model browser** | Home-screen tabs to browse and import `.3mf` files from Unlayered Universe, MakerWorld, Elegoo's model site (Nexprint) and Thingiverse. |
+| **Projects** | Home-screen list of all your projects with card and list views, sorting, rename and move. |
+| **Preset import** | File > Import presets from Bambu Studio, PrusaSlicer, SuperSlicer, Creality Print, ElegooSlicer, QIDI Studio, Snapmaker Orca, Anycubic Slicer Next, Unlayered Slicer and OrcaSlicer, and an offer to do it on first run. |
+| **Updates** | Checks GitHub for a new release at start and, on Windows, installs it on exit. Packages are signed, and the app refuses one whose signature doesn't match. |
+| **Phone apps** | "Unified Monitor" for Android (`companion-android/`) and iOS (`companion-ios/`): printer status, camera, controls and sending, with QR sign-in from the Accounts tab. |
 | **Non-planar printing** | Unlayered's cut-plane multiplanar slicing, curved top layers and hotend collision checks. Off by default, so planar G-code is unchanged. |
 | **Filament tracking** | Spool inventory (brand, material, colour, grams left, cost) that subtracts the grams each print uses. |
 
@@ -49,8 +61,8 @@ works through Eiger's public API:
 
 ## Branches
 
-- `unified`: the app. All feature branches merge here.
-- `main`: tracks upstream OrcaSlicer, so new OrcaSlicer releases can be merged in.
+- `main`: the app. Feature branches merge here and releases are built from it. Upstream OrcaSlicer
+  releases are merged into it too.
 
 ## Building
 
