@@ -796,6 +796,50 @@ bool ElegooCC2LanPrinterAgent::start_discovery(bool start, bool /*sending*/)
     return true;
 }
 
+// --- Serial lookup by address ------------------------------------------------------------------
+
+namespace {
+
+struct LanSerial
+{
+    std::string                           serial;
+    std::chrono::steady_clock::time_point asked;
+};
+
+std::mutex                       s_lan_serials_mutex;
+std::map<std::string, LanSerial> s_lan_serials; // host -> last answer, guarded by s_lan_serials_mutex
+
+} // namespace
+
+std::string ElegooCC2LanPrinterAgent::cached_lan_serial(const std::string& host)
+{
+    std::lock_guard<std::mutex> lock(s_lan_serials_mutex);
+    auto                        it = s_lan_serials.find(host_only(host));
+    return it == s_lan_serials.end() ? std::string() : it->second.serial;
+}
+
+std::string ElegooCC2LanPrinterAgent::lan_serial(const std::string& host, const std::string& access_code)
+{
+    const std::string key = host_only(host);
+    if (key.empty())
+        return {};
+    const auto now = std::chrono::steady_clock::now();
+    {
+        std::lock_guard<std::mutex> lock(s_lan_serials_mutex);
+        auto                        it = s_lan_serials.find(key);
+        // A known serial is asked again now and then: the address may go to another device.
+        if (it != s_lan_serials.end() &&
+            now - it->second.asked < (it->second.serial.empty() ? std::chrono::minutes(1) : std::chrono::minutes(10)))
+            return it->second.serial;
+    }
+    Cc2Session  session(key, trim_quotes(access_code), nullptr, nullptr);
+    std::string error;
+    const std::string serial = session.fetch_serial(error) ? session.serial() : std::string();
+    std::lock_guard<std::mutex> lock(s_lan_serials_mutex);
+    s_lan_serials[key] = {serial, now};
+    return serial;
+}
+
 int ElegooCC2LanPrinterAgent::bind_detect(std::string dev_ip, std::string /*sec_link*/, detectResult& detect)
 {
     std::lock_guard<std::recursive_mutex> lock(m_state->mutex);

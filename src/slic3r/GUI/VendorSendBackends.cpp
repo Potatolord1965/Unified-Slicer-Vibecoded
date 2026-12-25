@@ -35,6 +35,7 @@
 #include "libslic3r/Config.hpp"
 #include "slic3r/Utils/CrealityCloud.hpp"
 #include "slic3r/Utils/CrealityPrint.hpp"
+#include "slic3r/Utils/ElegooCC2LanPrinterAgent.hpp"
 #include "slic3r/Utils/ElegooCloud.hpp"
 #include "slic3r/Utils/MarkforgedEiger.hpp"
 #include "slic3r/Utils/MarkforgedEigerPrinterAgent.hpp"
@@ -176,10 +177,12 @@ private:
 };
 
 // ---------------------------------------------------------------------------------------------
-// Elegoo: account printers through the Elegoo cloud, plus the LAN printer set in the preset.
+// Elegoo: account printers through the Elegoo cloud, plus the LAN printer set in the preset. When
+// the LAN printer is also on an account, it is listed once, with a choice of cloud or LAN.
 // ---------------------------------------------------------------------------------------------
 
-constexpr const char* LAN_ID = "lan";
+constexpr const char* LAN_ID    = "lan";
+constexpr const char* ROUTE_KEY = "send_route";
 
 class ElegooBackend : public VendorSendBackend
 {
@@ -239,11 +242,24 @@ public:
                 cloud_error += (cloud_error.empty() ? "" : "\n") + (a.label.empty() ? a.key : a.label) + ": " + e.what();
             }
         }
+        // The LAN printer's serial number, to find it among the account printers.
+        std::string lan_serial;
+        if (m_has_lan && !account_of.empty())
+            lan_serial = ElegooCC2LanPrinterAgent::lan_serial(print_host_of(m_config), m_config.has("printhost_apikey") ?
+                                                                                           m_config.opt_string("printhost_apikey") :
+                                                                                           std::string());
+        const bool lan_on_account = !lan_serial.empty() && account_of.count("cloud:" + lan_serial) > 0;
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             m_account_of = std::move(account_of);
+            m_lan_cloud_id = lan_on_account ? "cloud:" + lan_serial : std::string();
         }
-        if (m_has_lan) {
+        if (lan_on_account) {
+            for (SendPrinter& sp : out)
+                if (sp.id == "cloud:" + lan_serial)
+                    // TRN %1% is the printer's serial number, %2% its address on the local network.
+                    sp.detail = format_wxstr(_L("SN: %1%, LAN: %2%"), wxString::FromUTF8(lan_serial), wxString::FromUTF8(print_host_of(m_config)));
+        } else if (m_has_lan) {
             SendPrinter sp;
             sp.id     = LAN_ID;
             sp.name   = m_config.has("printer_model") ? wxString::FromUTF8(m_config.opt_string("printer_model")) : _L("LAN printer");
@@ -307,7 +323,17 @@ public:
         lapse.key   = "timelapse";
         lapse.label = _L("Timelapse");
         o.push_back(lapse);
-        (void) printer;
+        if (is_lan_too(printer.id)) {
+            SendOption route;
+            route.key            = ROUTE_KEY;
+            route.label          = _L("Send over");
+            route.kind           = SendOption::Kind::Choice;
+            route.choices        = {{"cloud", _L("Elegoo cloud")}, {"lan", _L("Local network")}};
+            route.default_choice = "cloud";
+            route.tooltip        = _L("This printer is on your Elegoo account and on this network. Over the local network, "
+                                      "the printer uses its loaded filament and the filament mapping is not sent.");
+            o.push_back(route);
+        }
         return o;
     }
 
@@ -318,7 +344,7 @@ public:
             return it == req.options.end() ? std::string(def) : it->second;
         };
         PrintHostJob job;
-        if (req.printer_id == LAN_ID) {
+        if (req.printer_id == LAN_ID || (is_lan_too(req.printer_id) && opt(ROUTE_KEY, "cloud") == "lan")) {
             job = PrintHostJob(&m_config);
             if (job.empty()) {
                 error = _L("The printer's network settings are incomplete.");
@@ -377,10 +403,18 @@ private:
         with_elegoo_account(*account, fn);
     }
 
+    // Whether the listed cloud printer is also the preset's LAN printer.
+    bool is_lan_too(const std::string& printer_id) const
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return !m_lan_cloud_id.empty() && printer_id == m_lan_cloud_id;
+    }
+
     DynamicPrintConfig                 m_config;
     bool                               m_has_lan{false};
-    std::mutex                         m_mutex;
-    std::map<std::string, std::string> m_account_of; // printer id -> ElegooCloud::account_key, guarded by m_mutex
+    mutable std::mutex                 m_mutex;
+    std::map<std::string, std::string> m_account_of;   // printer id -> ElegooCloud::account_key, guarded by m_mutex
+    std::string                        m_lan_cloud_id; // the cloud id of the preset's LAN printer, guarded by m_mutex
 };
 
 // ---------------------------------------------------------------------------------------------

@@ -4,6 +4,7 @@
 
 #include <map>
 #include <memory>
+#include <set>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -160,6 +161,10 @@ public:
     // The printer list, with an opened cloud printer's page shown in its place.
     wxWindow* create_page(wxWindow* parent) override;
     void open_printer(wxWindow* parent, const std::string& printer_id) override;
+
+    // Serial numbers of the printers on the signed-in Elegoo accounts, as last listed. `known` is
+    // false until the accounts were listed once. Any thread.
+    static std::set<std::string> account_serials(bool* known = nullptr);
 
 private:
     std::shared_ptr<OtherAccountPrinters> m_others;
