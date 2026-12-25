@@ -133,4 +133,19 @@ rather than disappearing, so the rail stays the same from one start to the next.
   serial devices (`scan_serial_ports_extended()`, ports with a USB VID/PID). There is no account:
   "Add printer" opens the Connection dialog (`PhysicalPrinterDialog`) for the selected preset.
   Opening a network printer selects its preset and opens its Web UI page; the app can't print over
-  USB, so opening a USB device explains the alternatives.
+  USB, so opening a USB device explains the alternatives. Presets at the same host and port are
+  one printer and are listed once (as the selected preset when it is one of them).
+
+### One entry per Elegoo printer
+
+A CC2 set up by address and also bound to an Elegoo account is the same printer under two keys:
+the address (the LAN agent's `cc2-<host>`, a preset's `print_host`) and the account's serial number.
+`ElegooCC2LanPrinterAgent::lan_serial()` asks the printer at an address for its serial
+(`GET /system/info`) and remembers it per host. `ElegooCloudProvider` records the serials of every
+signed-in account's printers (`account_serials()`) and tells `local` when they change. With those:
+
+- the Elegoo page drops a LAN entry whose serial an account lists (the account entry stays);
+- USB & LAN leaves out an Elegoo FDM preset whose printer is on an account, as its header says
+  ("not on a cloud account"); it asks the Elegoo provider for the accounts first if nothing has;
+- the Elegoo send dialog lists that printer once, under the account, with a "Send over" choice
+  (Elegoo cloud or Local network) in place of a separate LAN entry.

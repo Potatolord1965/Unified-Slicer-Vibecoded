@@ -1,9 +1,11 @@
 #include "LocalPrintersProvider.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <utility>
@@ -26,9 +28,13 @@
 #include "slic3r/GUI/MainFrame.hpp"
 #include "slic3r/GUI/MsgDialog.hpp"
 #include "slic3r/GUI/PhysicalPrinterDialog.hpp"
+#include "slic3r/GUI/DeviceHub/BuiltinCloudProviders.hpp"
 #include "slic3r/GUI/DeviceHub/SdcpPrinterDialog.hpp"
 #include "slic3r/GUI/Tab.hpp"
 #include "slic3r/GUI/format.hpp"
+#include "slic3r/Utils/CloudProvider.hpp"
+#include "slic3r/Utils/ElegooCC2LanPrinterAgent.hpp"
+#include "slic3r/Utils/ElegooCloud.hpp"
 #include "slic3r/Utils/SdcpStatus.hpp"
 #include "slic3r/Utils/Serial.hpp"
 
@@ -46,6 +52,8 @@ struct LanTarget
     std::string  host;
     std::string  port;
     bool         sdcp{false}; // an Elegoo resin printer, asked for its status over SDCP
+    bool         elegoo{false}; // an Elegoo FDM printer, which may also be on an Elegoo account
+    std::string  access_code;
 };
 
 // "http://10.0.0.5:7125/api" -> host "10.0.0.5", port "7125". Port defaults to the scheme's.
@@ -208,6 +216,7 @@ void LocalPrintersProvider::refresh_printers(PrintersCallback done)
     // Presets are read here on the GUI thread; only the probing goes to the worker.
     std::vector<LanTarget> targets;
     if (const PresetBundle* bundle = wxGetApp().preset_bundle) {
+        const std::string& selected = bundle->printers.get_edited_preset().name;
         for (const Preset& preset : bundle->printers) {
             if (!preset.is_visible || !handles_printer_preset(preset.config))
                 continue;
@@ -215,7 +224,18 @@ void LocalPrintersProvider::refresh_printers(PrintersCallback done)
             const std::string& url = preset.config.opt_string("print_host");
             if (!split_host(url, t.host, t.port))
                 continue;
+            // Presets at one address are one printer: listed once, as the selected preset if it is one.
+            auto same = std::find_if(targets.begin(), targets.end(), [&t](const LanTarget& o) { return o.host == t.host && o.port == t.port; });
+            if (same != targets.end()) {
+                if (preset.name != selected)
+                    continue;
+                targets.erase(same);
+            }
             t.sdcp = speaks_sdcp(preset.config);
+            const auto* host_type = preset.config.option<ConfigOptionEnum<PrintHostType>>("host_type");
+            t.elegoo = !t.sdcp && host_type != nullptr && host_type->value == htElegooLink;
+            if (t.elegoo && preset.config.has("printhost_apikey"))
+                t.access_code = preset.config.opt_string("printhost_apikey");
             t.printer.provider_id = id();
             t.printer.id          = PRESET_PREFIX + preset.name;
             t.printer.name        = from_u8(preset.name);
@@ -228,8 +248,17 @@ void LocalPrintersProvider::refresh_printers(PrintersCallback done)
         }
     }
 
+    // An Elegoo printer that is also on a signed-in Elegoo account is listed there instead. Its
+    // account's printers are listed first if nothing has asked for them yet; that refreshes this list.
+    bool                        serials_known = false;
+    const std::set<std::string> account_serials = ElegooCloudProvider::account_serials(&serials_known);
+    if (!serials_known && ElegooCloud::instance().signed_in() &&
+        std::any_of(targets.begin(), targets.end(), [](const LanTarget& t) { return t.elegoo; }))
+        if (CloudPrinterProviderPtr elegoo = CloudPrinterProviders::get(ELEGOO_CLOUD_PROVIDER))
+            elegoo->refresh_printers([](std::vector<CloudPrinter>, wxString) {});
+
     const std::string provider_id = id();
-    std::thread([state, done, targets = std::move(targets), provider_id]() mutable {
+    std::thread([state, done, targets = std::move(targets), account_serials, provider_id]() mutable {
         std::vector<CloudPrinter> out;
         for (LanTarget& t : targets) {
             if (SdcpStatus status; t.sdcp) {
@@ -241,6 +270,12 @@ void LocalPrintersProvider::refresh_printers(PrintersCallback done)
                 continue;
             }
             t.printer.online = reachable(t.host, t.port, std::chrono::milliseconds(1200));
+            if (t.elegoo && !account_serials.empty()) {
+                const std::string serial = t.printer.online ? ElegooCC2LanPrinterAgent::lan_serial(t.host, t.access_code) :
+                                                              ElegooCC2LanPrinterAgent::cached_lan_serial(t.host);
+                if (account_serials.count(serial) > 0)
+                    continue;
+            }
             t.printer.status = t.printer.online ? _L("Online") : _L("Offline");
             out.push_back(std::move(t.printer));
         }

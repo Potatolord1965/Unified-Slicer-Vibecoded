@@ -75,6 +75,14 @@ public:
     static std::string    gcode_state(const nlohmann::json& status);
     static nlohmann::json status_payload(const nlohmann::json& status);
 
+    // The serial number of the CC2 at `host` (a print_host value), asked over the LAN and
+    // remembered per host, so a printer set up by address can be matched with the same printer on
+    // an Elegoo account. Empty when nothing answers there as a CC2. Blocks on a cache miss; an
+    // unanswered ask is not repeated for a minute. Any thread.
+    static std::string lan_serial(const std::string& host, const std::string& access_code);
+    // The remembered serial only; never blocks.
+    static std::string cached_lan_serial(const std::string& host);
+
     // Shared with the worker threads, which may outlive the agent.
     struct State;
 
