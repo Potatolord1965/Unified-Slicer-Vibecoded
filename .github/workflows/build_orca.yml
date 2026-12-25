@@ -90,6 +90,26 @@ jobs:
           pr="${{ github.event.pull_request.number }}"
           echo "CCACHE_SAVE_LEG=ccache-${pr:+pr$pr-}$leg" >> "$GITHUB_ENV"
 
+      # The action installs ccache with unzip, which the Windows arm64 image
+      # lacks, so that leg built with no compiler cache. Installing it here
+      # first makes the action find and use it.
+      - name: Install ccache (Windows arm64)
+        if: ${{ runner.os == 'Windows' && inputs.arch == 'arm64' && !inputs.macos-combine-only }}
+        continue-on-error: true
+        shell: pwsh
+        env:
+          CCACHE_VERSION: '4.13.6'
+          CCACHE_SHA256: BEC01846B06D6D87BF35EDA50544D7C8BF9B9A4859F218417A7081AA45D7FD47
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP "ccache-$env:CCACHE_VERSION.zip"
+          curl.exe -fsSL --retry 5 --retry-all-errors --retry-delay 15 -o $zip "https://github.com/ccache/ccache/releases/download/v$env:CCACHE_VERSION/ccache-$env:CCACHE_VERSION-windows-aarch64.zip"
+          if ($LASTEXITCODE -ne 0) { throw "ccache $env:CCACHE_VERSION download failed." }
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:CCACHE_SHA256) {
+            throw "ccache $env:CCACHE_VERSION archive does not match its pinned SHA256."
+          }
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP -Force
+          Join-Path $env:RUNNER_TEMP "ccache-$env:CCACHE_VERSION-windows-aarch64" | Out-File -Append -FilePath $env:GITHUB_PATH -Encoding utf8
+
       # The action only installs and configures ccache, in .ccache.
       - name: Compiler cache
         id: ccache
@@ -607,8 +627,10 @@ jobs:
 
       # NSIS is x86-only; it runs (and the installer it emits runs) under ARM64's
       # x86 emulation, packaging the native arm64 payload from build-arm64.
+      # Pull requests skip the installer and the PDB archive (about 5 minutes):
+      # releases ship from pushes to main, which still build both.
       - name: Create installer Win
-        if: runner.os == 'Windows' && !vars.SELF_HOSTED
+        if: runner.os == 'Windows' && !vars.SELF_HOSTED && github.event_name != 'pull_request'
         working-directory: ${{ github.workspace }}/${{ env.BUILD_DIR }}
         # Read by scripts/sign_windows.ps1 when CMake wired signing into the installer.
         env:
@@ -649,7 +671,7 @@ jobs:
         run: '"C:/Program Files/7-Zip/7z.exe" a -tzip OrcaSlicer_Windows_${{ env.ver }}${{ env.ARCH_SUFFIX }}_portable.zip ${{ github.workspace }}/${{ env.BUILD_DIR }}/OrcaSlicer'
 
       - name: Pack PDB
-        if: runner.os == 'Windows' && inputs.arch != 'arm64' && !vars.SELF_HOSTED
+        if: runner.os == 'Windows' && inputs.arch != 'arm64' && !vars.SELF_HOSTED && github.event_name != 'pull_request'
         working-directory: ${{ github.workspace }}/${{ env.BUILD_DIR }}/src/Release
         shell: cmd
         run: '"C:/Program Files/7-Zip/7z.exe" a -m0=lzma2 -mx9 Debug_PDB_${{ env.ver }}_for_developers_only.7z  *.pdb'
@@ -662,7 +684,7 @@ jobs:
           path: ${{ github.workspace }}/${{ env.BUILD_DIR }}/OrcaSlicer
 
       - name: Upload artifacts Win installer
-        if: runner.os == 'Windows' && !vars.SELF_HOSTED
+        if: runner.os == 'Windows' && !vars.SELF_HOSTED && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           name: OrcaSlicer_Windows_${{ env.ver }}${{ env.ARCH_SUFFIX }}
@@ -670,7 +692,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload artifacts Win PDB
-        if: runner.os == 'Windows' && inputs.arch != 'arm64' && !vars.SELF_HOSTED
+        if: runner.os == 'Windows' && inputs.arch != 'arm64' && !vars.SELF_HOSTED && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           name: PDB
