@@ -20,7 +20,7 @@ name: Release Unified Slicer
 # never returns one, so only installs set to the beta update channel are offered it
 # (update_channel = beta in the app config, see docs/HLSD/updater.md). Once tested,
 # make it public by editing the release on GitHub: untick "Set as a pre-release" and
-# tick "Set as the latest release" (or: gh release edit v<ver> --prerelease=false --latest).
+# tick "Set as the latest release" (or: gh release edit <ver> --prerelease=false --latest).
 
 on:
   workflow_dispatch:
@@ -180,7 +180,16 @@ jobs:
           REPLACE: ${{ inputs.replace }}
           BETA: ${{ inputs.beta }}
         run: |
-          tag="v$VER"
+          # No "v": this repository is a fork of OrcaSlicer and keeps Orca's tags (v1.0 to v2.x).
+          # "gh release create" reuses a tag that already exists and ignores --target, so a
+          # "v$VER" release could ship Orca's old source. The updater reads tags with or without "v".
+          tag="$VER"
+          if ! gh release view "$tag" --repo "$REPO" >/dev/null 2>&1 &&
+             tag_sha=$(gh api "repos/$REPO/commits/refs/tags/$tag" --jq .sha 2>/dev/null) &&
+             [ "$tag_sha" != "$SHA" ]; then
+            echo "::error::Tag $tag already exists at $tag_sha, not $SHA, and has no release. A release would ship that commit's source."
+            exit 1
+          fi
           if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
             if [ "$REPLACE" != "true" ]; then
               echo "::error::Release $tag already exists. Bump UNIFIED_VERSION in version.inc, or run again with \"replace\" ticked."
