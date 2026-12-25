@@ -12762,7 +12762,8 @@ void GLCanvas3D::_render_sla_print_info() const
     float caption_w = 0.f;
     for (const auto &[caption, value] : rows)
         caption_w = std::max(caption_w, imgui->calc_text_size(caption + ":").x);
-    caption_w += imgui->get_style_scaling() * 16.0f;
+    // SameLine() measures from the window's left edge, so the column starts past the padding.
+    caption_w += ImGui::GetCursorPosX() + imgui->get_style_scaling() * 16.0f;
     for (const auto &[caption, value] : rows) {
         imgui->text(caption + ":");
         ImGui::SameLine(caption_w);

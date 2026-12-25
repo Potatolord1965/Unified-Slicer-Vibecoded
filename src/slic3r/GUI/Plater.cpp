@@ -14801,7 +14801,13 @@ void Plater::priv::init_notification_manager()
 
 void Plater::priv::update_objects_position_when_select_preset(const std::function<void()> &select_prest)
 {
+    const PresetCollection &printers         = wxGetApp().preset_bundle->printers;
+    const std::string       old_printer_name = printers.get_edited_preset().name;
     select_prest();
+    // Unified: a switch the user cancelled (merge prompt, unsaved changes) keeps the printer, and
+    // must keep the prime tower where the user put it.
+    if (printers.get_edited_preset().name == old_printer_name)
+        return;
 
     wxGetApp().obj_list()->update_object_list_by_printer_technology();
 

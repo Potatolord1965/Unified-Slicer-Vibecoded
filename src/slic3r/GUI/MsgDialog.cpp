@@ -31,6 +31,7 @@
 #include <wx/scrolwin.h>
 #include <wx/clipbrd.h>
 #include <wx/checkbox.h>
+#include <wx/control.h>
 #include <wx/html/htmlwin.h>
 #include <wx/html/winpars.h>
 
@@ -431,7 +432,8 @@ static void add_msg_content(wxWindow   *parent,
             scrolledWindow->SetScrollRate(0, scrolledWindow->FromDIP(20));
             scrolledWindow->EnableScrolling(false, true);
             wxBoxSizer *sizer_scrolled = new wxBoxSizer(wxHORIZONTAL);
-            Label *wrapped_text = new Label(scrolledWindow, font, msg, LB_AUTO_WRAP, wxSize(info_width, -1));
+            // A static text reads '&' as a mnemonic marker: escape it, so names like "A & B" show it.
+            Label *wrapped_text = new Label(scrolledWindow, font, wxControl::EscapeMnemonics(msg), LB_AUTO_WRAP, wxSize(info_width, -1));
             wrapped_text->SetMinSize(wxSize(info_width, -1));
             wrapped_text->SetMaxSize(wxSize(info_width, -1));
             wrapped_text->Wrap(info_width);
