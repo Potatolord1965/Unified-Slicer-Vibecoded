@@ -59,7 +59,8 @@ public:
     float    add_size() const { return m_add_size; }
     void     set_add_size(float size) { m_add_size = size; }
 
-    // The segment the ray from `origin` along `direction` (world coordinates) meets first, or -1.
+    // The segment the ray from `origin` along `direction` (world coordinates) meets first, or -1. Interface-only
+    // segments are passed through: interface goes with the support under it.
     int     hit(const Vec3d &origin, const Vec3d &direction) const;
     // Hovering a segment highlights everything removing it removes. Returns true if that changed.
     bool    set_hovered(int segment);

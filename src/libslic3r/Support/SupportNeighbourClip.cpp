@@ -34,11 +34,13 @@ bool sliced_in_plate_frame(const PrintObject &object)
 
 // Every non-collection extrusion of a support layer clipped against `obstacle`. Collections are
 // clipped in place; a path, multipath or loop that crosses the obstacle is replaced by the plain
-// paths left outside it. Returns true when anything changed.
+// paths left outside it. With `role`, only extrusions of that role are clipped. Returns true when
+// anything changed.
 class ExtrusionClipper
 {
 public:
-    ExtrusionClipper(const ExPolygons &obstacle) : m_obstacle(obstacle), m_obstacle_bbox(get_extents(obstacle)) {}
+    ExtrusionClipper(const ExPolygons &obstacle, ExtrusionRole role = erNone)
+        : m_obstacle(obstacle), m_obstacle_bbox(get_extents(obstacle)), m_role(role) {}
 
     bool clip(ExtrusionEntityCollection &collection)
     {
@@ -52,6 +54,10 @@ public:
                     delete ee;
                 else
                     out.emplace_back(ee);
+                continue;
+            }
+            if (m_role != erNone && ee->role() != m_role) {
+                out.emplace_back(ee);
                 continue;
             }
             Points pts;
@@ -122,6 +128,7 @@ private:
 
     const ExPolygons &m_obstacle;
     BoundingBox       m_obstacle_bbox;
+    ExtrusionRole     m_role;
 };
 
 float max_extrusion_width(const ExtrusionEntityCollection &collection)
@@ -165,6 +172,11 @@ BoundingBox layers_extents(const PrintObject &object)
 }
 
 } // namespace
+
+bool clip_extrusions_out_of(ExtrusionEntityCollection &collection, const ExPolygons &area, ExtrusionRole role)
+{
+    return ! area.empty() && ExtrusionClipper(area, role).clip(collection);
+}
 
 size_t clip_supports_to_neighbours(Print &print, const std::function<void()> &throw_if_canceled)
 {

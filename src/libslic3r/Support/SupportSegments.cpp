@@ -12,6 +12,7 @@
 #include "../PrintConfig.hpp"
 #include "../Slicing.hpp"
 #include "../libslic3r.h"
+#include "SupportNeighbourClip.hpp"
 
 #include <boost/log/trivial.hpp>
 
@@ -39,6 +40,30 @@ ExPolygons layer_islands(const SupportLayer &layer)
     return union_ex(layer.support_fills.polygons_covered_by_width(float(SCALED_EPSILON)));
 }
 
+void collect_interface(const ExtrusionEntityCollection &collection, Polygons &out)
+{
+    for (const ExtrusionEntity *entity : collection.entities)
+        if (entity->is_collection())
+            collect_interface(*static_cast<const ExtrusionEntityCollection *>(entity), out);
+        else if (entity->role() == erSupportMaterialInterface)
+            entity->polygons_covered_by_width(out, float(SCALED_EPSILON));
+}
+
+// Where a support layer prints interface, grown by `gap` to close the gaps between its lines.
+ExPolygons interface_area(const SupportLayer &layer, float gap)
+{
+    Polygons covered;
+    collect_interface(layer.support_fills, covered);
+    return covered.empty() ? ExPolygons() : union_ex(expand(covered, gap));
+}
+
+// Half the widest gap between interface lines, and a little.
+float interface_gap(const PrintObject &object)
+{
+    const PrintObjectConfig &config = object.config();
+    return scaled<float>(0.5 * std::max(config.support_interface_spacing.value, config.support_bottom_interface_spacing.value) + 0.05);
+}
+
 } // namespace
 
 SupportIslandGraph SupportIslandGraph::build(const PrintObject &object)
@@ -46,15 +71,20 @@ SupportIslandGraph SupportIslandGraph::build(const PrintObject &object)
     SupportIslandGraph graph;
     // The raft lies under all of the object's support and would join it into one piece.
     const size_t raft_layers = object.slicing_parameters().raft_layers();
+    const float  gap         = interface_gap(object);
     size_t       idx         = 0;
     for (const SupportLayer *layer : object.support_layers()) {
         if (idx++ < raft_layers)
             continue;
         graph.layer_begin.push_back(graph.islands.size());
+        const ExPolygons interface_lines = interface_area(*layer, gap);
         for (ExPolygon &area : layer_islands(*layer)) {
             Island island;
             island.layer = graph.layers.size();
             island.bbox  = get_extents(area);
+            // An island is interface when its interface lines cover nearly all of it.
+            island.is_interface = !interface_lines.empty() &&
+                                  Slic3r::area(intersection_ex(area, interface_lines)) >= 0.9 * area.area();
             island.area  = std::move(area);
             graph.islands.emplace_back(std::move(island));
         }
@@ -103,6 +133,11 @@ std::vector<bool> SupportIslandGraph::removed_by(const std::vector<size_t> &seed
             removed[i] = std::all_of(island.down.begin(), island.down.end(), [&removed](size_t d) { return bool(removed[d]); });
     }
     return removed;
+}
+
+bool SupportIslandGraph::interface_only(size_t segment) const
+{
+    return std::all_of(segments[segment].begin(), segments[segment].end(), [this](size_t i) { return islands[i].is_interface; });
 }
 
 int SupportIslandGraph::find(double z, const Point &pt, coord_t max_distance) const
@@ -295,7 +330,80 @@ ExtrusionEntityCollection filter_extrusions(const ExtrusionEntityCollection &in,
     return out;
 }
 
+bool touches(const ExPolygon &area, const BoundingBox &bbox, const ExPolygons &other)
+{
+    for (const ExPolygon &o : other)
+        if (get_extents(o).overlap(bbox) && !intersection_ex(area, o).empty())
+            return true;
+    return false;
+}
+
 } // namespace
+
+std::vector<ExPolygons> SupportIslandGraph::orphaned_interface(const std::vector<bool> &removed) const
+{
+    const size_t n = layers.size();
+    // Roofs rest on base, or on a roof below; floors hold base, or a floor above.
+    std::vector<bool> roofs(islands.size(), false), floors(islands.size(), false);
+    for (size_t i = 0; i < islands.size(); ++i) {
+        const Island &island = islands[i];
+        roofs[i] = island.is_interface && std::any_of(island.down.begin(), island.down.end(),
+                                                     [&](size_t d) { return !islands[d].is_interface || roofs[d]; });
+    }
+    for (size_t i = islands.size(); i-- > 0;) {
+        const Island &island = islands[i];
+        floors[i] = island.is_interface && std::any_of(island.up.begin(), island.up.end(),
+                                                      [&](size_t u) { return !islands[u].is_interface || floors[u]; });
+    }
+
+    std::vector<ExPolygons> kept(n), cut(n);
+    for (size_t l = 0; l < n; ++l)
+        for (size_t i = layer_begin[l]; i < layer_begin[l + 1]; ++i)
+            if (!removed[i])
+                kept[l].push_back(islands[i].area);
+
+    // Interface this close to removed support stood on it, unless it is over kept support.
+    const float reach = scaled<float>(1.);
+    auto pass = [&](bool up) {
+        std::vector<ExPolygons> lost(n);
+        for (size_t l = 0; l < n; ++l)
+            for (size_t i = layer_begin[l]; i < layer_begin[l + 1]; ++i)
+                if (removed[i])
+                    lost[l].push_back(islands[i].area);
+        for (size_t k = 0; k < n; ++k) {
+            const size_t l = up ? k : n - 1 - k;
+            if (up ? l == 0 : l + 1 == n)
+                continue;
+            const size_t side = up ? l - 1 : l + 1;
+            if (lost[side].empty())
+                continue;
+            const ExPolygons lost_side = offset_ex(lost[side], reach);
+            ExPolygons       layer_cut;
+            for (size_t i = layer_begin[l]; i < layer_begin[l + 1]; ++i) {
+                const Island &island = islands[i];
+                if (removed[i] || !(up ? roofs[i] && !floors[i] : floors[i] && !roofs[i]) || !touches(island.area, island.bbox, lost_side))
+                    continue;
+                ExPolygons island_cut = diff_ex(intersection_ex(island.area, lost_side), kept[side]);
+                for (ExPolygon &piece : diff_ex(island.area, island_cut))
+                    if (!touches(piece, get_extents(piece), kept[side]))
+                        island_cut.emplace_back(std::move(piece));
+                append(layer_cut, std::move(island_cut));
+            }
+            if (layer_cut.empty())
+                continue;
+            layer_cut = union_ex(layer_cut);
+            kept[l]   = diff_ex(kept[l], layer_cut);
+            append(lost[l], layer_cut);
+            append(cut[l], std::move(layer_cut));
+        }
+    };
+    pass(true);
+    pass(false);
+    for (ExPolygons &c : cut)
+        if (!c.empty())
+            c = union_ex(c);
+    return cut;
+}
 
 size_t apply_support_removals(PrintObject &object)
 {
@@ -312,12 +420,14 @@ size_t apply_support_removals(PrintObject &object)
     for (const SupportRemovalSeed &seed : seeds) {
         // Regenerated support can sit a little off the support the seed was taken from.
         const int island = graph.find(seed.print_z, Point::new_scale(seed.pos.x(), seed.pos.y()), scaled<coord_t>(2.));
-        if (island >= 0)
+        // Interface goes with the support under it; one removed by hand before that rule is ignored.
+        if (island >= 0 && !graph.interface_only(graph.islands[size_t(island)].segment))
             seed_islands.push_back(size_t(island));
     }
     if (seed_islands.empty())
         return 0;
-    const std::vector<bool> removed = graph.removed_by(seed_islands);
+    const std::vector<bool>       removed = graph.removed_by(seed_islands);
+    const std::vector<ExPolygons> orphans = graph.orphaned_interface(removed);
 
     size_t count = 0;
     for (size_t l = 0; l < graph.layers.size(); ++l) {
@@ -325,18 +435,23 @@ size_t apply_support_removals(PrintObject &object)
         ExPolygons   kept, gone;
         for (size_t i = begin; i < end; ++i)
             (removed[i] ? gone : kept).push_back(graph.islands[i].area);
-        if (gone.empty())
+        const ExPolygons &orphaned = orphans[l];
+        if (gone.empty() && orphaned.empty())
             continue;
         count += gone.size();
         // The graph leaves out the raft layers.
         SupportLayer *layer = object.support_layers()[raft_layers + l];
-        layer->support_fills = filter_extrusions(layer->support_fills, [&](const ExtrusionEntity &entity) {
-            return !removed[island_of(graph, begin, end, entity.first_point())];
-        });
+        if (!gone.empty())
+            layer->support_fills = filter_extrusions(layer->support_fills, [&](const ExtrusionEntity &entity) {
+                return !removed[island_of(graph, begin, end, entity.first_point())];
+            });
+        clip_extrusions_out_of(layer->support_fills, orphaned, erSupportMaterialInterface);
         if (!layer->support_islands.empty())
-            layer->support_islands = std::move(kept);
-        if (!layer->base_areas.empty())
+            layer->support_islands = orphaned.empty() ? std::move(kept) : diff_ex(kept, orphaned);
+        if (!layer->base_areas.empty()) {
+            append(gone, orphaned);
             layer->base_areas = diff_ex(layer->base_areas, gone);
+        }
     }
     BOOST_LOG_TRIVIAL(info) << "support editor: removed " << count << " support islands of object " << object.model_object()->name;
     return count;

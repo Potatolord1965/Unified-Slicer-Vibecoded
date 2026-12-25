@@ -2,7 +2,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "libslic3r/ClipperUtils.hpp"
 #include "libslic3r/Config.hpp"
+#include "libslic3r/ExPolygon.hpp"
 #include "libslic3r/Layer.hpp"
 #include "libslic3r/LocalesUtils.hpp"
 #include "libslic3r/Model.hpp"
@@ -121,6 +123,98 @@ TEST_CASE("Removing a support segment removes everything it holds up", "[Support
     }
 }
 
+// A support graph made of axis-aligned rectangles, x from x0 to x1 mm and 2 mm deep, one entry per layer.
+struct Rect
+{
+    double x0, x1;
+    bool   is_interface;
+};
+static SupportIslandGraph rect_graph(const std::vector<std::vector<Rect>> &layers)
+{
+    SupportIslandGraph graph;
+    for (size_t l = 0; l < layers.size(); ++l) {
+        graph.layers.push_back(nullptr);
+        graph.print_z.push_back(0.2 * double(l + 1));
+        graph.height.push_back(0.2);
+        graph.layer_begin.push_back(graph.islands.size());
+        for (const Rect &r : layers[l]) {
+            SupportIslandGraph::Island island;
+            island.layer        = l;
+            island.area         = ExPolygon(Polygon::new_scale({ { r.x0, 0. }, { r.x1, 0. }, { r.x1, 2. }, { r.x0, 2. } }));
+            island.bbox         = get_extents(island.area);
+            island.is_interface = r.is_interface;
+            graph.islands.push_back(island);
+        }
+    }
+    graph.layer_begin.push_back(graph.islands.size());
+    for (size_t l = 1; l < layers.size(); ++l)
+        for (size_t i = graph.layer_begin[l]; i < graph.layer_begin[l + 1]; ++i)
+            for (size_t j = graph.layer_begin[l - 1]; j < graph.layer_begin[l]; ++j)
+                if (!intersection_ex(graph.islands[i].area, graph.islands[j].area).empty()) {
+                    graph.islands[i].down.push_back(j);
+                    graph.islands[j].up.push_back(i);
+                }
+    return graph;
+}
+
+static bool covers(const ExPolygons &area, double x)
+{
+    return std::any_of(area.begin(), area.end(), [x](const ExPolygon &e) { return e.contains(Point::new_scale(x, 1.)); });
+}
+
+TEST_CASE("Interface follows the support that meets the model", "[SupportSegments]")
+{
+    SECTION("a roof over two branches loses the part over the removed one")
+    {
+        // Branches A (0-2 mm) and B (10-12 mm), two layers each, under a two-layer roof from 0 to 12 mm.
+        const SupportIslandGraph graph = rect_graph({ { { 0., 2., false }, { 10., 12., false } },
+                                                      { { 0., 2., false }, { 10., 12., false } },
+                                                      { { 0., 12., true } },
+                                                      { { 0., 12., true } } });
+        REQUIRE(graph.interface_only(graph.islands[4].segment));
+        REQUIRE_FALSE(graph.interface_only(graph.islands[0].segment));
+        const std::vector<bool>       removed = graph.removed_by({ 0 });
+        const std::vector<ExPolygons> cut     = graph.orphaned_interface(removed);
+        REQUIRE(cut.size() == 4);
+        CHECK(cut[0].empty());
+        CHECK(cut[1].empty());
+        for (size_t l : { size_t(2), size_t(3) }) {
+            INFO("layer " << l);
+            CHECK(covers(cut[l], 1.));
+            CHECK_FALSE(covers(cut[l], 11.));
+            CHECK_FALSE(covers(cut[l], 8.));
+        }
+    }
+    SECTION("a roof left hanging after its branch is removed goes")
+    {
+        // Branch A (0-2 mm) under a roof reaching to 8 mm; branch B (10-12 mm) under its own roof.
+        const SupportIslandGraph graph = rect_graph({ { { 0., 2., false }, { 10., 12., false } },
+                                                      { { 0., 8., true }, { 10., 12., true } } });
+        const std::vector<bool>       removed = graph.removed_by({ 0 });
+        // The roof rests on A alone, so it goes with A.
+        CHECK(removed[2]);
+        CHECK_FALSE(removed[3]);
+        CHECK(graph.orphaned_interface(removed)[1].empty());
+    }
+    SECTION("a floor under two columns loses the part under the removed one")
+    {
+        // A floor from 0 to 12 mm on the model, holding columns A (0-2 mm) and B (10-12 mm).
+        const SupportIslandGraph graph = rect_graph({ { { 0., 12., true } },
+                                                      { { 0., 2., false }, { 10., 12., false } },
+                                                      { { 0., 2., false }, { 10., 12., false } } });
+        const std::vector<bool>       removed = graph.removed_by({ 1 });
+        const std::vector<ExPolygons> cut     = graph.orphaned_interface(removed);
+        CHECK(covers(cut[0], 1.));
+        CHECK_FALSE(covers(cut[0], 11.));
+    }
+    SECTION("nothing removed, nothing cut")
+    {
+        const SupportIslandGraph graph = rect_graph({ { { 0., 2., false } }, { { 0., 6., true } } });
+        for (const ExPolygons &c : graph.orphaned_interface(std::vector<bool>(graph.islands.size(), false)))
+            CHECK(c.empty());
+    }
+}
+
 static size_t island_count(const PrintObject &object)
 {
     return SupportIslandGraph::build(object).islands.size();
@@ -167,6 +261,36 @@ TEST_CASE("A removed support segment is cut out of the generated support", "[Sup
 
     // Clearing the removals brings the support back as generated.
     model.objects.front()->config.erase("support_removed_segments");
+    print.apply(model, config);
+    print.process();
+    CHECK(island_count(*print.objects().front()) == before);
+}
+
+TEST_CASE("Support interface can't be removed by hand", "[SupportSegments]")
+{
+    const char *support_type = GENERATE("normal(auto)", "tree(auto)");
+    INFO("support_type=" << support_type);
+    DynamicPrintConfig config = DynamicPrintConfig::full_print_config();
+    config.set_deserialize_strict({ { "enable_support", 1 }, { "support_type", support_type }, { "support_interface_top_layers", 3 } });
+    Print print;
+    Model model;
+    init_print({ TestMesh::overhang }, print, model, config);
+    print.process();
+
+    const PrintObject       &object = *print.objects().front();
+    const SupportIslandGraph graph  = SupportIslandGraph::build(object);
+    REQUIRE(std::any_of(graph.islands.begin(), graph.islands.end(), [](const SupportIslandGraph::Island &i) { return i.is_interface; }));
+    size_t interface_segment = graph.segments.size();
+    for (size_t s = 0; s < graph.segments.size(); ++s)
+        if (graph.interface_only(s))
+            interface_segment = s;
+    if (interface_segment == graph.segments.size())
+        SKIP("this support has no segment made of interface alone");
+
+    const size_t before      = graph.islands.size();
+    const auto [print_z, pt] = graph.seed_of(interface_segment);
+    model.objects.front()->config.set_key_value("support_removed_segments",
+                                                new ConfigOptionString(support_removals_append("", object.trafo(), { print_z, unscaled(pt) })));
     print.apply(model, config);
     print.process();
     CHECK(island_count(*print.objects().front()) == before);
