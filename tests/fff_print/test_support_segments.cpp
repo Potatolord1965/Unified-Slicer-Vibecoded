@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include "libslic3r/BoundingBox.hpp"
 #include "libslic3r/ClipperUtils.hpp"
 #include "libslic3r/Config.hpp"
 #include "libslic3r/ExPolygon.hpp"
@@ -9,6 +10,7 @@
 #include "libslic3r/LocalesUtils.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/Point.hpp"
+#include "libslic3r/Polygon.hpp"
 #include "libslic3r/Print.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/Support/SupportSegments.hpp"
@@ -154,6 +156,17 @@ static SupportIslandGraph rect_graph(const std::vector<std::vector<Rect>> &layer
                     graph.islands[i].down.push_back(j);
                     graph.islands[j].up.push_back(i);
                 }
+    // Segments as SupportIslandGraph::build() makes them.
+    for (size_t i = 0; i < graph.islands.size(); ++i) {
+        SupportIslandGraph::Island &island = graph.islands[i];
+        if (island.down.size() == 1 && graph.islands[island.down.front()].up.size() == 1) {
+            island.segment = graph.islands[island.down.front()].segment;
+        } else {
+            island.segment = graph.segments.size();
+            graph.segments.emplace_back();
+        }
+        graph.segments[island.segment].push_back(i);
+    }
     return graph;
 }
 
