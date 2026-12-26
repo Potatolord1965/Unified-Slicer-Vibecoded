@@ -18,7 +18,9 @@ step has to be done again. Moving an object does not change its supports, so its
 A panel over the view switches between **View**, **Remove** and **Add**. In Remove, the segment under the cursor
 (a tree branch between two forks, or a column of normal support) turns orange together with everything that
 rests only on it, and a click removes all of that: removing a base branch removes the branches growing from it,
-and removing a trunk removes its tree. Other supports are untouched, even next to it. In Add, a click on the
+and removing a trunk removes its tree. Other supports are untouched, even next to it. Support interface can't be
+picked: it goes away by itself where the support under (or over) it was removed, and stays where kept support
+still meets the model. In Add, a click on the
 model paints support enforcement there, with a size slider. **Restore removed supports** brings every removed
 segment back. After each edit the supports are recomputed and drawn again.
 
@@ -56,6 +58,15 @@ wipe tower, skirt/brim and G-code export.
   the generator runs, `apply_support_removals()` rebuilds the graph, finds each seed's island (within 2 mm,
   since regenerated support can move a little), and cuts the removed islands' extrusions and areas out of
   the support layers. The rest of the support is exactly as generated.
+- **Interface follows the support.** Interface exists only where support meets the model, so it is never
+  removed by hand: an island mostly printed as interface lines is interface, a segment made only of interface
+  is passed over by picking, and a seed that lands on one is ignored. Instead, when support is removed,
+  `SupportIslandGraph::orphaned_interface()` cuts the interface that stood on it: a roof (interface resting on
+  support) loses what lies within 1 mm of removed support below and not over kept support, plus any piece
+  left with no kept support under it, layer by layer upward; a floor (interface on the model holding support)
+  is cut the same way from the support above it. A roof spanning several branches keeps its part over the
+  kept ones. Only interface next to removed support is touched. The interface extrusions in the cut area are
+  clipped like the neighbour clip does (`clip_extrusions_out_of()`), and the cut leaves the support islands.
 - **The step.** `TAB_ID_SUPPORTS` shows the Plater like Prepare. `Plater::enter_support_step()` locks the
   canvas (`GLCanvas3D::set_support_step()`) and previews the supports in Remove mode; any other tab calls
   `leave_support_step()`. Outside the step, `update_background_process()` notes which objects had their

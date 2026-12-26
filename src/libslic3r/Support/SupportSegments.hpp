@@ -32,6 +32,8 @@ struct SupportIslandGraph
         std::vector<size_t> down;
         std::vector<size_t> up;
         size_t              segment { 0 };
+        // Printed as support interface (a roof or floor touching the model), not support base.
+        bool                is_interface { false };
     };
 
     std::vector<const SupportLayer *> layers;
@@ -48,6 +50,17 @@ struct SupportIslandGraph
     // The islands removed when the person removes the segments starting at `seeds` (island indices): those
     // segments and every island above that rests only on removed islands. Removing a trunk removes its tree.
     std::vector<bool> removed_by(const std::vector<size_t> &seeds) const;
+
+    // The interface to cut away once the `removed` islands are gone, per layer. A roof (interface held up by
+    // support) loses what stood on removed support and is not over kept support, and any piece of it left with
+    // no kept support under it, layer by layer, so a roof's upper layers follow its lowest. A floor (interface
+    // on the model, holding support up) is cut the same way from above. Only interface next to removed support
+    // is touched, so the rest of the support stays as generated.
+    std::vector<ExPolygons> orphaned_interface(const std::vector<bool> &removed) const;
+
+    // True if segment `segment` is interface only. Interface can't be removed by hand: it goes with the support
+    // under it (see apply_support_removals()).
+    bool interface_only(size_t segment) const;
 
     // The island of the layer printed nearest to `print_z` (within one layer) that contains `pt`, or else the
     // one nearest to it within `max_distance`; -1 if none.
@@ -73,8 +86,10 @@ std::vector<SupportRemovalSeed> support_removals_for(const std::string &value, c
 std::string support_removals_filter(const std::string &value, const Transform3d &trafo,
                                     const std::function<bool(const SupportRemovalSeed &)> &drop);
 
-// Cuts the removed segments out of the object's generated support: their extrusions and areas. Nothing else
-// is regenerated, so the rest of the support is exactly as generated. Returns the number of islands removed.
+// Cuts the removed segments out of the object's generated support: their extrusions and areas. Interface left
+// with no support under it (a roof) or over it (a floor) where the removed support was goes too, so interface
+// stays only where the kept support meets the model. Nothing else is regenerated, so the rest of the support is
+// exactly as generated. Returns the number of islands removed.
 size_t apply_support_removals(PrintObject &object);
 
 } // namespace Slic3r
