@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <exception>
+#include <functional>
 #include <iterator>
+#include <memory>
 #include <set>
 #include <thread>
 #include <utility>
@@ -11,6 +13,7 @@
 #include <boost/filesystem/path.hpp>
 #include <boost/log/trivial.hpp>
 #include <boost/nowide/fstream.hpp>
+#include <wx/app.h>
 #include <wx/string.h>
 
 #include "libslic3r/Time.hpp"
@@ -177,7 +180,13 @@ bool CloudAccountSet::switch_to(const std::string& key)
     return ok;
 }
 
-void CloudAccountSet::add(const std::function<void()>& login)
+namespace {
+bool s_adding = false;
+} // namespace
+
+bool CloudAccountSet::adding() { return s_adding; }
+
+void CloudAccountSet::add(const std::function<void()>& login, std::function<void()> done)
 {
     sync();
     const std::string before = m_hooks.active_key();
@@ -191,9 +200,35 @@ void CloudAccountSet::add(const std::function<void()>& login)
         }
         m_hooks.detach();
     }
-    login();
-    // The sign-in windows are modal, so the sign-in has finished here. Cancelled: back to the
-    // account that was in use.
+    {
+        struct Adding
+        {
+            Adding() { s_adding = true; }
+            ~Adding() { s_adding = false; }
+        } adding;
+        login();
+    }
+    // The sign-in windows are modal, but some (the Bambu and Creality sign-in page) close first and
+    // report the sign-in in an event queued behind them: decide once that has run. Without a running
+    // event loop (tests) or a shared owner, nothing is queued, so decide now.
+    std::weak_ptr<CloudAccountSet> weak = weak_from_this();
+    if (weak.expired() || wxTheApp == nullptr || !wxApp::IsMainLoopRunning()) {
+        finish_add(before_data);
+        if (done)
+            done();
+        return;
+    }
+    wxTheApp->CallAfter([weak, before_data, done = std::move(done)] {
+        if (std::shared_ptr<CloudAccountSet> self = weak.lock())
+            self->finish_add(before_data);
+        if (done)
+            done();
+    });
+}
+
+void CloudAccountSet::finish_add(const nlohmann::json& before_data)
+{
+    // Cancelled: back to the account that was in use.
     if (m_hooks.active_key().empty() && !before_data.is_null())
         m_hooks.apply(before_data);
     sync();

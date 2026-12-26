@@ -10,14 +10,15 @@
 #include <wx/timer.h>
 
 class wxBoxSizer;
+class wxSizer;
 class wxStaticText;
 class wxWindow;
 class Button;
 
 namespace Slic3r { namespace GUI {
 
-// The Accounts tab: every account the app signs in to, in one list, each with its state and a
-// Sign in / Sign out button. It holds no sign-in code of its own: printer services go through
+// The Accounts tab: every service the app signs in to, each with a Sign in or Add account button,
+// and below it, on branch lines, every account signed in to it with its own Log out button. It holds no sign-in code of its own: printer services go through
 // their CloudPrinterProvider (the Device tab's rail), the Unlayered account through ModelSiteView,
 // and OrcaCloud through GUI_App. MakerWorld and Nexprint use the Bambu Lab and Elegoo accounts.
 // See docs/HLSD/accounts-tab.md.
@@ -61,8 +62,18 @@ private:
             Button*                        button{nullptr};
         };
         std::vector<Extra>             extras;
-        bool                           indent{false}; // an account row under its service
+        // An account row, on a branch under its service; the last one's branch ends at the row.
+        enum class Branch { None, Middle, Last };
+        Branch                         branch{Branch::None};
+        // A service row whose accounts have rows of their own: while signed in it shows no account.
+        bool                           has_accounts{false};
+        // Optional: the row is shown only while this is true.
+        std::function<bool()>          visible;
+        // Optional: the row's name, read on every refresh (an account row of a one-account service).
+        std::function<wxString()>      title;
 
+        wxSizer*      line{nullptr};
+        wxStaticText* name_text{nullptr};
         wxStaticText* status{nullptr};
         Button*       button{nullptr};
         wxString      shown; // state last shown, so unchanged rows aren't relaid out
@@ -71,6 +82,8 @@ private:
     void rebuild();
     void add_section(const wxString& title);
     void add_row(Row row);
+    // The account row of a service signed in to one account at a time, shown while it is signed in.
+    void add_single_account(const Row& service);
     void update_rows();
     void update_row(Row& row);
     // The saved accounts of every service signed in to several, as one string.

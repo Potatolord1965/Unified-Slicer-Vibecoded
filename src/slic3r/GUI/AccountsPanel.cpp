@@ -1,12 +1,16 @@
 #include "AccountsPanel.hpp"
 
+#include <cstddef>
 #include <map>
 #include <memory>
 #include <utility>
 #include <vector>
 
 #include <wx/colour.h>
+#include <wx/dcbuffer.h>
 #include <wx/defs.h>
+#include <wx/brush.h>
+#include <wx/gdicmn.h>
 #include <wx/event.h>
 #include <wx/panel.h>
 #include <wx/sizer.h>
@@ -62,6 +66,43 @@ wxString provider_purpose(const std::string& id)
     const auto it = purposes.find(id);
     return it != purposes.end() ? _(it->second) : _L("Printers");
 }
+
+// The line from a service down to one of its accounts: a vertical line under the service's brand
+// swatch, ending at this row for the last account, and a short line across to the account.
+class BranchLine : public wxPanel
+{
+public:
+    BranchLine(wxWindow* parent, const wxColour& colour, bool last)
+        : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxSize(parent->FromDIP(32), -1)), m_colour(colour), m_last(last)
+    {
+        SetBackgroundStyle(wxBG_STYLE_PAINT);
+        Bind(wxEVT_PAINT, [this](wxPaintEvent&) { paint(); });
+        Bind(wxEVT_SIZE, [this](wxSizeEvent& e) {
+            Refresh();
+            e.Skip();
+        });
+    }
+
+private:
+    void paint()
+    {
+        wxAutoBufferedPaintDC dc(this);
+        // The tab's own colour, which follows the theme.
+        dc.SetBackground(wxBrush(GetParent()->GetBackgroundColour()));
+        dc.Clear();
+        const wxSize size  = GetClientSize();
+        const int    width = FromDIP(2);
+        const int    mid   = size.y / 2;
+        dc.SetPen(*wxTRANSPARENT_PEN);
+        dc.SetBrush(wxBrush(m_colour));
+        // Centred under the 4 DIP swatch of the service row.
+        dc.DrawRectangle(FromDIP(1), 0, width, m_last ? mid + width / 2 : size.y);
+        dc.DrawRectangle(FromDIP(1), mid - width / 2, size.x - FromDIP(4), width);
+    }
+
+    wxColour m_colour;
+    bool     m_last;
+};
 
 wxString orca_account_name()
 {
@@ -165,13 +206,19 @@ void AccountsPanel::rebuild()
         row.available          = [wp] { auto s = wp.lock(); return s && s->is_available(); };
         row.unavailable_reason = [wp] { auto s = wp.lock(); return s ? s->unavailable_reason() : wxString(); };
         row.install            = [wp](wxWindow* parent) { if (auto s = wp.lock()) s->install_or_enable(parent); };
+        row.has_accounts       = true;
         if (!p->supports_multiple_accounts()) {
+            const Row service = row;
             add_row(std::move(row));
+            add_single_account(service);
             continue;
         }
 
-        // Several accounts: the service row adds one, and each account has a row of its own.
-        const std::vector<CloudAccountInfo> accounts = p->is_logged_in() ? p->accounts() : std::vector<CloudAccountInfo>();
+        // Several accounts: the service row adds one, and each account has a row of its own. Saved
+        // accounts are listed while the service's own sign-in is gone too (an expired token), so
+        // they can still be logged out of.
+        const std::vector<CloudAccountInfo> accounts = p->accounts();
+        row.signed_in   = [wp] { auto s = wp.lock(); return s && (s->is_logged_in() || !s->accounts().empty()); };
         row.add_account = [wp](wxWindow* parent) { if (auto s = wp.lock()) s->add_account(parent); };
         // Bambu Lab's plug-in connects one account; Open Bambu Networking connects them all.
         if (p->id() == BBL_CLOUD_PROVIDER && BambuLiveAccounts::available())
@@ -189,30 +236,19 @@ void AccountsPanel::rebuild()
                                       else
                                           BambuLiveAccounts::install(parent);
                                   }});
-        if (accounts.size() > 1)
-            row.account = [wp] {
-                wxString names;
-                if (auto s = wp.lock())
-                    for (const CloudAccountInfo& a : s->accounts())
-                        names += (names.empty() ? "" : ", ") + a.label;
-                return names;
-            };
         add_row(std::move(row));
-        if (accounts.size() < 2)
-            continue;
-        for (const CloudAccountInfo& a : accounts) {
+        for (size_t n = 0; n < accounts.size(); ++n) {
+            const CloudAccountInfo& a = accounts[n];
             Row acc;
             acc.name   = a.label;
             acc.brand  = p->brand_colour();
-            acc.indent = true;
-            // Every account stays signed in: nothing to switch to, only to sign out of. A service whose
+            acc.branch = n + 1 == accounts.size() ? Row::Branch::Last : Row::Branch::Middle;
+            // Every account stays signed in: nothing to switch to, only to log out of. A service whose
             // own code takes one account at a time (Bambu's plug-in) is switched to a printer's account
             // when that printer is opened.
-            acc.purpose   = p->accounts_at_once() ? _L("Its printers show on the Device tab and in the print dialog.") :
-                                                    _L("Its printers show on the Device tab. Open one there to watch it or print to it.");
             acc.signed_in = [] { return true; };
             acc.sign_out  = [wp, key = a.key] { if (auto s = wp.lock()) s->sign_out(key); };
-            // Read when shown, so a rename or a switch on the Device tab shows without a rebuild.
+            // Read when shown, so a switch on the Device tab shows without a rebuild.
             auto info = [wp, key = a.key]() -> CloudAccountInfo {
                 if (auto s = wp.lock())
                     for (const CloudAccountInfo& i : s->accounts())
@@ -238,7 +274,7 @@ void AccountsPanel::rebuild()
                                       if (dlg.ShowModal() == wxID_OK)
                                           s->rename_account(i.key, dlg.GetValue());
                                   }});
-            // The last account that is on can't be turned off: sign out of it instead.
+            // The last account that is on can't be turned off: log out of it instead.
             acc.extras.push_back({[wp, info] {
                                       const CloudAccountInfo i = info();
                                       if (!i.enabled)
@@ -297,8 +333,8 @@ void AccountsPanel::rebuild()
         row.brand              = p->brand_colour();
         row.signed_in          = [wp] { auto s = wp.lock(); return s && s->is_logged_in(); };
         row.account            = [wp] { auto s = wp.lock(); return s ? s->account_name() : wxString(); };
+        // Logged out of on the service's own row: here it would log out of one of its accounts.
         row.sign_in            = [wp](wxWindow* parent) { if (auto s = wp.lock()) s->sign_in(parent); };
-        row.sign_out           = [wp] { if (auto s = wp.lock()) s->sign_out(); };
         row.available          = [wp] { auto s = wp.lock(); return s && s->is_available(); };
         row.unavailable_reason = [wp] { auto s = wp.lock(); return s ? s->unavailable_reason() : wxString(); };
         row.install            = [wp](wxWindow* parent) { if (auto s = wp.lock()) s->install_or_enable(parent); };
@@ -332,7 +368,10 @@ void AccountsPanel::rebuild()
         row.sign_out  = [] { wxGetApp().request_user_logout(ORCA_CLOUD_PROVIDER, true); };
         row.available = [] { return wxGetApp().getAgent() != nullptr; };
         row.unavailable_reason = [] { return _L("Not available while the app's network features are off."); };
+        row.has_accounts       = true;
+        const Row service      = row;
         add_row(std::move(row));
+        add_single_account(service);
     }
 
     m_accounts_shown = accounts_signature();
@@ -346,7 +385,7 @@ std::string AccountsPanel::accounts_signature() const
 {
     std::string sig;
     for (const CloudPrinterProviderPtr& p : CloudPrinterProviders::all())
-        if (p->supports_multiple_accounts() && p->is_logged_in())
+        if (p->has_account() && p->supports_multiple_accounts())
             for (const CloudAccountInfo& a : p->accounts())
                 sig += p->id() + "/" + a.key + into_u8(a.label) + "\n";
     return sig;
@@ -362,26 +401,37 @@ void AccountsPanel::add_section(const wxString& title)
 
 void AccountsPanel::add_row(Row row)
 {
-    const size_t index = m_rows.size();
+    const size_t index   = m_rows.size();
+    const bool   account = row.branch != Row::Branch::None;
+    // Brand colour; the app's grey for accounts without one.
+    const wxColour brand = row.brand.IsOk() ? row.brand : wxColour("#9E9E9E");
 
     auto* line = new wxBoxSizer(wxHORIZONTAL);
-    if (row.indent)
-        line->AddSpacer(FromDIP(24));
-    // Brand swatch; the app's grey for accounts without a brand colour.
-    auto* swatch = new wxPanel(this, wxID_ANY, wxDefaultPosition, wxSize(FromDIP(4), FromDIP(36)));
-    swatch->SetBackgroundColour(row.brand.IsOk() ? row.brand : wxColour("#9E9E9E"));
-    line->Add(swatch, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(12));
+    if (account) {
+        line->Add(new BranchLine(this, brand, row.branch == Row::Branch::Last), 0, wxEXPAND);
+        row.name_text = new wxStaticText(this, wxID_ANY, row.name, wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_END);
+        row.name_text->SetFont(Label::Body_13);
+        // Its status lines up with the service rows' (swatch, gap and names: 316 DIP).
+        row.name_text->SetMinSize(wxSize(FromDIP(276), -1));
+        row.name_text->SetMaxSize(wxSize(FromDIP(276), -1));
+        row.name_text->SetToolTip(row.name);
+        line->Add(row.name_text, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(8));
+    } else {
+        auto* swatch = new wxPanel(this, wxID_ANY, wxDefaultPosition, wxSize(FromDIP(4), FromDIP(36)));
+        swatch->SetBackgroundColour(brand);
+        line->Add(swatch, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(12));
 
-    auto* names = new wxBoxSizer(wxVERTICAL);
-    auto* name  = new wxStaticText(this, wxID_ANY, row.name);
-    name->SetFont(Label::Head_13);
-    auto* purpose = new wxStaticText(this, wxID_ANY, row.purpose);
-    purpose->SetFont(Label::Body_12);
-    purpose->SetForegroundColour(wxColour("#6B6B6B"));
-    names->Add(name, 0, wxBOTTOM, FromDIP(2));
-    names->Add(purpose, 0);
-    names->SetMinSize(wxSize(FromDIP(300), -1));
-    line->Add(names, 0, wxALIGN_CENTER_VERTICAL);
+        auto* names = new wxBoxSizer(wxVERTICAL);
+        row.name_text = new wxStaticText(this, wxID_ANY, row.name);
+        row.name_text->SetFont(Label::Head_13);
+        auto* purpose = new wxStaticText(this, wxID_ANY, row.purpose);
+        purpose->SetFont(Label::Body_12);
+        purpose->SetForegroundColour(wxColour("#6B6B6B"));
+        names->Add(row.name_text, 0, wxBOTTOM, FromDIP(2));
+        names->Add(purpose, 0);
+        names->SetMinSize(wxSize(FromDIP(300), -1));
+        line->Add(names, 0, wxALIGN_CENTER_VERTICAL);
+    }
 
     row.status = new wxStaticText(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(FromDIP(260), -1), wxST_ELLIPSIZE_END);
     row.status->SetFont(Label::Body_13);
@@ -426,16 +476,39 @@ void AccountsPanel::add_row(Row row)
         line->Add(extra, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(8));
         row.extras[e].button = extra;
     }
-    // The main button (Sign in / Sign out) last, where every row has it.
+    // The main button (Sign in, Add account, Log out) last, where every row has it.
     line->Add(row.button, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(row.extras.empty() ? 16 : 8));
+    // Account rows have their spacing inside the row, so their branch lines join up.
+    if (account)
+        line->SetMinSize(wxSize(-1, FromDIP(44)));
 
-    m_list->Add(line, 0, wxEXPAND | wxTOP | wxBOTTOM, FromDIP(8));
+    // A service row sits on its accounts' branches; a gap only above it.
+    m_list->Add(line, 0, wxEXPAND | (account ? 0 : wxTOP), account ? 0 : FromDIP(12));
+    row.line = line;
     m_rows.push_back(std::move(row));
+}
+
+void AccountsPanel::add_single_account(const Row& service)
+{
+    Row acc;
+    acc.brand  = service.brand;
+    acc.branch = Row::Branch::Last;
+    acc.visible = [signed_in = service.signed_in, available = service.available] {
+        return (!available || available()) && signed_in && signed_in();
+    };
+    acc.signed_in = service.signed_in;
+    acc.title     = [account = service.account] {
+        const wxString name = account ? account() : wxString();
+        return name.empty() ? _L("Signed in") : name;
+    };
+    acc.signed_in_status = [] { return wxString(); };
+    acc.sign_out         = service.sign_out;
+    add_row(std::move(acc));
 }
 
 void AccountsPanel::update_rows()
 {
-    // An account was added, switched to or signed out of: its rows come and go.
+    // An account was added, switched to or logged out of: its rows come and go.
     if (m_busy == 0 && accounts_signature() != m_accounts_shown) {
         rebuild();
         return;
@@ -446,30 +519,33 @@ void AccountsPanel::update_rows()
         update_row(row);
         changed |= row.shown != before;
     }
-    if (changed)
+    if (changed) {
+        FitInside();
         Layout();
+    }
 }
 
 void AccountsPanel::update_row(Row& row)
 {
-    wxString status, label;
-    bool     primary;
-    if (row.available && !row.available()) {
+    const bool     visible = !row.visible || row.visible();
+    const wxString title   = visible && row.title ? row.title() : row.name;
+    wxString       status, label;
+    bool           primary = false;
+    if (!visible) {
+        // Nothing else shown.
+    } else if (row.available && !row.available()) {
         status  = row.unavailable_reason ? row.unavailable_reason() : _L("Not available");
-        label   = _L("Install");
+        label   = row.install ? _L("Install") : wxString();
         primary = true;
-        if (!row.install)
-            label.clear();
     } else if (!row.signed_in) {
-        status  = wxEmptyString;
-        label   = row.action_label;
-        primary = false;
+        label = row.action_label;
     } else if (row.signed_in()) {
         const wxString name = row.account ? row.account() : wxString();
-        // TRN %1% is the name of a signed-in account.
-        status  = row.signed_in_status ? row.signed_in_status() : name.empty() ? _L("Signed in") : format_wxstr(_L("Signed in as %1%"), name);
-        label   = row.add_account ? _L("Add account") : _L("Sign out");
-        primary = false;
+        // A service with account rows shows its accounts there.
+        if (!row.has_accounts)
+            // TRN %1% is the name of a signed-in account.
+            status = row.signed_in_status ? row.signed_in_status() : name.empty() ? _L("Signed in") : format_wxstr(_L("Signed in as %1%"), name);
+        label = row.add_account ? _L("Add account") : row.has_accounts || !row.sign_out ? wxString() : _L("Log out");
     } else {
         status  = _L("Not signed in");
         label   = _L("Sign in");
@@ -478,11 +554,19 @@ void AccountsPanel::update_row(Row& row)
 
     wxString extras;
     for (const Row::Extra& e : row.extras)
-        extras += "\n" + e.label();
-    const wxString shown = status + "\n" + label + (primary ? "1" : "0") + extras;
+        extras += "\n" + (visible ? e.label() : wxString());
+    const wxString shown = wxString(visible ? "1" : "0") + title + "\n" + status + "\n" + label + (primary ? "1" : "0") + extras;
     if (shown == row.shown)
         return;
     row.shown = shown;
+    if (row.visible)
+        m_list->Show(row.line, visible);
+    if (!visible)
+        return;
+    if (row.title) {
+        row.name_text->SetLabel(title);
+        row.name_text->SetToolTip(title);
+    }
     for (Row::Extra& e : row.extras) {
         const wxString extra_label = e.label();
         e.button->Show(!extra_label.empty());
@@ -503,17 +587,11 @@ void AccountsPanel::msw_rescale()
 {
     m_phone_button->SetMinSize(wxSize(FromDIP(100), -1));
     m_phone_button->Rescale();
-    for (Row& row : m_rows) {
-        std::vector<Button*> buttons{row.button};
-        for (const Row::Extra& e : row.extras)
-            buttons.push_back(e.button);
-        for (Button* b : buttons)
-            if (b != nullptr) {
-                b->SetMinSize(wxSize(FromDIP(100), -1));
-                b->Rescale();
-            }
-    }
-    Layout();
+    // Every row's sizes are in DIPs: build them again, unless a button's sign-in is still running.
+    if (m_busy == 0)
+        rebuild();
+    else
+        Layout();
 }
 
 void AccountsPanel::on_sys_color_changed()

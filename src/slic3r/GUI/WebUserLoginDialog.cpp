@@ -2,6 +2,7 @@
 
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/ip/tcp.hpp>
+#include "slic3r/GUI/DeviceHub/CloudAccounts.hpp"
 #include "slic3r/GUI/HttpServer.hpp"
 #include <memory>
 #include <boost/log/trivial.hpp>
@@ -182,11 +183,15 @@ ZUserLogin::ZUserLogin(std::shared_ptr<ICloudServiceAgent> cloud_agent)
         m_bbl_user_agent = wxString::Format("BBL-Slicer/v%s", wxGetApp().get_bbl_client_version());
 
         // Create the webview
-        m_browser = WebView::CreateWebView(this, TargetUrl);
+        // Adding an account: the page starts signed out, so it doesn't sign the account in use back in.
+        const bool signed_out = CloudAccountSet::adding();
+        m_browser = WebView::CreateWebView(this, signed_out ? wxString() : TargetUrl);
         if (m_browser == nullptr) {
             wxLogError("Could not init m_browser");
             return;
         }
+        if (signed_out)
+            WebView::LoadUrlSignedOut(m_browser, TargetUrl);
         m_browser->Hide();
         m_browser->SetSize(0, 0);
 
