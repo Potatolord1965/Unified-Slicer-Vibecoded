@@ -1,8 +1,11 @@
 # Accounts tab
 
 The **Accounts** tab (`src/slic3r/GUI/AccountsPanel.{hpp,cpp}`, last of the built-in main tabs)
-lists every account the app signs in to, with its state ("Signed in as …", "Not signed in") and a
-Sign in / Sign out button. It has no sign-in code of its own; each row calls the code that already
+lists every service the app signs in to, each as a row with what its account is for and a
+**Sign in** button (**Add account** once signed in, for a service that keeps several). Below a
+service, joined to it by branch lines in its brand colour, each account signed in to it has a row of
+its own with a **Log out** button. A service that holds one account at a time (Snapmaker,
+UltiMaker, OrcaCloud) has one such row while it is signed in. It has no sign-in code of its own; each row calls the code that already
 owns that account, so signing in here and signing in from the Device tab or a Home model site are
 the same action.
 
@@ -10,7 +13,7 @@ the same action.
 |---|---|---|
 | Printer services | One row per `CloudPrinterProvider` with `has_account()` (Bambu Lab, Elegoo, Creality, Markforged, and any later provider) | The provider's `is_logged_in()`, `account_name()`, `login()`, `logout()`; `is_available()` false shows the reason and an Install button (`install_or_enable()`) |
 | Model sites | Unlayered Universe | `ModelSiteView::unlayered_signed_in()` / `unlayered_sign_out()` (device token in the OS credential store). Sign in opens Universe on the Home tab and starts the device hand-off there (`unlayered_start_sign_in()`), since the signed-in page is shown in that view |
-| | MakerWorld, Nexprint | The Bambu Lab and Elegoo providers: both sites sign in with those accounts, as in Bambu Studio and ElegooSlicer |
+| | MakerWorld, Nexprint | The Bambu Lab and Elegoo providers: both sites sign in with those accounts, as in Bambu Studio and ElegooSlicer. Their rows sign in but don't log out: that is done on the service's own account rows |
 | | Thingiverse | None the app can see: the site keeps its sign-in in its own page cookies. The row's button opens the site on the Home tab |
 | Slicer | OrcaCloud | `GUI_App::is_user_login` / `request_login` / `request_user_logout` with the Orca provider |
 
@@ -81,13 +84,25 @@ plug-in** and switches back.
 ### On this tab and the Device tab
 
 For every service each account's row says it is signed in (or that it is off) and has **Rename**,
-**Turn off** / **Turn on** (hidden on the only account that is on) and **Sign out**. The Device tab's
-**Accounts** menu only adds accounts and signs out of them; nothing switches accounts by hand. The
-Device tab, the send dialogs and the account lists show each account by its own name when it has one.
+**Turn off** / **Turn on** (hidden on the only account that is on) and **Log out**. Saved accounts
+are listed while the service's own sign-in is gone too (an expired token), so they can still be
+logged out of. The Device tab's **Accounts** menu only adds accounts and signs out of them; nothing
+switches accounts by hand. The Device tab, the send dialogs and the account lists show each account
+by its own name when it has one.
 
-For every service the service row's own button becomes **Add account**, which sets the active
-account aside, runs the sign-in, and goes back to it when the sign-in is cancelled. Signing out of
-the active account makes the next saved one active.
+**Add account** sets the active account aside, runs the sign-in, and goes back to it when the
+sign-in is cancelled. Two things make that sign-in a new account rather than the one set aside:
+
+- The sign-in pages (Bambu Lab's and Creality's `ZUserLogin`, Elegoo's `ElegooLoginDialog`) keep a
+  web session in the web view's cookies, which would sign the account in use straight back in. While
+  `CloudAccountSet::adding()` they load through `WebView::LoadUrlSignedOut`, which clears the web
+  views' cookies and site storage first. That data is shared by all of the app's web views, so
+  sites that keep their own web sign-in (Thingiverse, Snapmaker Space) are signed out of too.
+- `ZUserLogin` closes before it reports the sign-in, in an event queued behind it. So `add()`
+  decides whether the sign-in was cancelled, and saves the new account, in a call queued after the
+  sign-in window closes, and the provider notifies its listeners then.
+
+Logging out of the active account makes the next saved one active.
 
 Sign-ins finish in their own windows, so while the tab is shown it re-reads every row every two
 seconds, and also when a provider calls `CloudPrinterProviders::notify_changed`. A row is relaid out

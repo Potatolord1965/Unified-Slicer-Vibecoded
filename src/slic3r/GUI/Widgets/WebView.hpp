@@ -22,6 +22,11 @@ public:
     static bool DownloadAndInstallWebViewRuntime();
 #endif
     static void LoadUrl(wxWebView * webView, wxString const &url);
+    // Clears the stored site data (cookies, storage) of the app's web views, then loads `url`, so a
+    // sign-in page starts signed out instead of signing a remembered account straight back in. The
+    // data is shared by all of the app's web views, so other sites' web sign-ins go too. Loads
+    // `url` anyway if the data can't be cleared.
+    static void LoadUrlSignedOut(wxWebView * webView, wxString const &url);
 
     // Returns the URL truncated at the first '?' or '#', so a query/fragment carrying secrets
     // (e.g. a session-handoff token) is never written to a log.

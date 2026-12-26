@@ -23,6 +23,7 @@
 #include <wx/utils.h>
 #include <wx/webview.h>
 
+#include "DeviceHub/CloudAccounts.hpp"
 #include "GUI_App.hpp"
 #include "I18N.hpp"
 #include "Widgets/WebView.hpp"
@@ -85,8 +86,14 @@ ElegooLoginDialog::ElegooLoginDialog(wxWindow* parent)
     CentreOnParent();
     // Deferred, so CreateWebView's queued setup (the "wx" handler the user script above wraps) runs
     // before the first load.
+    // Adding an account: the page starts signed out, so it doesn't sign the account in use back in.
     if (m_browser != nullptr)
-        m_browser->CallAfter([this] { load_page(); });
+        m_browser->CallAfter([this, signed_out = CloudAccountSet::adding()] {
+            if (signed_out)
+                WebView::LoadUrlSignedOut(m_browser, wxString::FromUTF8(ElegooCloud::instance().login_url(wxGetApp().dark_mode(), device_id())));
+            else
+                load_page();
+        });
 }
 
 void ElegooLoginDialog::load_page()
