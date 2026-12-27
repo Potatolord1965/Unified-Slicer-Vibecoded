@@ -1721,7 +1721,7 @@ void MainFrame::init_tabpanel() {
         // built when first shown.
         m_filaments_page = new LazyPage<FilamentManagerPanel>(m_tabpanel, TAB_ID_FILAMENTS, -1);
         m_lazy_pages.push_back(m_filaments_page);
-        m_tabpanel->AddPage(TAB_ID_FILAMENTS, m_filaments_page, _L("Filaments"), "tab_filaments_active");
+        m_tabpanel->AddPage(TAB_ID_FILAMENTS, m_filaments_page, _L("Filament"), "tab_filaments_active");
     }
 
     // Plugin pages are appended after the built-in tabs; their ids are namespaced
@@ -3729,7 +3729,7 @@ void MainFrame::init_menubar_as_editor()
         },
         "", nullptr, []() { return true; }, this);
     append_menu_item(
-        top_menu, wxID_ANY, _L("Filaments") + "\t", _L("Your spools and the filament each print uses"),
+        top_menu, wxID_ANY, _L("Filament") + "\t", _L("Your spools and the filament each print uses"),
         [this](wxCommandEvent &) { select_tab(wxString(TAB_ID_FILAMENTS)); },
         "", nullptr, []() { return true; }, this);
 
@@ -3843,7 +3843,7 @@ void MainFrame::init_menubar_as_editor()
         fileMenu, wxID_ANY, _L("Plugins"), "", [](wxCommandEvent&) { wxGetApp().open_plugins_dialog(); }, "", nullptr,
         []() { return true; }, this);
     append_menu_item(
-        fileMenu, wxID_ANY, _L("Filaments"), _L("Your spools and the filament each print uses"),
+        fileMenu, wxID_ANY, _L("Filament"), _L("Your spools and the filament each print uses"),
         [this](wxCommandEvent&) { select_tab(wxString(TAB_ID_FILAMENTS)); }, "", nullptr, []() { return true; }, this);
 
     fileMenu->AppendSeparator();

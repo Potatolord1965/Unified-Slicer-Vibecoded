@@ -44,15 +44,22 @@
   table { width: 100%; border-collapse: collapse; }
   th { text-align: left; font-weight: 600; color: var(--orca-muted); padding: 6px 8px; border-bottom: 1px solid var(--orca-border); white-space: nowrap; }
   td { padding: 8px; border-bottom: 1px solid var(--orca-border); vertical-align: middle; }
-  tr.low td:first-child { box-shadow: inset 3px 0 0 #d9822b; }
-  tr.archived { opacity: .55; }
-  tr.group td { background: rgba(127,127,127,.08); cursor: pointer; font-weight: 600; }
+  /* Spool cards: a ring filled to the share of filament left, in the spool's colour. */
+  .spools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+  @media (max-width: 760px) { .spools { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 420px) { .spools { grid-template-columns: minmax(0, 1fr); } }
+  .spool { border: 1px solid var(--orca-border); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .spool.archived { opacity: .55; }
+  .spool b, .spool .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ring { width: 96px; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; margin-bottom: 4px; box-shadow: inset 0 0 0 1px var(--orca-border); }
+  .ring::after { content: ""; width: 40%; aspect-ratio: 1; border-radius: 50%; background: var(--orca-bg); box-shadow: 0 0 0 1px var(--orca-border); }
+  .cap { color: var(--orca-muted); font-variant-numeric: tabular-nums; }
+  .cap.low { color: #d9534f; font-weight: 600; }
+  .spool .acts { text-align: left; margin-top: auto; padding-top: 2px; }
+  .spool .acts button.link { padding-left: 0; padding-right: 10px; }
+  .ghead { cursor: pointer; font-weight: 600; padding: 6px 2px; margin-bottom: 6px; border-bottom: 1px solid var(--orca-border); }
   .sw { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--orca-border); display: inline-block; vertical-align: middle; flex: none; }
   .sw.sm { width: 14px; height: 14px; }
-  .remain { min-width: 150px; }
-  .bar { height: 6px; background: var(--orca-border); border-radius: 3px; overflow: hidden; margin-top: 4px; }
-  .bar > i { display: block; height: 100%; background: #3fa34d; }
-  .bar.low > i { background: #d9822b; }
   .acts { white-space: nowrap; text-align: right; }
   .empty { text-align: center; padding: 40px 0; }
 
@@ -99,13 +106,7 @@
 <div id="main">
   <div id="pending"></div>
   <div id="projectSlots"></div>
-  <table>
-    <thead><tr>
-      <th></th><th data-i18n="col_filament">Filament</th><th data-i18n="col_material">Material</th>
-      <th data-i18n="col_preset">Preset</th><th data-i18n="col_remain">Remaining</th><th></th>
-    </tr></thead>
-    <tbody id="rows"></tbody>
-  </table>
+  <div id="rows"></div>
   <div id="empty" class="empty muted"></div>
 </div>
 
@@ -288,22 +289,41 @@ function visibleSpools() {
   });
 }
 
-function spoolRow(s) {
+// The project slots each spool is given to, as spool id -> "1, 3".
+function slotsBySpool() {
+  var out = {};
+  Object.keys(state.slots || {}).forEach(function (k) {
+    if (+k > state.project.length) return;
+    var id = state.slots[k];
+    out[id] = out[id] ? out[id] + ", " + k : String(k);
+  });
+  return out;
+}
+
+function spoolCard(s, slotOf) {
   var total = s.total_g > 0 ? s.total_g : 0, pct = total ? Math.max(0, Math.min(100, 100 * s.remaining_g / total)) : 0;
-  var low = !s.archived && s.remaining_g < lowLimit();
-  return '<tr class="' + (low ? "low " : "") + (s.archived ? "archived" : "") + '"><td style="width:30px">' + swatch(s.hex) + "</td>" +
-    "<td><b>" + esc(title(s)) + "</b>" + (s.archived ? ' <span class="muted">(' + esc(T("used_up", "Used up")) + ")</span>" : "") +
-    (s.notes ? '<div class="muted">' + esc(s.notes) + "</div>" : "") + "</td>" +
-    "<td>" + esc(s.material || "") + "</td>" +
-    '<td class="muted">' + presetsOf(s).map(esc).join("<br>") + "</td>" +
-    '<td class="remain">' + grams(s.remaining_g) + " g / " + grams(total) + ' g<div class="bar' + (low ? " low" : "") + '"><i style="width:' + pct + '%"></i></div></td>' +
-    '<td class="acts"><button class="link" data-a="edit" data-id="' + esc(s.id) + '">' + esc(T("edit", "Edit")) + "</button>" +
+  // Red under 15 % of the spool, or under the low-stock weight for spools with no total.
+  var low = !s.archived && ((total && pct < 15) || s.remaining_g < lowLimit());
+  var cap = esc(T("remain_of", "%s / %s g", grams(s.remaining_g), grams(total)));
+  if (slotOf[s.id]) cap += " · " + esc(T("slot", "Slot %s", slotOf[s.id]));
+  if (s.archived) cap += " · " + esc(T("used_up", "Used up"));
+  else if (low) cap += " · " + esc(T("low_stock", "Low"));
+  var presets = presetsOf(s);
+  return '<div class="spool' + (s.archived ? " archived" : "") + '">' +
+    '<div class="ring" title="' + esc(T("percent_left", "%s% left", Math.round(pct))) + '" style="background:conic-gradient(' +
+      (hex7(s.hex) || "#808080") + " 0 " + pct.toFixed(1) + '%, rgba(127,127,127,.25) 0)"></div>' +
+    '<b title="' + esc(title(s)) + '">' + esc(title(s)) + "</b>" +
+    '<div class="cap' + (low ? " low" : "") + '">' + cap + "</div>" +
+    (presets.length ? '<div class="muted" title="' + esc(presets.join("\n")) + '">' + esc(presets.join(", ")) + "</div>" : "") +
+    (s.notes ? '<div class="muted" title="' + esc(s.notes) + '">' + esc(s.notes) + "</div>" : "") +
+    '<div class="acts"><button class="link" data-a="edit" data-id="' + esc(s.id) + '">' + esc(T("edit", "Edit")) + "</button>" +
     '<button class="link" data-a="dup" data-id="' + esc(s.id) + '">' + esc(T("duplicate", "Duplicate")) + "</button>" +
-    '<button class="link danger" data-a="del" data-id="' + esc(s.id) + '">' + esc(T("delete", "Delete")) + "</button></td></tr>";
+    '<button class="link danger" data-a="del" data-id="' + esc(s.id) + '">' + esc(T("delete", "Delete")) + "</button></div></div>";
 }
 
 function renderSpools() {
-  var list = visibleSpools(), html = "";
+  var list = visibleSpools(), html = "", slotOf = slotsBySpool();
+  function grid(spools) { return '<div class="spools">' + spools.map(function (s) { return spoolCard(s, slotOf); }).join("") + "</div>"; }
   if (view.group) {
     var groups = {}, order = [];
     list.forEach(function (s) {
@@ -314,17 +334,17 @@ function renderSpools() {
     order.sort(function (a, b) { return a.localeCompare(b); }).forEach(function (key) {
       var sum = groups[key].reduce(function (a, s) { return a + (s.archived ? 0 : (s.remaining_g || 0)); }, 0);
       var closed = !!view.collapsed[key];
-      html += '<tr class="group" data-key="' + esc(key) + '"><td>' + (closed ? "▸" : "▾") + '</td><td colspan="5">' + esc(key) +
-        ' <span class="muted">' + esc(T("group_sum", "Spools: %s · %s g left", groups[key].length, grams(sum))) + "</span></td></tr>";
-      if (!closed) groups[key].forEach(function (s) { html += spoolRow(s); });
+      html += '<div class="ghead" data-key="' + esc(key) + '">' + (closed ? "▸ " : "▾ ") + esc(key) +
+        ' <span class="muted">' + esc(T("group_sum", "Spools: %s · %s g left", groups[key].length, grams(sum))) + "</span></div>";
+      if (!closed) html += grid(groups[key]);
     });
   } else {
-    list.forEach(function (s) { html += spoolRow(s); });
+    if (list.length) html = grid(list);
   }
   $("rows").innerHTML = html;
   $("empty").textContent = list.length ? "" : (state.spools.length ? T("no_match", "No spools match the filters.") : T("no_spools", "No spools yet. Add one with Add filament."));
-  Array.prototype.forEach.call($("rows").querySelectorAll("tr.group"), function (tr) {
-    tr.onclick = function () { view.collapsed[tr.dataset.key] = !view.collapsed[tr.dataset.key]; renderSpools(); };
+  Array.prototype.forEach.call($("rows").querySelectorAll(".ghead"), function (h) {
+    h.onclick = function () { view.collapsed[h.dataset.key] = !view.collapsed[h.dataset.key]; renderSpools(); };
   });
   Array.prototype.forEach.call($("rows").querySelectorAll("button[data-a]"), function (b) {
     b.onclick = function () {
