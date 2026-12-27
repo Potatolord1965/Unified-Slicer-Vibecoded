@@ -1,7 +1,9 @@
 #include "FilamentManagerPanel.hpp"
 
 #include "GUI.hpp"
+#include "CreatePresetsDialog.hpp"
 #include "GUI_App.hpp"
+#include "MainFrame.hpp"
 #include "I18N.hpp"
 #include "NotificationManager.hpp"
 #include "Plater.hpp"
@@ -19,11 +21,13 @@
 #include <cstdlib>
 #include <cstddef>
 #include <exception>
+#include <stdexcept>
 #include <set>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include <boost/algorithm/string/trim.hpp>
 #include <boost/filesystem/path.hpp>
 #include <wx/app.h>
 #include <wx/event.h>
@@ -97,6 +101,22 @@ json project_filaments()
                          {"brand", preset ? first_string(preset->config, "filament_vendor") : std::string()}});
     }
     return slots;
+}
+
+std::vector<std::string> printer_preset_names()
+{
+    std::set<std::string> names;
+    if (const PresetBundle* bundle = wxGetApp().preset_bundle)
+        for (const Preset& p : bundle->printers)
+            if (p.is_visible && !p.is_default)
+                names.insert(p.name);
+    return {names.begin(), names.end()};
+}
+
+std::string current_printer()
+{
+    const PresetBundle* bundle = wxGetApp().preset_bundle;
+    return bundle ? bundle->printers.get_selected_preset_name() : std::string();
 }
 
 wxString low_stock_text(const FT::LowStock& w)
@@ -179,6 +199,13 @@ json page_strings()
         {"linked_presets_hint", _u8L("A print with any of these presets uses this spool. Link one per printer if you like.")},
         {"add_preset", _u8L("Add a preset")},
         {"remove", _u8L("Remove")},
+        {"new_preset", _u8L("Make a preset for this filament")},
+        {"np_name", _u8L("Preset name")},
+        // TRN Filament tab: the existing filament preset a new preset copies its settings from.
+        {"np_base", _u8L("Start from")},
+        {"np_printer", _u8L("For printer")},
+        {"np_hint", _u8L("Copies the settings of the preset you start from, with this filament's brand, colour and cost, and links the new preset here.")},
+        {"np_create", _u8L("Create preset")},
         {"current_weight", _u8L("Current net weight (g)")},
         {"total_weight", _u8L("Total net weight (g)")},
         {"tare", _u8L("Empty spool weight (g)")},
@@ -316,6 +343,11 @@ std::string FilamentManagerPanel::handle(const json& m)
         }
         // TRN Filaments tab status line. %1% is the number of spools saved.
         status = into_u8(format_wxstr(_L_PLURAL("Saved %1% spool.", "Saved %1% spools.", saved), saved));
+    } else if (cmd == "create_preset") {
+        m_created_preset = create_preset(m);
+        if (const std::string id = str(m, "id"); !id.empty())
+            FT::link_preset(db, id, m_created_preset);
+        status = format(_u8L("Created the preset %1%."), m_created_preset);
     } else if (cmd == "duplicate") {
         status = format(_u8L("Added %1%."), str(FT::duplicate_spool(db, str(m, "id")), "name"));
     } else if (cmd == "archive") {
@@ -356,6 +388,55 @@ std::string FilamentManagerPanel::handle(const json& m)
     return status;
 }
 
+std::string FilamentManagerPanel::create_preset(const json& m)
+{
+    PresetBundle* bundle = wxGetApp().preset_bundle;
+    if (bundle == nullptr)
+        throw std::runtime_error(_u8L("Presets aren't loaded yet."));
+    const Preset* base = bundle->filaments.find_preset(str(m, "base"));
+    if (base == nullptr)
+        throw std::runtime_error(_u8L("Pick a preset to start from."));
+    const std::string printer = str(m, "printer");
+    if (bundle->printers.find_preset(printer) == nullptr)
+        throw std::runtime_error(_u8L("Pick a printer for the preset."));
+    // '@' and ';' are reserved in preset names, as in the Create filament dialog.
+    std::string name;
+    for (const char c : str(m, "name"))
+        if (c != '@' && c != ';' && c != '\n' && c != '\r' && c != '\t')
+            name += c;
+    boost::algorithm::trim(name);
+    if (name.empty())
+        throw std::runtime_error(_u8L("Give the preset a name."));
+    const std::string full_name = name + " @" + printer;
+    if (bundle->filaments.find_preset(full_name) != nullptr)
+        throw std::runtime_error(format(_u8L("A preset named %1% already exists."), full_name));
+
+    const std::string filament_id = new_user_filament_id(name);
+    const std::string vendor      = boost::algorithm::trim_copy(str(m, "brand"));
+    const std::string colour      = str(m, "hex");
+    const double      cost        = num(m, "cost_per_kg", 0);
+    std::vector<std::string> failures;
+    const bool               created = bundle->filaments.clone_presets({base}, failures, [&](Preset& preset, Preset::Type&) {
+        preset.name        = full_name;
+        preset.filament_id = filament_id;
+        preset.config.option<ConfigOptionStrings>("compatible_printers", true)->values = {printer};
+        if (!vendor.empty())
+            preset.config.option<ConfigOptionStrings>("filament_vendor", true)->values = {vendor};
+        if (colour.size() == 7 && colour[0] == '#')
+            preset.config.option<ConfigOptionStrings>("filament_colour", true)->values = {colour};
+        if (cost > 0)
+            preset.config.option<ConfigOptionFloats>("filament_cost", true)->values = {cost};
+    });
+    if (!created)
+        throw std::runtime_error(format(_u8L("A preset named %1% already exists."), full_name));
+    bundle->update_compatible(PresetSelectCompatibleType::Always);
+    if (MainFrame* frame = wxGetApp().mainframe)
+        frame->update_side_preset_ui();
+    if (Plater* plater = wxGetApp().plater())
+        plater->sidebar().update_all_preset_comboboxes();
+    return full_name;
+}
+
 void FilamentManagerPanel::push_state(const std::string& status)
 {
     if (m_browser == nullptr)
@@ -376,6 +457,9 @@ void FilamentManagerPanel::push_state(const std::string& status)
                           {"stats", FT::stats(db)},
                           {"presets", filament_preset_names()},
                           {"project", project_filaments()},
+                          {"printers", printer_preset_names()},
+                          {"printer", current_printer()},
+                          {"created_preset", std::exchange(m_created_preset, std::string())},
                           {"status", status}};
     const wxString script = "HandleStudio(" +
                             wxString::FromUTF8(payload.dump(-1, ' ', false, json::error_handler_t::ignore)) + ")";

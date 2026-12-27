@@ -16,3 +16,5 @@ The Filaments tab, right after Accounts in the top row, is the user's spool inve
 - Bambu subtracts filament when a print finishes, which the app can't see for every printer, so exports and uploads wait in a "Prints to count" banner for Printed / Failed part way / Not printed. The History dialog lists every captured print with Undo, and has the option to subtract at upload instead.
 
 A spool links to any number of filament presets (`presets`; the first is also kept in `preset` for older versions reading the same file), so one physical spool can be used from each printer's own preset. The project's slots auto-assign the emptiest spool that links the slot's preset, and picking a spool for a slot by hand links that slot's preset to it.
+
+The edit dialog can also make a filament preset for the spool (Bambu Studio 2.9.1 added the same): it clones a chosen preset as a user preset named `<name> @<printer>`, compatible with that printer, with the spool's brand, colour and cost and a filament id from `new_user_filament_id()` (the Create filament dialog's rule), and links it to the spool.
