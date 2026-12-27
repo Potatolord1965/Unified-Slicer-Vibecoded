@@ -125,6 +125,13 @@ json page_strings()
         {"col_material", _u8L("Material")},
         {"col_preset", _u8L("Presets")},
         {"col_remain", _u8L("Remaining")},
+        // TRN Filament tab: spool card caption. The %s are the grams left and the spool's full weight.
+        {"remain_of", _u8L("%s / %s g")},
+        // TRN Filament tab: tooltip on a spool's ring. %s is a whole number, followed by a percent sign.
+        // xgettext:no-c-format, no-boost-format
+        {"percent_left", _u8L("%s% left")},
+        // TRN Filament tab: shown on a spool card when little filament is left.
+        {"low_stock", _u8L_CONTEXT("Low", "Filament stock")},
         {"edit", _u8L("Edit")},
         {"duplicate", _u8L("Duplicate")},
         {"delete", _u8L("Delete")},
