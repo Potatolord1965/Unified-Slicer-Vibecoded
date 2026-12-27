@@ -165,6 +165,25 @@ std::string file_md5(const std::string& path)
     return md5;
 }
 
+// "presets" (a list), else the single "preset" of earlier versions; blanks and repeats dropped.
+std::vector<std::string> presets_of(const json& spool)
+{
+    std::vector<std::string> out;
+    auto add = [&out](const json& v) {
+        if (!v.is_string())
+            return;
+        const std::string name = boost::algorithm::trim_copy(v.get<std::string>());
+        if (!name.empty() && std::find(out.begin(), out.end(), name) == out.end())
+            out.push_back(name);
+    };
+    if (spool.is_object() && spool.contains("presets") && spool["presets"].is_array())
+        for (const json& v : spool["presets"])
+            add(v);
+    else if (spool.is_object() && spool.contains("preset"))
+        add(spool["preset"]);
+    return out;
+}
+
 void normalize(json& db)
 {
     const json defaults = default_db();
@@ -176,6 +195,10 @@ void normalize(json& db)
     for (auto it = defaults["options"].begin(); it != defaults["options"].end(); ++it)
         if (!db["options"].contains(it.key()))
             db["options"][it.key()] = it.value();
+    // Spools saved before a spool could link several presets have one "preset".
+    for (json& spool : db["spools"])
+        if (spool.is_object() && !(spool.contains("presets") && spool["presets"].is_array()))
+            spool["presets"] = presets_of(spool);
 }
 
 } // namespace
@@ -292,9 +315,18 @@ json& upsert_spool(json& db, const json& data)
         db["spools"].push_back({{"id", new_id()}, {"created", now_s()}, {"archived", false}});
         spool = &db["spools"].back();
     }
-    for (const char* key : {"name", "brand", "material", "color", "hex", "preset", "notes"})
+    for (const char* key : {"name", "brand", "material", "color", "hex", "notes"})
         if (data.contains(key))
             (*spool)[key] = boost::algorithm::trim_copy(data[key].is_string() ? data[key].get<std::string>() : std::string());
+    // Linked presets: a list, or one preset as earlier versions sent. "preset" keeps the first, for
+    // older versions reading the same file.
+    if (data.contains("presets") || data.contains("preset")) {
+        const std::vector<std::string> presets = presets_of(data);
+        (*spool)["presets"]                    = presets;
+        (*spool)["preset"]                     = presets.empty() ? std::string() : presets.front();
+    } else if (!spool->contains("presets")) {
+        (*spool)["presets"] = json::array();
+    }
     for (const char* key : {"total_g", "remaining_g", "tare_g", "cost_per_kg", "diameter"})
         if (data.contains(key))
             (*spool)[key] = round2(num(data[key]));
@@ -363,6 +395,20 @@ void delete_spool(json& db, const std::string& spool_id)
     drop_from_slots(db, spool_id);
 }
 
+void link_preset(json& db, const std::string& spool_id, const std::string& preset)
+{
+    json* spool = find_spool(db, spool_id);
+    if (spool == nullptr)
+        throw std::runtime_error(_u8L("Spool not found."));
+    std::vector<std::string> presets = presets_of(*spool);
+    const std::string        name    = boost::algorithm::trim_copy(preset);
+    if (name.empty() || std::find(presets.begin(), presets.end(), name) != presets.end())
+        return;
+    presets.push_back(name);
+    (*spool)["presets"] = presets;
+    (*spool)["preset"]  = presets.front();
+}
+
 void auto_assign_slots(json& db, const std::vector<std::string>& presets)
 {
     for (size_t i = 0; i < presets.size(); ++i) {
@@ -371,7 +417,9 @@ void auto_assign_slots(json& db, const std::vector<std::string>& presets)
             continue;
         const json* best = nullptr;
         for (const json& s : db["spools"]) {
-            if (s.value("archived", false) || text(s, "preset") != presets[i] || field(s, "remaining_g") <= 0)
+            if (s.value("archived", false) || field(s, "remaining_g") <= 0)
+                continue;
+            if (const std::vector<std::string> linked = presets_of(s); std::find(linked.begin(), linked.end(), presets[i]) == linked.end())
                 continue;
             if (best == nullptr || field(s, "remaining_g") < field(*best, "remaining_g")) // use up the emptiest first
                 best = &s;

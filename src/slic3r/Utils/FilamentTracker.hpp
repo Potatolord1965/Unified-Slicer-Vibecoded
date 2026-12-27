@@ -2,10 +2,11 @@
 
 // Filament Tracker: an inventory of the user's spools, and the filament each print takes from them.
 //
-//  * Spools: brand, material, colour, linked filament preset, how much is left, empty-spool weight
-//    and cost. Weighing a spool sets what is left from its gross weight.
+//  * Spools: brand, material, colour, the filament presets linked to it ("presets"; several, e.g.
+//    one per printer), how much is left, empty-spool weight and cost. Weighing a spool sets what is
+//    left from its gross weight.
 //  * Slots: each filament slot (1..N) of the project can be given a spool. An empty slot whose
-//    filament preset matches a spool's linked preset gets that spool (the emptiest first).
+//    filament preset is one of a spool's linked presets gets that spool (the emptiest first).
 //  * Jobs: every G-code export or upload is captured with the grams used per slot (Orca's
 //    "; filament used [g]" comment). Printed subtracts them from the slots' spools, Failed
 //    subtracts the part printed, Discard drops the job; a subtracted job can be undone.
@@ -39,6 +40,8 @@ nlohmann::json&          duplicate_spool(nlohmann::json& db, const std::string& 
 void                     set_archived(nlohmann::json& db, const std::string& spool_id, bool archived);
 // Removes the spool and its slot assignments.
 void                     delete_spool(nlohmann::json& db, const std::string& spool_id);
+// Adds `preset` to the spool's linked presets, if it isn't there yet.
+void                     link_preset(nlohmann::json& db, const std::string& spool_id, const std::string& preset);
 void                     auto_assign_slots(nlohmann::json& db, const std::vector<std::string>& presets);
 // Returns the new job, or null when the file uses no filament or the same file is already pending.
 nlohmann::json*          add_job(nlohmann::json& db, const nlohmann::json& usage, const std::string& name, const std::string& host, const std::string& md5);

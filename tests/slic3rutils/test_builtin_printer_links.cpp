@@ -155,3 +155,28 @@ TEST_CASE("Filaments tab: duplicate, use up and delete spools", "[FilamentTracke
     CHECK(db["slots"].empty());
     CHECK_THROWS(FT::duplicate_spool(db, "missing"));
 }
+
+TEST_CASE("Filaments tab: one spool linked to several presets", "[FilamentTracker]")
+{
+    json db = {{"version", 1}, {"spools", json::array()}, {"slots", json::object()}, {"jobs", json::array()},
+               {"options", {{"auto_deduct_on_upload", false}, {"low_stock_g", 50}}}};
+    // An earlier version's single "preset" reads as a one-entry list.
+    const std::string id = FT::upsert_spool(db, {{"brand", "Elegoo"}, {"material", "PLA"}, {"preset", "Elegoo PLA @CC2"}})["id"];
+    CHECK(db["spools"][0]["presets"] == json::array({"Elegoo PLA @CC2"}));
+
+    FT::upsert_spool(db, {{"id", id}, {"presets", {"Elegoo PLA @CC2", " Generic PLA @X1C ", "Elegoo PLA @CC2", ""}}});
+    CHECK(db["spools"][0]["presets"] == json::array({"Elegoo PLA @CC2", "Generic PLA @X1C"}));
+    CHECK(db["spools"][0]["preset"] == "Elegoo PLA @CC2"); // kept for older versions
+
+    // A project on the other printer finds the same spool.
+    FT::auto_assign_slots(db, {"Generic PLA @X1C"});
+    CHECK(db["slots"]["1"] == id);
+
+    FT::link_preset(db, id, "Bambu PLA Basic @X1C");
+    FT::link_preset(db, id, "Generic PLA @X1C"); // already linked
+    CHECK(db["spools"][0]["presets"].size() == 3);
+
+    FT::upsert_spool(db, {{"id", id}, {"presets", json::array()}});
+    CHECK(db["spools"][0]["presets"].empty());
+    CHECK(db["spools"][0]["preset"] == "");
+}

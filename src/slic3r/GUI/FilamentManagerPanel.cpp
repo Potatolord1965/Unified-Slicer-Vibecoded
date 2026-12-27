@@ -16,6 +16,7 @@
 #include "Widgets/WebViewHostDialog.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstddef>
 #include <exception>
 #include <set>
@@ -122,7 +123,7 @@ json page_strings()
         {"from_project", _u8L("From this project")},
         {"col_filament", _u8L("Filament")},
         {"col_material", _u8L("Material")},
-        {"col_preset", _u8L("Preset")},
+        {"col_preset", _u8L("Presets")},
         {"col_remain", _u8L("Remaining")},
         {"edit", _u8L("Edit")},
         {"duplicate", _u8L("Duplicate")},
@@ -167,8 +168,10 @@ json page_strings()
         {"material", _u8L("Material")},
         {"colour", _u8L("Colour")},
         {"colour_name", _u8L("Colour name")},
-        {"linked_preset", _u8L("Filament preset (optional)")},
-        {"none", _u8L("(none)")},
+        {"linked_presets", _u8L("Linked filament presets")},
+        {"linked_presets_hint", _u8L("A print with any of these presets uses this spool. Link one per printer if you like.")},
+        {"add_preset", _u8L("Add a preset")},
+        {"remove", _u8L("Remove")},
         {"current_weight", _u8L("Current net weight (g)")},
         {"total_weight", _u8L("Total net weight (g)")},
         {"tare", _u8L("Empty spool weight (g)")},
@@ -315,10 +318,16 @@ std::string FilamentManagerPanel::handle(const json& m)
     } else if (cmd == "assign") {
         const std::string slot  = m.contains("slot") ? (m["slot"].is_string() ? m["slot"].get<std::string>() : m["slot"].dump()) : "";
         const std::string spool = str(m, "spool");
-        if (spool.empty())
+        if (spool.empty()) {
             db["slots"].erase(slot);
-        else
+        } else {
             db["slots"][slot] = spool;
+            // A spool picked for a slot is linked to that slot's preset, so later prints with it find the spool.
+            const std::vector<std::string> current = current_filaments();
+            const int                      index   = std::atoi(slot.c_str());
+            if (index >= 1 && size_t(index) <= current.size())
+                FT::link_preset(db, spool, current[size_t(index) - 1]);
+        }
     } else if (cmd == "complete") {
         const double grams = FT::complete_job(db, str(m, "id"), num(m, "fraction", 1.0));
         status             = format(_u8L("Subtracted %1% g."), int(grams + 0.5));
