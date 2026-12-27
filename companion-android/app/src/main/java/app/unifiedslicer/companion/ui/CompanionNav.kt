@@ -63,10 +63,9 @@ import app.unifiedslicer.companion.ui.add.CrealityLoginScreen
 import app.unifiedslicer.companion.ui.add.ElegooLoginScreen
 import app.unifiedslicer.companion.ui.add.LanPrinterScreen
 import app.unifiedslicer.companion.ui.add.MarkforgedScreen
+import app.unifiedslicer.companion.ui.add.ScanScreen
 import app.unifiedslicer.companion.ui.theme.color
 import app.unifiedslicer.companion.widget.PrinterWidget
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -145,16 +144,8 @@ fun CompanionNav(
         )
     }
 
-    // A Unified Slicer sign-in QR code: scanned here, or opened from the phone's own camera app.
-    val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
-        result.contents?.let { nav.navigate("signin?code=" + Uri.encode(it)) { launchSingleTop = true } }
-    }
-    fun scan() = scanner.launch(
-        ScanOptions()
-            .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-            .setPrompt("In Unified Slicer: Accounts > Sign in on phone. Same Wi-Fi; the code lasts 3 minutes.")
-            .setBeepEnabled(false),
-    )
+    // A Unified Slicer sign-in QR code: scanned on the Scan code screen, or opened from the phone's own camera app.
+    fun scan() = nav.navigate("scan") { launchSingleTop = true }
     LaunchedEffect(openSignIn) {
         if (openSignIn != null) {
             nav.navigate("signin?code=" + Uri.encode(openSignIn) + "&ask=true") { launchSingleTop = true }
@@ -270,6 +261,14 @@ fun CompanionNav(
                 },
             )
         }
+        composable("scan") {
+            ScanScreen(
+                onCode = { code ->
+                    nav.navigate("signin?code=" + Uri.encode(code)) { popUpTo("scan") { inclusive = true } }
+                },
+                onClose = { nav.popBackStack() },
+            )
+        }
         composable("add") { AddScreen(onBack = { nav.popBackStack() }, onPick = { nav.navigate("add/$it") }, onScan = { scan() }) }
         composable(
             "signin?code={code}&ask={ask}",
@@ -284,7 +283,7 @@ fun CompanionNav(
                 http = app.http,
                 saved = accounts,
                 onBack = { nav.popBackStack() },
-                onScanAgain = { nav.popBackStack(); scan() },
+                onScanAgain = { nav.navigate("scan") { popUpTo("home") } },
                 onImport = { incoming ->
                     mergeAccounts(app.accounts.accounts.value, incoming).forEach { app.accounts.add(it) }
                     app.printers.refreshAsync()

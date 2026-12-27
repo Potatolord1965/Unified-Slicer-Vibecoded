@@ -1,5 +1,10 @@
 package app.unifiedslicer.companion.ui.add
 
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -94,24 +99,55 @@ fun ComputerSignInScreen(
             }
             else -> {
                 Hint("From ${r.computer}. They're stored encrypted on this phone only.")
-                r.accounts.forEach { a ->
-                    val replaces = saved.any { it.sameLogin(a) }
-                    Panel(Modifier.fillMaxWidth()) {
-                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(10.dp).clip(CircleShape).background(a.brand.color()))
-                            Spacer(Modifier.width(14.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(a.label, style = MaterialTheme.typography.bodyLarge)
+                // Every account starts ticked; untick the ones to leave off this phone.
+                var off by remember(r) { mutableStateOf(emptySet<Int>()) }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Choose which accounts to add", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    TextButton(onClick = { off = if (off.isEmpty()) r.accounts.indices.toSet() else emptySet() }) {
+                        Text(if (off.isEmpty()) "Clear all" else "Select all")
+                    }
+                }
+                Panel(Modifier.fillMaxWidth()) {
+                    Column {
+                        r.accounts.forEachIndexed { i, a ->
+                            val replaces = saved.any { it.sameLogin(a) }
+                            val on = i !in off
+                            Row(
+                                Modifier.fillMaxWidth().toggleable(on, role = Role.Checkbox) { off = if (it) off - i else off + i }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(checked = on, onCheckedChange = null)
+                                Spacer(Modifier.width(8.dp))
+                                Box(Modifier.size(10.dp).clip(CircleShape).background(a.brand.color()))
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(a.kindLabel, style = MaterialTheme.typography.bodyLarge)
+                                    Text(a.label, style = MaterialTheme.typography.bodySmall, color = LocalStudio.current.muted)
+                                }
                                 Text(
-                                    a.kindLabel + if (replaces) " · replaces the saved sign-in" else "",
-                                    style = MaterialTheme.typography.bodySmall, color = LocalStudio.current.muted,
+                                    if (replaces) "Replaces saved" else "New",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = LocalStudio.current.muted,
+                                    modifier = Modifier.padding(end = 8.dp),
                                 )
                             }
+                            if (i < r.accounts.lastIndex) HorizontalDivider(color = LocalStudio.current.hairline)
                         }
                     }
                 }
-                val n = r.accounts.size
-                PrimaryButton(if (n == 1) "Sign in to 1 account" else "Sign in to $n accounts", busy = false) { onImport(r.accounts) }
+                val picked = r.accounts.filterIndexed { i, _ -> i !in off }
+                val n = picked.size
+                PrimaryButton(
+                    when (n) {
+                        0 -> "Choose at least one account"
+                        1 -> "Sign in to 1 account"
+                        else -> "Sign in to $n accounts"
+                    },
+                    busy = false,
+                    enabled = n > 0,
+                ) { onImport(picked) }
+                OutlinedButton(onClick = onScanAgain, modifier = Modifier.fillMaxWidth()) { Text("Scan again") }
             }
         }
     }
