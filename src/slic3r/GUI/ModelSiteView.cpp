@@ -114,8 +114,8 @@ wxString elegoo_user_agent()
     const char* platform = "X11; Linux x86_64";
 #endif
     // Nexprint's slicer page needs the ElegooSlicer token; ours goes last so the app stays identifiable.
-    // Test build: our own name only.
-    return wxString::FromUTF8(std::string(SLIC3R_APP_KEY) + "/" + UNIFIED_VERSION + " (" + theme + ") Mozilla/5.0 (" + platform + ")");
+    return wxString::FromUTF8("ElegooSlicer/1.5.3.5 (" + theme + ") Mozilla/5.0 (" + platform + ") " + SLIC3R_APP_KEY + "/" +
+                              SLIC3R_VERSION);
 }
 
 wxString http_origin(const wxString& url)

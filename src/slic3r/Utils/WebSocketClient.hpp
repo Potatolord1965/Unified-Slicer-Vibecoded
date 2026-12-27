@@ -56,7 +56,7 @@ public:
         ws_.set_option(boost::beast::websocket::stream_base::decorator(
             [](boost::beast::websocket::request_type& req)
             {
-                req.set(boost::beast::http::field::user_agent,"UnifiedSlicer");
+                req.set(boost::beast::http::field::user_agent,"ElegooSlicer");
             }));
         // Perform the WebSocket handshake
         ws_.handshake(_host, path);

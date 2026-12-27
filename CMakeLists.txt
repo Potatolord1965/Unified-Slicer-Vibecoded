@@ -1344,9 +1344,6 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif ()
 
 install(FILES ${CMAKE_SOURCE_DIR}/LICENSE.txt ${CMAKE_SOURCE_DIR}/THIRD_PARTY_NOTICES.txt DESTINATION ".")
-if (WIN32)
-    install(FILES "${CMAKE_SOURCE_DIR}/Elegoo test 1 - our name.bat" "${CMAKE_SOURCE_DIR}/Elegoo test 2 - old name for sign-in.bat" DESTINATION ".")
-endif ()
 configure_file(${LIBDIR}/dev-utils/platform/unix/fhs.hpp.in ${LIBDIR_BIN}/dev-utils/platform/unix/fhs.hpp)
 
 set (CPACK_PACKAGE_NAME "${SLIC3R_APP_NAME}")

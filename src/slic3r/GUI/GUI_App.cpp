@@ -7509,7 +7509,7 @@ std::string GUI_App::format_display_version()
 {
     if (!version_display.empty()) return version_display;
 
-    version_display = std::string(UNIFIED_VERSION) + " ELEGOO TEST (Orca " SoftFever_VERSION ")";
+    version_display = std::string(UNIFIED_VERSION) + " (Orca " SoftFever_VERSION ")";
     return version_display;
 }
 
@@ -10874,7 +10874,6 @@ static bool set_into_win_registry(HKEY hkeyHive, const wchar_t* pszVar, const wc
 
 void GUI_App::associate_files(std::wstring extend)
 {
-    return; // Test build: file types and links stay with the installed app.
 #ifdef WIN32
     // MSIX: shell integration is declared in the package manifest; registry
     // writes from a packaged process are virtualized and invisible to the shell.
@@ -10904,7 +10903,6 @@ void GUI_App::associate_files(std::wstring extend)
 
 void GUI_App::disassociate_files(std::wstring extend)
 {
-    return; // Test build: file types and links stay with the installed app.
 #ifdef WIN32
     if (is_running_in_msix())
         return;
@@ -10953,7 +10951,6 @@ bool GUI_App::check_url_association(std::wstring url_prefix, std::wstring& reg_b
 
 void GUI_App::associate_url(std::wstring url_prefix)
 {
-    return; // Test build: file types and links stay with the installed app.
 #ifdef WIN32
     if (is_running_in_msix())
         return;
@@ -10981,7 +10978,6 @@ void GUI_App::associate_url(std::wstring url_prefix)
 
 void GUI_App::disassociate_url(std::wstring url_prefix)
 {
-    return; // Test build: file types and links stay with the installed app.
 #ifdef WIN32
     if (is_running_in_msix())
         return;
