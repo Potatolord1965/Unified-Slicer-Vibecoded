@@ -97,10 +97,13 @@ class TransitionNotifier(private val context: Context, private val settings: Set
         NotificationManagerCompat.from(context).notify(p.key.hashCode(), n)
     }
 
-    /** One ongoing notification per running print; removed once the print ends. */
+    /**
+     * One ongoing notification per print that is running or paused; removed once it ends. Not for
+     * a printer that is only heating, homing or starting up, which some printers report while idle.
+     */
     private fun progress(snapshot: HubSnapshot) {
         val nm = NotificationManagerCompat.from(context)
-        val wanted = if (canNotify() && settings.liveProgress.value) snapshot.printers.filter { it.state.active } else emptyList()
+        val wanted = if (canNotify() && settings.liveProgress.value) snapshot.printers.filter { it.state == PrinterState.PRINTING || it.state == PrinterState.PAUSED } else emptyList()
         val updated = android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(snapshot.at))
         wanted.forEach { p -> nm.notify(TAG_PROGRESS, p.key.hashCode(), progressNotification(p, updated)) }
         val shown = prefs.getStringSet(SHOWN_PROGRESS, emptySet()).orEmpty()
@@ -134,6 +137,7 @@ class TransitionNotifier(private val context: Context, private val settings: Set
                 .setContentIntent(openPrinter(p))
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
+                .setTimeoutAfter(STALE_AFTER_MS)
                 .setCategory(Notification.CATEGORY_PROGRESS)
                 .setStyle(style)
                 .setShortCriticalText("$pct%")
@@ -151,6 +155,7 @@ class TransitionNotifier(private val context: Context, private val settings: Set
             .setProgress(100, pct, false)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setTimeoutAfter(STALE_AFTER_MS)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .addAction(R.drawable.ic_refresh, "Refresh", refresh)
             .build()
@@ -173,6 +178,11 @@ class TransitionNotifier(private val context: Context, private val settings: Set
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
 
     private companion object {
+        /**
+         * An ongoing notification that no check has renewed for this long goes away on its own,
+         * so it can't outlive the print (background checks run every 15 minutes).
+         */
+        const val STALE_AFTER_MS = 40 * 60 * 1000L
         const val CHANNEL = "print_status"
         const val CHANNEL_PROBLEM = "print_problems"
         const val CHANNEL_PROGRESS = "print_progress"
