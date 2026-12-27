@@ -27,6 +27,7 @@
 #include <wx/string.h>
 #include <wx/utils.h>
 
+#include "CloudServiceStatus.hpp"
 #include "Http.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/Utils.hpp"
@@ -126,6 +127,8 @@ std::string user_agent() { return std::string(SLIC3R_APP_KEY) + "-Markforged/" +
 
 json perform(Http&& http)
 {
+    if (CloudServiceStatus::is_off("markforged"))
+        throw std::runtime_error(CloudServiceStatus::off_message("Markforged"));
     std::string body, error;
     unsigned    status = 0;
     http.header("Accept", "application/json")

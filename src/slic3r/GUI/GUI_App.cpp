@@ -67,6 +67,8 @@
 #include "slic3r/GUI/Widgets/StateColor.hpp"
 #include "slic3r/GUI/AccentColor.hpp"
 #include "slic3r/GUI/DeviceHub/BambuLiveAccounts.hpp"
+#include "slic3r/GUI/DeviceHub/CloudPrinterProvider.hpp"
+#include "slic3r/Utils/CloudServiceStatus.hpp"
 #include <ostream>
 #include <new>
 #include "libslic3r/Exception.hpp"
@@ -1361,8 +1363,13 @@ void GUI_App::post_init()
             // Presets in other slicers on this computer, offered on the first run and after updates.
             ask_import_other_slicers_once(*this);
             // Unified Slicer's own releases; an available update shows in the top bar, not as a popup.
-            if (!app_config->get_stealth_mode())
+            if (!app_config->get_stealth_mode()) {
                 UnifiedUpdater::instance().check();
+                CloudServiceStatus::fetch(UnifiedUpdater::current_version(), [this](std::set<std::string> services) {
+                    CloudServiceStatus::set_off(services);
+                    CallAfter([this, services] { app_config->set(CloudServiceStatus::CONFIG_KEY, CloudServiceStatus::to_config(services)); });
+                });
+            }
             if (!cw_showed)
                 this->check_legacy_user_filament_presets(false);
             const auto cloud_provider = get_printer_cloud_provider();
@@ -3918,6 +3925,7 @@ bool GUI_App::on_init_inner()
     m_action_registry->init();
 
     copy_network_if_available();
+    CloudServiceStatus::set_off(CloudServiceStatus::from_config(app_config->get(CloudServiceStatus::CONFIG_KEY)));
     on_init_network();
 
     if (m_agent)
@@ -5496,6 +5504,8 @@ void GUI_App::ShowUserLogin(bool show, const std::string& provider)
 {
     // Show user Login Dialog for specified cloud
     if (show) {
+        if (!prepare_sign_in(mainframe, provider))
+            return;
         try {
             delete login_dlg;
             auto cloud_agent = m_agent->get_cloud_agent(provider);

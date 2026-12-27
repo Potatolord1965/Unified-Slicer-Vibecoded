@@ -1,6 +1,7 @@
 #include "CrealityCloud.hpp"
 #include "SecretBox.hpp"
 
+#include "CloudServiceStatus.hpp"
 #include "Http.hpp"
 #include "slic3r/GUI/DeviceCore/DevStorage.h"
 #include "libslic3r/Utils.hpp"
@@ -806,6 +807,10 @@ void apply_headers(Http& http, const std::map<std::string, std::string>& headers
 
 int Client::post_json(const std::string& path, const json& body, std::string& reply, std::string& error) const
 {
+    if (CloudServiceStatus::is_off("creality")) {
+        error = CloudServiceStatus::off_message("Creality");
+        return CODE_NETWORK;
+    }
     Http http = Http::post(api_base_url(m_session.region) + path);
     apply_headers(http, base_headers(m_session, SessionStore::device_uid()));
     http.set_post_body(body.dump());
@@ -814,6 +819,10 @@ int Client::post_json(const std::string& path, const json& body, std::string& re
 
 int Client::get(const std::string& path, std::string& reply, std::string& error) const
 {
+    if (CloudServiceStatus::is_off("creality")) {
+        error = CloudServiceStatus::off_message("Creality");
+        return CODE_NETWORK;
+    }
     Http http = Http::get(api_base_url(m_session.region) + path);
     apply_headers(http, base_headers(m_session, SessionStore::device_uid()));
     return perform(http, reply, error);

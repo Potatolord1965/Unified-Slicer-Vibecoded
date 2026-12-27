@@ -23,6 +23,7 @@
 
 #include <wx/string.h>
 
+#include "CloudServiceStatus.hpp"
 #include "Http.hpp"
 #include "libslic3r/Utils.hpp"
 #include "libslic3r_version.h"
@@ -1038,6 +1039,8 @@ void ElegooCloud::save() const
 
 json ElegooCloud::request(const std::string& method, const std::string& path, const json* body, bool auth)
 {
+    if (CloudServiceStatus::is_off("elegoo"))
+        throw ElegooCloudError(CloudServiceStatus::off_message("Elegoo"));
     const std::string url = api_base() + path;
     Http http = method == "POST" ? Http::post(url) : method == "DELETE" ? Http::del(url) : Http::get(url);
     http.header("User-Agent", user_agent()).header("Accept", "application/json").tls_verify(true).timeout_connect(15).timeout_max(30);
