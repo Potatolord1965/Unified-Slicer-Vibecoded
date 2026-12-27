@@ -22,6 +22,7 @@ import app.unifiedslicer.companion.ui.CompanionNav
 import app.unifiedslicer.companion.ui.theme.StudioTheme
 import app.unifiedslicer.companion.ui.theme.isDark
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -55,14 +56,20 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // Live view: poll while visible, drop connections when hidden.
+        // Live view: poll while a status screen is visible, drop connections otherwise.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 app.inForeground = true
                 try {
-                    while (true) {
-                        app.printers.refresh()
-                        delay(app.settings.refreshSeconds.value * 1000L)
+                    app.liveView.collectLatest { live ->
+                        if (!live) {
+                            app.printers.disconnect()
+                            return@collectLatest
+                        }
+                        while (true) {
+                            app.printers.refresh()
+                            delay(app.settings.refreshSeconds.value * 1000L)
+                        }
                     }
                 } finally {
                     app.inForeground = false

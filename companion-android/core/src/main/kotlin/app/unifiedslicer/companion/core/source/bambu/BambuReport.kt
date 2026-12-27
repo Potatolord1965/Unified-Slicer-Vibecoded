@@ -48,6 +48,7 @@ object BambuReport {
             val id = unit.str("id")?.toIntOrNull() ?: return@forEach
             val ht = id >= 128
             val letter = if (ht) "HT${id - 127}" else ('A' + id).toString()
+            val unitName = if (ht) "AMS HT" + (if (id > 128) " ${id - 127}" else "") else "AMS ${id + 1}"
             unit.arr("tray").orEmpty().forEach { tray ->
                 val slot = tray.str("id")?.toIntOrNull() ?: return@forEach
                 val type = tray.str("tray_type").orEmpty()
@@ -58,6 +59,7 @@ object BambuReport {
                     remainPercent = tray.int("remain")?.takeIf { it in 0..100 },
                     active = !ht && now == id * 4 + slot || ht && now == id,
                     empty = type.isEmpty(),
+                    unit = unitName,
                 )
             }
         }
@@ -65,7 +67,7 @@ object BambuReport {
             val type = vt.str("tray_type").orEmpty()
             if (type.isNotEmpty() || slots.isEmpty()) slots += FilamentSlot(
                 label = "Ext", type = type.ifEmpty { "Empty" }, color = bambuColor(vt.str("tray_color")),
-                active = now == 254, empty = type.isEmpty(),
+                active = now == 254, empty = type.isEmpty(), unit = "External",
             )
         }
         return slots

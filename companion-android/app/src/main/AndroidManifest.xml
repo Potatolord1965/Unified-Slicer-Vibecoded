@@ -4,9 +4,18 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android 16 Live Updates: lets the print progress notification show as a status-bar chip. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <!-- Scanning the computer's sign-in QR code. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+    <!-- Lists the cloud drives installed on the phone (Discover > Or import from). -->
+    <queries>
+        <intent>
+            <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+        </intent>
+    </queries>
 
     <!-- Printers on the local network speak plain HTTP/MQTT; accounts are kept encrypted
          with a device-bound key, so a restored backup could not read them anyway. -->
@@ -36,5 +45,20 @@
                 <data android:scheme="unifiedslicer" android:host="signin" />
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".widget.PrinterWidget"
+            android:exported="true"
+            android:label="Printer progress">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/printer_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".data.RefreshReceiver"
+            android:exported="false" />
     </application>
 </manifest>

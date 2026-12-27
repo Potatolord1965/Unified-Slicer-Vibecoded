@@ -1,65 +1,45 @@
 package app.unifiedslicer.companion.ui
 
 import android.net.Uri
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.Print
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.ViewInAr
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import app.unifiedslicer.companion.core.source.PrintJob
-import app.unifiedslicer.companion.data.PrintFiles
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
-import androidx.navigation.navArgument
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import app.unifiedslicer.companion.core.source.controlsFor
-import app.unifiedslicer.companion.core.source.canBrowseFiles
-import app.unifiedslicer.companion.core.source.hasHistory
-import app.unifiedslicer.companion.core.camera.hasCamera
-import app.unifiedslicer.companion.core.model.PrinterState
-import app.unifiedslicer.companion.ui.theme.color
+import androidx.navigation.navArgument
 import app.unifiedslicer.companion.CompanionApp
-import app.unifiedslicer.companion.R
+import app.unifiedslicer.companion.core.camera.hasCamera
+import app.unifiedslicer.companion.core.handoff.mergeAccounts
 import app.unifiedslicer.companion.core.model.Account
 import app.unifiedslicer.companion.core.model.BambuAccount
 import app.unifiedslicer.companion.core.model.CrealityAccount
@@ -67,17 +47,27 @@ import app.unifiedslicer.companion.core.model.ElegooAccount
 import app.unifiedslicer.companion.core.model.LanKind
 import app.unifiedslicer.companion.core.model.LanPrinter
 import app.unifiedslicer.companion.core.model.MarkforgedAccount
+import app.unifiedslicer.companion.core.model.PrinterState
+import app.unifiedslicer.companion.core.source.PrintJob
+import app.unifiedslicer.companion.core.source.canBrowseFiles
+import app.unifiedslicer.companion.core.source.controlsFor
+import app.unifiedslicer.companion.core.source.hasHistory
+import app.unifiedslicer.companion.data.PrintFiles
 import app.unifiedslicer.companion.data.StatusWorker
 import app.unifiedslicer.companion.ui.add.AddScreen
 import app.unifiedslicer.companion.ui.add.BambuLoginScreen
 import app.unifiedslicer.companion.ui.add.ComputerSignInScreen
-import app.unifiedslicer.companion.core.handoff.mergeAccounts
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
 import app.unifiedslicer.companion.ui.add.CrealityLoginScreen
 import app.unifiedslicer.companion.ui.add.ElegooLoginScreen
 import app.unifiedslicer.companion.ui.add.LanPrinterScreen
 import app.unifiedslicer.companion.ui.add.MarkforgedScreen
+import app.unifiedslicer.companion.ui.theme.color
+import app.unifiedslicer.companion.widget.PrinterWidget
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val replaceArg = listOf(navArgument("replace") { type = NavType.StringType; nullable = true; defaultValue = null })
 
@@ -87,6 +77,15 @@ private fun editRoute(a: Account) = when (a) {
     is CrealityAccount -> "add/creality?replace=${a.id}"
     is MarkforgedAccount -> "add/markforged?replace=${a.id}"
     is LanPrinter -> "add/lan/${a.kind.name}?replace=${a.id}"
+}
+
+private enum class Tab(val label: String) { PRINTERS("Printers"), JOBS("Jobs"), DISCOVER("Discover"), YOU("You") }
+
+/** Screens that show live printer status; the app only keeps printers connected while one is open. */
+private fun isLive(route: String?, tab: Tab) = when {
+    route == null -> false
+    route == "home" -> tab == Tab.PRINTERS
+    else -> route.startsWith("printer/") || route == "alerts" || route == "send"
 }
 
 @Composable
@@ -104,9 +103,21 @@ fun CompanionNav(
     val refreshing by app.printers.refreshing.collectAsStateWithLifecycle()
     val send by app.printers.send.collectAsStateWithLifecycle()
     val pendingFile by app.printers.pendingFile.collectAsStateWithLifecycle()
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val pinned by app.settings.pinned.collectAsStateWithLifecycle()
+    val alerts by app.alerts.alerts.collectAsStateWithLifecycle()
+    var tabIndex by rememberSaveable { mutableIntStateOf(0) }
+    val tab = Tab.entries[tabIndex]
     val scope = rememberCoroutineScope()
     var pickError by remember { mutableStateOf<String?>(null) }
+
+    val entry by nav.currentBackStackEntryAsState()
+    val route = entry?.destination?.route
+    LaunchedEffect(route, tab) { app.liveView.value = isLive(route, tab) }
+
+    fun togglePin(key: String) {
+        app.settings.togglePin(key)
+        PrinterWidget.update(app, app.printers.snapshot.value, app.settings.pinned.value)
+    }
 
     fun offer(job: PrintJob) {
         app.printers.offerFile(job)
@@ -118,7 +129,7 @@ fun CompanionNav(
             try {
                 val job = withContext(Dispatchers.IO) { PrintFiles.import(app, uri) }
                 if (PrintFiles.isPrinterReady(job.name)) offer(job)
-                else pickError = "${job.name} is not a sliced file. Pick G-code made for your printer."
+                else pickError = "${job.name} is not a sliced file. Pick G-code or a sliced 3MF made for your printer."
             } catch (e: Exception) {
                 pickError = e.message ?: "Could not read the file"
             }
@@ -139,7 +150,7 @@ fun CompanionNav(
     fun scan() = scanner.launch(
         ScanOptions()
             .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-            .setPrompt("Scan the code on your computer (Accounts > Sign in on phone)")
+            .setPrompt("In Unified Slicer: Accounts > Sign in on phone. Same Wi-Fi; the code lasts 3 minutes.")
             .setBeepEnabled(false),
     )
     LaunchedEffect(openSignIn) {
@@ -158,86 +169,85 @@ fun CompanionNav(
 
     fun saved(a: Account, nav: NavHostController) {
         app.accounts.add(a)
-        tab = 0
+        tabIndex = Tab.PRINTERS.ordinal
         nav.popBackStack("home", inclusive = false)
     }
 
+    fun openPrinterPage(key: String) = nav.navigate("printer/" + Uri.encode(key))
+
     NavHost(nav, startDestination = "home") {
         composable("home") {
-            HomeScaffold(tab, onTab = { tab = it }, onAdd = { nav.navigate("add") }) {
+            HomeScaffold(tab, onTab = { tabIndex = it.ordinal }) {
                 when (tab) {
-                    0 -> PrintersScreen(
-                        accounts, snapshot, refreshing,
+                    Tab.PRINTERS -> PrintersScreen(
+                        accounts, snapshot, refreshing, pinned,
+                        alertCount = alerts.count { it.visible(System.currentTimeMillis()) },
                         onRefresh = { app.printers.refreshAsync() },
-                        onOpen = { nav.navigate("printer/" + Uri.encode(it)) },
+                        onOpen = ::openPrinterPage,
+                        onTogglePin = ::togglePin,
                         onAdd = { nav.navigate("add") },
-                        onAccounts = { tab = 2 },
+                        onAlerts = { nav.navigate("alerts") },
+                        onAccounts = { tabIndex = Tab.YOU.ordinal },
                     )
-                    1 -> ModelsScreen(
+                    Tab.JOBS -> {
+                        val printers = snapshot?.printers.orEmpty()
+                        val byId = accounts.associateBy { it.id }
+                        JobsScreen(
+                            printers,
+                            withHistory = printers.filter { p -> byId[p.accountId]?.let(::hasHistory) == true },
+                            load = { app.printers.history(it) },
+                            onOpen = ::openPrinterPage,
+                        )
+                    }
+                    Tab.DISCOVER -> DiscoverScreen(
                         send,
                         onOpenSite = { nav.navigate("site/${it.name}") },
                         onPickFile = { picker.launch(arrayOf("*/*")) },
                         onShowSend = { nav.navigate("send") { launchSingleTop = true } },
                     )
-                    2 -> AccountsScreen(
-                        accounts, snapshot,
-                        onAdd = { nav.navigate("add") },
+                    Tab.YOU -> YouScreen(
+                        accounts, snapshot, app.settings, appVersion(app),
                         onScan = { scan() },
+                        onAdd = { nav.navigate("add") },
                         onEdit = { nav.navigate(editRoute(it)) },
                         onRemove = { app.accounts.remove(it.id) },
+                        onBackgroundChanged = { StatusWorker.schedule(app, it) },
                     )
-                    else -> SettingsScreen(app.settings, appVersion(app)) { StatusWorker.schedule(app, it) }
                 }
             }
         }
-        composable("printer/{key}") { entry ->
-            val key = entry.arguments?.getString("key")?.let { Uri.decode(it) }
+        composable("printer/{key}") { e ->
+            val key = e.arguments?.getString("key")?.let { Uri.decode(it) }
             val printer = snapshot?.printers?.firstOrNull { it.key == key }
             val account = accounts.firstOrNull { it.id == printer?.accountId }
-            val cameraPanel: (@Composable () -> Unit)? =
-                if (printer != null && account != null && hasCamera(account) && printer.state != PrinterState.OFFLINE) {
+            val extras = PrinterPageExtras(
+                camera = if (printer != null && account != null && hasCamera(account) && printer.state != PrinterState.OFFLINE) {
                     { CameraPanel(app.printers, printer, printer.brand.color()) }
-                } else null
-            PrinterDetailScreen(
+                } else null,
+                noCamera = when {
+                    printer?.state == PrinterState.OFFLINE -> "The printer is offline"
+                    account is LanPrinter -> "This printer has no camera the app can show"
+                    else -> "Live video from ${account?.kindLabel ?: "the cloud"} isn't available in this app. Add the printer on your network to watch it."
+                },
+                files = if (printer != null && account != null && canBrowseFiles(account)) ({ app.printers.files(printer) }) else null,
+                printFile = { f -> printer?.let { app.printers.printFile(it, f) } ?: "The printer is gone" },
+                history = if (printer != null && account != null && hasHistory(account)) ({ app.printers.history(printer) }) else null,
+            )
+            PrinterScreen(
                 p = printer,
                 controls = account?.let(::controlsFor).orEmpty(),
+                pinned = key != null && key in pinned,
+                extras = extras,
                 onCommand = { command -> printer?.let { app.printers.control(it, command) } },
-                camera = cameraPanel,
-                onFiles = if (printer != null && account != null && canBrowseFiles(account)) {
-                    { nav.navigate("files/" + Uri.encode(printer.key)) }
-                } else null,
-                onHistory = if (printer != null && account != null && hasHistory(account)) {
-                    { nav.navigate("history/" + Uri.encode(printer.key)) }
-                } else null,
+                onTogglePin = { key?.let(::togglePin) },
                 onBack = { nav.popBackStack() },
             )
         }
-        composable("files/{key}") { entry ->
-            val key = entry.arguments?.getString("key")?.let { Uri.decode(it) }
-            val printer = snapshot?.printers?.firstOrNull { it.key == key }
-            if (printer == null) {
-                LaunchedEffect(Unit) { nav.popBackStack() }
-            } else {
-                PrinterFilesScreen(
-                    printer.name,
-                    notReady = notReadyReason(printer.state),
-                    load = { app.printers.files(printer) },
-                    onPrint = { app.printers.printFile(printer, it) },
-                    onBack = { nav.popBackStack() },
-                )
-            }
+        composable("alerts") {
+            AlertsScreen(app.alerts, alerts, onOpenPrinter = ::openPrinterPage, onBack = { nav.popBackStack() })
         }
-        composable("history/{key}") { entry ->
-            val key = entry.arguments?.getString("key")?.let { Uri.decode(it) }
-            val printer = snapshot?.printers?.firstOrNull { it.key == key }
-            if (printer == null) {
-                LaunchedEffect(Unit) { nav.popBackStack() }
-            } else {
-                PrintHistoryScreen(printer.name, load = { app.printers.history(printer) }, onBack = { nav.popBackStack() })
-            }
-        }
-        composable("site/{site}") { entry ->
-            val site = runCatching { ModelSite.valueOf(entry.arguments?.getString("site").orEmpty()) }.getOrDefault(ModelSite.MAKERWORLD)
+        composable("site/{site}") { e ->
+            val site = runCatching { ModelSite.valueOf(e.arguments?.getString("site").orEmpty()) }.getOrDefault(ModelSite.MAKERWORLD)
             BrowserScreen(site, app.http, onBack = { nav.popBackStack() }, onFile = { offer(it) })
         }
         composable("send") {
@@ -273,7 +283,7 @@ fun CompanionNav(
                 onImport = { incoming ->
                     mergeAccounts(app.accounts.accounts.value, incoming).forEach { app.accounts.add(it) }
                     app.printers.refreshAsync()
-                    tab = 2
+                    tabIndex = Tab.PRINTERS.ordinal
                     nav.popBackStack("home", inclusive = false)
                 },
             )
@@ -301,38 +311,30 @@ fun CompanionNav(
 private fun appVersion(app: CompanionApp): String =
     runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty()
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HomeScaffold(tab: Int, onTab: (Int) -> Unit, onAdd: () -> Unit, content: @Composable () -> Unit) {
+private fun HomeScaffold(tab: Tab, onTab: (Tab) -> Unit, content: @Composable () -> Unit) {
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.ic_logo), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onBackground)
-                        Spacer(Modifier.width(10.dp))
-                        Text("Unified", style = MaterialTheme.typography.titleLarge)
-                    }
-                },
-                actions = { IconButton(onClick = onAdd) { Icon(Icons.Filled.Add, "Add printer or account") } },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-            )
-        },
+        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                val items = listOf(Icons.Outlined.Print to "Printers", Icons.Outlined.ViewInAr to "Models", Icons.Outlined.AccountCircle to "Accounts", Icons.Outlined.Settings to "Settings")
-                items.forEachIndexed { i, (icon, label) ->
+                val icons = mapOf(
+                    Tab.PRINTERS to Icons.Outlined.Print,
+                    Tab.JOBS to Icons.AutoMirrored.Outlined.FormatListBulleted,
+                    Tab.DISCOVER to Icons.Outlined.Explore,
+                    Tab.YOU to Icons.Outlined.AccountCircle,
+                )
+                Tab.entries.forEach { t ->
                     NavigationBarItem(
-                        selected = tab == i,
-                        onClick = { onTab(i) },
-                        icon = { Icon(icon, null) },
-                        label = { Text(label) },
+                        selected = tab == t,
+                        onClick = { onTab(t) },
+                        icon = { Icon(icons.getValue(t), null) },
+                        label = { Text(t.label) },
                         colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.secondaryContainer),
                     )
                 }
             }
         },
     ) { padding ->
-        androidx.compose.foundation.layout.Box(Modifier.padding(padding)) { content() }
+        Box(Modifier.padding(padding)) { content() }
     }
 }

@@ -1,45 +1,83 @@
 package app.unifiedslicer.companion.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.unifiedslicer.companion.core.model.PrinterState
 import app.unifiedslicer.companion.core.model.PrinterStatus
+import app.unifiedslicer.companion.core.model.Temperature
 import app.unifiedslicer.companion.core.source.Control
 import app.unifiedslicer.companion.core.source.PrinterCommand
 import app.unifiedslicer.companion.core.source.SpeedLevel
 import app.unifiedslicer.companion.ui.theme.LocalStudio
+import app.unifiedslicer.companion.ui.theme.NumberStyle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /** Runs one command at a time and keeps the last failure for the screen to show. */
 @Stable
@@ -69,32 +107,41 @@ fun rememberCommandRunner(key: String, send: suspend (PrinterCommand) -> String?
     return remember(key) { CommandRunner(scope, send) }
 }
 
-/** Pause / Resume / Stop for the running job, and the last command's failure. */
+/** The row under the camera: Pause/Resume, Stop, Light and Speed, each where the printer has it. */
 @Composable
-fun JobControls(p: PrinterStatus, controls: Set<Control>, accent: Color, commands: CommandRunner) {
+fun ControlRow(p: PrinterStatus, controls: Set<Control>, commands: CommandRunner) {
     var confirmStop by remember { mutableStateOf(false) }
+    var speedMenu by remember { mutableStateOf(false) }
     val paused = p.state == PrinterState.PAUSED
-    val canToggle = if (paused) Control.RESUME in controls else Control.PAUSE in controls && p.state == PrinterState.PRINTING
-    val canStop = Control.STOP in controls && p.state.active
-    if (canToggle || canStop) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (canToggle) Button(
-                onClick = { commands.run(if (paused) PrinterCommand.Resume else PrinterCommand.Pause) },
-                enabled = !commands.busy,
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
-            ) { Text(if (paused) "Resume" else "Pause") }
-            if (canStop) OutlinedButton(
-                onClick = { confirmStop = true },
-                enabled = !commands.busy,
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalStudio.current.bad),
-            ) { Text("Stop") }
+    val online = p.state != PrinterState.OFFLINE
+    val canToggle = !commands.busy && if (paused) Control.RESUME in controls else Control.PAUSE in controls && p.state == PrinterState.PRINTING
+    val canStop = !commands.busy && Control.STOP in controls && p.state.active
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (Control.PAUSE in controls) RowButton(
+            if (paused) "Resume" else "Pause", if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause, canToggle, primary = true,
+            modifier = Modifier.weight(1f),
+        ) { commands.run(if (paused) PrinterCommand.Resume else PrinterCommand.Pause) }
+        if (Control.STOP in controls) RowButton("Stop", Icons.Filled.Stop, canStop, modifier = Modifier.weight(1f)) { confirmStop = true }
+        if (Control.LIGHT in controls) RowButton(
+            "Light", Icons.Outlined.LightMode, online && !commands.busy, selected = p.light == true, modifier = Modifier.weight(1f),
+        ) { commands.run(PrinterCommand.Light(p.light != true)) }
+        if (Control.SPEED in controls) Box(Modifier.weight(1f)) {
+            RowButton(
+                SpeedLevel.of(p.speedLevel)?.label ?: "Speed", Icons.Outlined.Speed, p.state.active && !commands.busy,
+                trailing = Icons.Filled.ArrowDropDown, modifier = Modifier.fillMaxWidth(),
+            ) { speedMenu = true }
+            DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
+                SpeedLevel.entries.forEach { level ->
+                    DropdownMenuItem(
+                        text = { Text(level.label + if (p.speedLevel == level.level) "  ✓" else "") },
+                        onClick = { speedMenu = false; commands.run(PrinterCommand.Speed(level)) },
+                    )
+                }
+            }
         }
-        Spacer(Modifier.height(10.dp))
     }
     commands.error?.let {
-        Text(it, Modifier.fillMaxWidth().padding(bottom = 10.dp), style = MaterialTheme.typography.bodySmall, color = LocalStudio.current.bad)
+        Text(it, Modifier.fillMaxWidth().padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = LocalStudio.current.bad)
     }
     if (confirmStop) AlertDialog(
         onDismissRequest = { confirmStop = false },
@@ -107,67 +154,279 @@ fun JobControls(p: PrinterStatus, controls: Set<Control>, accent: Color, command
     )
 }
 
-/** Chamber light and print speed, for printers that have them. */
 @Composable
-fun DeviceControls(p: PrinterStatus, controls: Set<Control>, accent: Color, commands: CommandRunner) {
+private fun RowButton(
+    label: String,
+    icon: ImageVector,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    primary: Boolean = false,
+    selected: Boolean = false,
+    trailing: ImageVector? = null,
+    onClick: () -> Unit,
+) {
+    val studio = LocalStudio.current
+    val bg = when {
+        primary && enabled -> MaterialTheme.colorScheme.primary
+        selected -> MaterialTheme.colorScheme.surfaceContainerHighest
+        else -> studio.panel
+    }
+    val fg = when {
+        primary && enabled -> MaterialTheme.colorScheme.onPrimary
+        enabled -> MaterialTheme.colorScheme.onSurface
+        else -> studio.muted.copy(alpha = 0.6f)
+    }
+    Column(
+        modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).background(bg)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, null, Modifier.size(20.dp), tint = fg)
+        Spacer(Modifier.height(3.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = fg, maxLines = 1)
+            trailing?.let { Icon(it, null, Modifier.size(14.dp), tint = fg) }
+        }
+    }
+}
+
+private data class Preset(val label: String, val celsius: Int)
+
+private val NOZZLE_PRESETS = listOf(Preset("PLA", 210), Preset("PETG", 240), Preset("ABS", 260))
+private val BED_PRESETS = listOf(Preset("PLA", 60), Preset("PETG", 80), Preset("ABS", 100))
+
+/** Nozzle and bed: − / + by 5°, a typed value, or a material preset. */
+@Composable
+fun TemperatureCards(p: PrinterStatus, controls: Set<Control>, commands: CommandRunner) {
     val online = p.state != PrinterState.OFFLINE
-    val light = Control.LIGHT in controls && online
-    val speed = Control.SPEED in controls && p.state.active
-    if (!light && !speed) return
-    Panel(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            if (light) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Light", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                Switch(
-                    checked = p.light == true,
-                    onCheckedChange = { commands.run(PrinterCommand.Light(it)) },
-                    enabled = !commands.busy,
-                    colors = SwitchDefaults.colors(checkedTrackColor = accent),
+    if (p.nozzle != null || Control.NOZZLE_TEMP in controls) TempCard(
+        "Nozzle", p.nozzle, 320, NOZZLE_PRESETS, enabled = Control.NOZZLE_TEMP in controls && online && !commands.busy,
+    ) { commands.run(PrinterCommand.SetNozzle(it)) }
+    if (p.bed != null || Control.BED_TEMP in controls) TempCard(
+        "Bed", p.bed, 120, BED_PRESETS, enabled = Control.BED_TEMP in controls && online && !commands.busy,
+    ) { commands.run(PrinterCommand.SetBed(it)) }
+    p.chamber?.let { c ->
+        Panel(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Chamber", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                Text(formatTemp(c), style = MaterialTheme.typography.titleMedium.merge(NumberStyle))
+            }
+        }
+    }
+}
+
+@Composable
+private fun TempCard(label: String, t: Temperature?, max: Int, presets: List<Preset>, enabled: Boolean, onSet: (Int) -> Unit) {
+    val studio = LocalStudio.current
+    val target = t?.target?.roundToInt() ?: 0
+    var text by remember(target) { mutableStateOf(target.toString()) }
+    val focus = LocalFocusManager.current
+    fun commit() {
+        val v = text.toIntOrNull()?.coerceIn(0, max)
+        if (v != null && v != target) onSet(v) else text = target.toString()
+        focus.clearFocus()
+    }
+    Panel(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(label, style = MaterialTheme.typography.titleSmall)
+                    Text("Now ${t?.current?.roundToInt()?.let { "$it°" } ?: "–"}", style = MaterialTheme.typography.bodySmall, color = studio.muted)
+                }
+                RoundIcon(Icons.Filled.Remove, "Lower $label target", enabled && target > 0) { onSet((target - 5).coerceAtLeast(0)) }
+                // The number is a text field: tap it to type a value; the underline says so.
+                BasicTextField(
+                    value = text,
+                    onValueChange = { new -> text = new.filter { it.isDigit() }.take(3) },
+                    enabled = enabled,
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        color = if (enabled) MaterialTheme.colorScheme.onSurface else studio.muted,
+                        fontSize = 22.sp, textAlign = TextAlign.Center,
+                    ).merge(NumberStyle),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { commit() }),
+                    modifier = Modifier.width(72.dp).padding(horizontal = 4.dp)
+                        .onFocusChanged { if (!it.isFocused && text != target.toString()) commit() },
+                    decorationBox = { inner ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                inner()
+                                Text("°", fontSize = 22.sp, color = studio.muted)
+                            }
+                            Box(Modifier.fillMaxWidth().height(2.dp).background(studio.muted.copy(alpha = 0.6f)))
+                        }
+                    },
+                )
+                RoundIcon(Icons.Filled.Add, "Raise $label target", enabled && target < max) { onSet((target + 5).coerceAtMost(max)) }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                presets.forEach { pr ->
+                    Chip("${pr.label} ${pr.celsius}", selected = target == pr.celsius, enabled = enabled, modifier = Modifier.weight(1f)) { onSet(pr.celsius) }
+                }
+                Chip("Off", selected = target == 0, enabled = enabled, modifier = Modifier.weight(1f)) { onSet(0) }
+            }
+        }
+    }
+}
+
+@Composable
+fun RoundIcon(icon: ImageVector, description: String, enabled: Boolean, onClick: () -> Unit) {
+    val studio = LocalStudio.current
+    Box(
+        Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = description, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, description, Modifier.size(20.dp), tint = if (enabled) MaterialTheme.colorScheme.onSurface else studio.muted.copy(alpha = 0.5f))
+    }
+}
+
+@Composable
+fun Chip(text: String, selected: Boolean, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val studio = LocalStudio.current
+    val shape = RoundedCornerShape(50)
+    Box(
+        modifier.heightIn(min = 40.dp).clip(shape)
+            .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+            .border(1.dp, if (selected) Color.Transparent else studio.hairline, shape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text, style = MaterialTheme.typography.labelMedium, maxLines = 1, textAlign = TextAlign.Center,
+            color = when {
+                selected -> MaterialTheme.colorScheme.onPrimary
+                enabled -> MaterialTheme.colorScheme.onSurface
+                else -> studio.muted
+            },
+        )
+    }
+}
+
+/** Below this many degrees most printers refuse to extrude; the app warns but still sends. */
+private const val COLD_EXTRUDE = 170
+
+/**
+ * Moving the head and the extruder, for an idle printer. The printer may not know where its
+ * axes are (after power-on or motors off), so homing comes first in the card.
+ */
+@Composable
+fun MoveCard(p: PrinterStatus, controls: Set<Control>, commands: CommandRunner) {
+    if (Control.MOVE !in controls) return
+    val studio = LocalStudio.current
+    if (!p.state.ready) {
+        Panel(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Info, null, Modifier.size(18.dp), tint = studio.muted)
+                Spacer(Modifier.width(10.dp))
+                Text("Move is available when the printer is idle", style = MaterialTheme.typography.bodyMedium, color = studio.muted)
+            }
+        }
+        return
+    }
+    var step by remember { mutableDoubleStateOf(10.0) }
+    var confirmMotors by remember { mutableStateOf(false) }
+    val can = !commands.busy
+    Panel(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Move", style = MaterialTheme.typography.titleSmall)
+                if (Control.MOTORS_OFF in controls) IconButton(onClick = { confirmMotors = true }, enabled = can) {
+                    Icon(Icons.Outlined.LockOpen, "Unlock motors", Modifier.size(18.dp), tint = studio.muted)
+                }
+                Spacer(Modifier.weight(1f))
+                listOf(0.1, 1.0, 10.0, 50.0).forEach { s ->
+                    Chip(if (s < 1) "$s" else "${s.toInt()}", selected = step == s, modifier = Modifier.padding(start = 6.dp)) { step = s }
+                }
+                Text(" mm", style = MaterialTheme.typography.labelMedium, color = studio.muted)
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 10.dp).clip(RoundedCornerShape(12.dp)).background(studio.warn.copy(alpha = 0.12f)).padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.WarningAmber, null, Modifier.size(18.dp), tint = studio.warn)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "Home first if the printer was just switched on or its motors were unlocked, so it knows where the head is.",
+                    style = MaterialTheme.typography.bodySmall,
                 )
             }
-            if (speed) {
-                Text("Speed", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SpeedLevel.entries.forEach { level ->
-                        FilterChip(
-                            selected = p.speedLevel == level.level,
-                            onClick = { commands.run(PrinterCommand.Speed(level)) },
-                            enabled = !commands.busy,
-                            label = { Text(level.label, maxLines = 1, style = MaterialTheme.typography.labelMedium) },
-                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = accent, selectedLabelColor = Color.White),
-                        )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                // X/Y pad with Home in the middle.
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    RoundIcon(Icons.Filled.KeyboardArrowUp, "Y plus", can) { commands.run(PrinterCommand.Move('y', step)) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RoundIcon(Icons.Filled.KeyboardArrowLeft, "X minus", can) { commands.run(PrinterCommand.Move('x', -step)) }
+                        Spacer(Modifier.width(6.dp))
+                        RoundIcon(Icons.Outlined.Home, "Home all axes", can) { commands.run(PrinterCommand.Home) }
+                        Spacer(Modifier.width(6.dp))
+                        RoundIcon(Icons.Filled.KeyboardArrowRight, "X plus", can) { commands.run(PrinterCommand.Move('x', step)) }
                     }
+                    RoundIcon(Icons.Filled.KeyboardArrowDown, "Y minus", can) { commands.run(PrinterCommand.Move('y', -step)) }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WideButton("Z up", can) { commands.run(PrinterCommand.Move('z', step)) }
+                    WideButton("Z down", can) { commands.run(PrinterCommand.Move('z', -step)) }
+                    WideButton("Home all", can) { commands.run(PrinterCommand.Home) }
                 }
             }
         }
     }
-    Spacer(Modifier.height(10.dp))
+    if (Control.EXTRUDE in controls) ExtruderCard(p, commands)
+    if (confirmMotors) AlertDialog(
+        onDismissRequest = { confirmMotors = false },
+        title = { Text("Unlock the motors?") },
+        text = { Text("You can then move the head and bed by hand. Home the printer before moving it from the app again.") },
+        confirmButton = { TextButton(onClick = { confirmMotors = false; commands.run(PrinterCommand.MotorsOff) }) { Text("Unlock") } },
+        dismissButton = { TextButton(onClick = { confirmMotors = false }) { Text("Cancel") } },
+    )
 }
 
-/** Asks for a target temperature; "Off" sends 0. */
 @Composable
-fun TemperatureDialog(title: String, current: Int?, max: Int, onDismiss: () -> Unit, onSet: (Int) -> Unit) {
-    var text by remember { mutableStateOf(current?.toString().orEmpty()) }
-    val value = text.toIntOrNull()?.takeIf { it in 0..max }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { new -> text = new.filter { it.isDigit() }.take(3) },
-                label = { Text("Target in °C (up to $max)") },
-                singleLine = true,
-                isError = text.isNotEmpty() && value == null,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            )
-        },
-        confirmButton = { TextButton(onClick = { value?.let(onSet) }, enabled = value != null) { Text("Set") } },
-        dismissButton = {
-            Row {
-                TextButton(onClick = { onSet(0) }) { Text("Heater off") }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+private fun ExtruderCard(p: PrinterStatus, commands: CommandRunner) {
+    val studio = LocalStudio.current
+    var length by remember { mutableDoubleStateOf(10.0) }
+    val nozzle = p.nozzle?.current
+    val cold = nozzle != null && nozzle < COLD_EXTRUDE
+    Panel(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Extruder", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                listOf(5.0, 10.0, 50.0).forEach { s ->
+                    Chip("${s.toInt()}", selected = length == s, modifier = Modifier.padding(start = 6.dp)) { length = s }
+                }
+                Text(" mm", style = MaterialTheme.typography.labelMedium, color = studio.muted)
             }
-        },
-    )
+            if (cold) Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.WarningAmber, null, Modifier.size(18.dp), tint = studio.warn)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "The nozzle is ${nozzle?.roundToInt()}°. Fine for cold pulls and maintenance, but some printers refuse to extrude below $COLD_EXTRUDE°.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f)) { WideButton("Extrude", !commands.busy) { commands.run(PrinterCommand.Extrude(length)) } }
+                Box(Modifier.weight(1f)) { WideButton("Retract", !commands.busy) { commands.run(PrinterCommand.Extrude(-length)) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WideButton(text: String, enabled: Boolean, onClick: () -> Unit) {
+    val studio = LocalStudio.current
+    val shape = RoundedCornerShape(50)
+    Box(
+        Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(shape).border(1.dp, studio.hairline, shape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = MaterialTheme.typography.labelLarge, color = if (enabled) MaterialTheme.colorScheme.onSurface else studio.muted)
+    }
 }

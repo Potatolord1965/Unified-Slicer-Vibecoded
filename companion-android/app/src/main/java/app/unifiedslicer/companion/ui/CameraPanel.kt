@@ -14,6 +14,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Print
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,7 +60,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** The printer's camera. It connects only after a tap, so opening a printer costs no data. */
+/** The printer's camera, at the top of its page. It connects only after a tap, so opening a printer costs no data. */
 @Composable
 fun CameraPanel(repo: PrinterRepository, p: PrinterStatus, accent: Color) {
     var watching by rememberSaveable(p.key) { mutableStateOf(false) }
@@ -75,33 +81,52 @@ fun CameraPanel(repo: PrinterRepository, p: PrinterStatus, accent: Color) {
         }
     }
 
-    Panel(Modifier.fillMaxWidth()) {
+    Box(
+        Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(20.dp)).background(Color(0xFF1F1F23)),
+        contentAlignment = Alignment.Center,
+    ) {
         if (!watching) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Videocam, null, Modifier.size(20.dp), tint = LocalStudio.current.muted)
-                Text("Camera", Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = { watching = true }) { Text("Watch", color = accent) }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Filled.Videocam, null, Modifier.size(28.dp), tint = LocalStudio.current.muted)
+                TextButton(onClick = { watching = true }) { Text("Watch live", color = Color.White) }
             }
-            return@Panel
+            return@Box
         }
-        Column {
-            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black), contentAlignment = Alignment.Center) {
-                val current = feed
-                when {
-                    error != null -> Text(
-                        error.orEmpty(), Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodySmall, color = Color.White,
-                    )
-                    current == null -> CircularProgressIndicator(Modifier.size(28.dp), color = accent, strokeWidth = 3.dp)
-                    current is CameraFeed.BambuRtsp -> RtspView(current.url, current.serial) { error = it }
-                    else -> FrameView(repo, current, accent) { error = it }
-                }
+        val current = feed
+        when {
+            error != null -> Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(error.orEmpty(), style = MaterialTheme.typography.bodySmall, color = Color.White)
+                TextButton(onClick = { attempt++ }) { Text("Retry", color = accent) }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (error != null) TextButton(onClick = { attempt++ }) { Text("Retry", color = accent) }
-                Box(Modifier.weight(1f))
-                TextButton(onClick = { watching = false }) { Text("Close") }
-            }
+            current == null -> CircularProgressIndicator(Modifier.size(28.dp), color = accent, strokeWidth = 3.dp)
+            current is CameraFeed.BambuRtsp -> RtspView(current.url, current.serial) { error = it }
+            else -> FrameView(repo, current, accent) { error = it }
+        }
+        if (error == null) Row(
+            Modifier.align(Alignment.TopStart).padding(12.dp).clip(RoundedCornerShape(50)).background(Color(0xCC0F0F11))
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFE5484D)))
+            Text("  LIVE", style = MaterialTheme.typography.labelSmall, color = Color.White)
+        }
+        IconButton(
+            onClick = { watching = false },
+            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
+        ) { Icon(Icons.Filled.Close, "Stop watching", tint = Color.White) }
+    }
+}
+
+/** The camera spot for printers the app can't show video from (cloud printers). */
+@Composable
+fun NoCamera(text: String, accent: Color) {
+    Box(
+        Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(20.dp)).background(Color(0xFF1F1F23)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Outlined.Print, null, Modifier.size(36.dp), tint = accent)
+            Text(text, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = LocalStudio.current.muted)
         }
     }
 }

@@ -25,6 +25,22 @@ class Settings(context: Context) {
     private val _refreshSeconds = MutableStateFlow(prefs.getInt("refresh", 10))
     val refreshSeconds: StateFlow<Int> = _refreshSeconds.asStateFlow()
 
+    private val _liveProgress = MutableStateFlow(prefs.getBoolean("live_progress", true))
+    /** Keep an ongoing progress notification while a print runs. */
+    val liveProgress: StateFlow<Boolean> = _liveProgress.asStateFlow()
+
+    // Kept as one string so the order the user pinned in survives.
+    private val _pinned = MutableStateFlow(prefs.getString("pinned", "").orEmpty().split('\n').filter { it.isNotEmpty() })
+    /** Printer keys the user pinned to the top of Printers, in the order they were pinned. */
+    val pinned: StateFlow<List<String>> = _pinned.asStateFlow()
+
+    fun togglePin(key: String) {
+        val now = _pinned.value.let { if (key in it) it - key else it + key }
+        _pinned.value = now
+        prefs.edit().putString("pinned", now.joinToString("\n")).apply()
+    }
+
+    fun setLiveProgress(v: Boolean) { _liveProgress.value = v; prefs.edit().putBoolean("live_progress", v).apply() }
     fun setTheme(v: ThemeMode) { _theme.value = v; prefs.edit().putString("theme", v.name).apply() }
     fun setNotifications(v: Boolean) { _notifications.value = v; prefs.edit().putBoolean("notifications", v).apply() }
     fun setBackgroundChecks(v: Boolean) { _backgroundChecks.value = v; prefs.edit().putBoolean("background", v).apply() }

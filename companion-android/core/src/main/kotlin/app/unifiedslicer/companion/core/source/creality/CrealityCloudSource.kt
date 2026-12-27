@@ -247,7 +247,7 @@ class CrealityCloudSource(override val account: CrealityAccount, private val ctx
                 is PrinterCommand.SetBed -> putJsonObject("bedTempControl") { put("num", 0); put("val", command.celsius) }
                 is PrinterCommand.Light -> put("lightSw", if (command.on) 1 else 0)
                 is PrinterCommand.Speed -> throw IOException("Not available on Creality printers from this app")
-                PrinterCommand.Home, is PrinterCommand.Move -> put("gcodeCmd", motionGcode(command))
+                PrinterCommand.Home, is PrinterCommand.Move, is PrinterCommand.Extrude, PrinterCommand.MotorsOff -> put("gcodeCmd", motionGcode(command))
             }
         }
 

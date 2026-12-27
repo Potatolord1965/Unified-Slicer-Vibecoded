@@ -100,5 +100,6 @@ fun elegooRequest(command: PrinterCommand): Pair<Int, JsonObject> = when (comman
     is PrinterCommand.SetBed -> ElegooPrinterChannel.M_SET_TEMPERATURE to buildJsonObject { put("heater_bed", command.celsius) }
     PrinterCommand.Home -> ElegooPrinterChannel.M_HOME to buildJsonObject { put("homed_axes", "xyz") }
     is PrinterCommand.Move -> ElegooPrinterChannel.M_MOVE to buildJsonObject { put("axes", command.axis.toString()); put("distance", command.mm) }
-    is PrinterCommand.Light, is PrinterCommand.Speed -> throw IOException("Not available on Elegoo printers from this app")
+    is PrinterCommand.Light, is PrinterCommand.Speed, is PrinterCommand.Extrude, PrinterCommand.MotorsOff ->
+        throw IOException("Not available on Elegoo printers from this app")
 }

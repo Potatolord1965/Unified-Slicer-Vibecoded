@@ -63,7 +63,7 @@ class MoonrakerSource(account: LanPrinter, ctx: SourceContext) : HttpPrinterSour
         PrinterCommand.Stop -> post("/printer/print/cancel")
         is PrinterCommand.SetNozzle -> gcode("M104 S${command.celsius}")
         is PrinterCommand.SetBed -> gcode("M140 S${command.celsius}")
-        PrinterCommand.Home, is PrinterCommand.Move -> gcode(motionGcode(command)!!)
+        PrinterCommand.Home, is PrinterCommand.Move, is PrinterCommand.Extrude, PrinterCommand.MotorsOff -> gcode(motionGcode(command)!!)
         is PrinterCommand.Light, is PrinterCommand.Speed -> throw java.io.IOException("Not available on Klipper printers from this app")
     }
 
