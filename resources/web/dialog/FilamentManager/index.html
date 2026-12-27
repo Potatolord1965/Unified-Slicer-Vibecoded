@@ -73,6 +73,9 @@
   .pick .card { border: 2px solid var(--orca-border); border-radius: 6px; padding: 8px; cursor: pointer; }
   .pick .card.sel { border-color: var(--orca-accent); }
   .hist td { padding: 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--orca-border); border-radius: 12px; padding: 2px 4px 2px 10px; }
+  .chip button { border: 0; background: transparent; color: var(--orca-muted); padding: 0 4px; }
 </style>
 </head>
 <body>
@@ -121,7 +124,10 @@
     <div><label data-i18n="material">Material</label><input id="e_material" list="materialList" placeholder="PLA, PETG, ABS…"></div>
     <div><label data-i18n="colour">Colour</label><div class="row"><input type="color" id="e_hex" style="width:42px;padding:0 2px;height:30px"><input id="e_hexText" class="grow" maxlength="7"></div></div>
     <div><label data-i18n="colour_name">Colour name</label><input id="e_color"></div>
-    <div class="full"><label data-i18n="linked_preset">Filament preset (optional)</label><select id="e_preset"></select></div>
+    <div class="full"><label data-i18n="linked_presets">Linked filament presets</label>
+      <div id="e_presets" class="chips"></div>
+      <div class="row"><input id="e_presetInput" class="grow" list="presetList" data-i18n-placeholder="add_preset" placeholder="Add a preset"><button class="quiet" id="e_presetAdd">+</button></div>
+      <div class="muted" style="margin-top:3px" data-i18n="linked_presets_hint">A print with any of these presets uses this spool. Link one per printer if you like.</div></div>
     <div><label data-i18n="current_weight">Current net weight (g)</label><input id="e_remaining" type="number" min="0"></div>
     <div><label data-i18n="total_weight">Total net weight (g)</label><input id="e_total" type="number" min="0"></div>
     <div><label data-i18n="tare">Empty spool weight (g)</label><input id="e_tare" type="number" min="0"></div>
@@ -135,6 +141,7 @@
 </div></div>
 <datalist id="brandList"></datalist>
 <datalist id="materialList"></datalist>
+<datalist id="presetList"></datalist>
 
 <!-- Add from the project's filaments -->
 <div class="modal" id="projectModal"><div class="sheet">
@@ -179,6 +186,7 @@ function lowLimit() { return (state.options && state.options.low_stock_g) || 50;
 function openModal(id) { $(id).classList.add("open"); }
 function closeModals() { Array.prototype.forEach.call(document.querySelectorAll(".modal"), function (m) { m.classList.remove("open"); }); }
 function uniq(list) { var seen = {}, out = []; list.forEach(function (v) { if (v && !seen[v.toLowerCase()]) { seen[v.toLowerCase()] = 1; out.push(v); } }); return out.sort(function (a, b) { return a.localeCompare(b); }); }
+function presetsOf(s) { return s.presets && s.presets.length ? s.presets : (s.preset ? [s.preset] : []); }
 function title(s) { return [s.brand, s.material, s.color].filter(Boolean).join(" ") || s.name || ""; }
 
 // --- Toolbar --------------------------------------------------------------------------------------
@@ -275,7 +283,7 @@ function visibleSpools() {
     if (view.project && !inProject[s.id]) return false;
     if (brand && (s.brand || "") !== brand) return false;
     if (mat && (s.material || "") !== mat) return false;
-    if (q && [s.name, s.brand, s.material, s.color, s.preset, s.notes, s.hex].join(" ").toLowerCase().indexOf(q) < 0) return false;
+    if (q && [s.name, s.brand, s.material, s.color, presetsOf(s).join(" "), s.notes, s.hex].join(" ").toLowerCase().indexOf(q) < 0) return false;
     return true;
   });
 }
@@ -287,7 +295,7 @@ function spoolRow(s) {
     "<td><b>" + esc(title(s)) + "</b>" + (s.archived ? ' <span class="muted">(' + esc(T("used_up", "Used up")) + ")</span>" : "") +
     (s.notes ? '<div class="muted">' + esc(s.notes) + "</div>" : "") + "</td>" +
     "<td>" + esc(s.material || "") + "</td>" +
-    '<td class="muted">' + esc(s.preset || "") + "</td>" +
+    '<td class="muted">' + presetsOf(s).map(esc).join("<br>") + "</td>" +
     '<td class="remain">' + grams(s.remaining_g) + " g / " + grams(total) + ' g<div class="bar' + (low ? " low" : "") + '"><i style="width:' + pct + '%"></i></div></td>' +
     '<td class="acts"><button class="link" data-a="edit" data-id="' + esc(s.id) + '">' + esc(T("edit", "Edit")) + "</button>" +
     '<button class="link" data-a="dup" data-id="' + esc(s.id) + '">' + esc(T("duplicate", "Duplicate")) + "</button>" +
@@ -346,12 +354,32 @@ function openEdit(s) {
   $("e_tare").value = s.tare_g || 0; $("e_gross").value = ""; $("e_cost").value = s.cost_per_kg || 0; $("e_notes").value = s.notes || "";
   $("e_count").value = 1; $("e_countBox").style.display = adding ? "" : "none";
   $("e_used").checked = !!s.archived; $("e_usedBox").style.display = adding ? "none" : "";
-  var opts = '<option value="">' + esc(T("none", "(none)")) + "</option>";
-  state.presets.forEach(function (p) { opts += "<option" + (p === s.preset ? " selected" : "") + ">" + esc(p) + "</option>"; });
-  $("e_preset").innerHTML = opts;
+  editPresets = presetsOf(s).slice();
+  $("presetList").innerHTML = state.presets.map(function (p) { return "<option>" + esc(p) + "</option>"; }).join("");
+  $("e_presetInput").value = "";
+  renderEditPresets();
   openModal("editModal");
   $("e_brand").focus();
 }
+var editPresets = [];
+function renderEditPresets() {
+  $("e_presets").innerHTML = editPresets.map(function (p, i) {
+    return '<span class="chip">' + esc(p) + '<button data-i="' + i + '" title="' + esc(T("remove", "Remove")) + '">×</button></span>';
+  }).join("");
+  Array.prototype.forEach.call($("e_presets").querySelectorAll("button"), function (b) {
+    b.onclick = function () { editPresets.splice(+b.dataset.i, 1); renderEditPresets(); };
+  });
+}
+function addEditPreset() {
+  var name = $("e_presetInput").value.trim();
+  // Only presets that exist, so a typo doesn't link to nothing.
+  if (name && state.presets.indexOf(name) >= 0 && editPresets.indexOf(name) < 0) editPresets.push(name);
+  if (!name || state.presets.indexOf(name) >= 0) $("e_presetInput").value = "";
+  renderEditPresets();
+}
+$("e_presetAdd").onclick = addEditPreset;
+$("e_presetInput").onchange = addEditPreset;
+$("e_presetInput").onkeydown = function (e) { if (e.key === "Enter") addEditPreset(); };
 $("e_hex").oninput = function () { $("e_hexText").value = $("e_hex").value; };
 $("e_hexText").oninput = function () { if (hex7($("e_hexText").value)) $("e_hex").value = hex7($("e_hexText").value); };
 $("e_gross").oninput = function () {
@@ -361,7 +389,7 @@ $("e_gross").oninput = function () {
 $("e_save").onclick = function () {
   var id = $("e_id").value, old = spoolById(id);
   send("save_spools", { spools: [{ id: id, name: "", brand: $("e_brand").value, material: $("e_material").value, color: $("e_color").value,
-    hex: $("e_hex").value, preset: $("e_preset").value, remaining_g: $("e_remaining").value, total_g: $("e_total").value,
+    hex: $("e_hex").value, presets: editPresets, remaining_g: $("e_remaining").value, total_g: $("e_total").value,
     tare_g: $("e_tare").value, cost_per_kg: $("e_cost").value, notes: $("e_notes").value, count: id ? 1 : $("e_count").value }] });
   if (old && !!old.archived !== $("e_used").checked) send("archive", { id: id, archived: $("e_used").checked });
   closeModals();
@@ -387,7 +415,7 @@ $("pickAll").onclick = function () { state.project.forEach(function (p) { picked
 $("pickNone").onclick = function () { picked = {}; renderPick(); };
 $("pickAdd").onclick = function () {
   var spools = state.project.filter(function (p) { return picked[p.slot]; }).map(function (p) {
-    return { brand: p.brand, material: p.material, hex: hex7(p.hex), preset: p.preset, total_g: 1000, remaining_g: 1000, slot: p.slot };
+    return { brand: p.brand, material: p.material, hex: hex7(p.hex), presets: [p.preset], total_g: 1000, remaining_g: 1000, slot: p.slot };
   });
   if (spools.length) send("save_spools", { spools: spools });
   closeModals();
