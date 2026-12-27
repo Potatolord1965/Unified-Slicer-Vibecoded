@@ -1,6 +1,7 @@
 #include "UltimakerCloud.hpp"
 
 #include "Bonjour.hpp"
+#include "CloudServiceStatus.hpp"
 #include "Http.hpp"
 #include "SecretBox.hpp"
 #include "slic3r/GUI/I18N.hpp"
@@ -578,6 +579,10 @@ int CloudClient::request(const std::string& method, const std::string& path, con
 {
     if (!m_session.valid())
         return CODE_NO_LOGIN;
+    if (CloudServiceStatus::is_off("ultimaker")) {
+        error = CloudServiceStatus::off_message("UltiMaker");
+        return CODE_NETWORK;
+    }
     const std::string url  = api_root() + path;
     Http              http = method == "PUT" ? Http::put2(url) : method == "POST" ? Http::post(url) : Http::get(url);
     // Http leaves certificate checks off by default; the token must only go to the real Digital Factory.

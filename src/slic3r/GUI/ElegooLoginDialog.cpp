@@ -24,10 +24,12 @@
 #include <wx/webview.h>
 
 #include "DeviceHub/CloudAccounts.hpp"
+#include "DeviceHub/CloudPrinterProvider.hpp"
 #include "GUI_App.hpp"
 #include "I18N.hpp"
 #include "Widgets/WebView.hpp"
 #include "libslic3r/AppConfig.hpp"
+#include "slic3r/Utils/CloudProvider.hpp"
 #include "slic3r/Utils/ElegooCloud.hpp"
 #include "slic3r/Utils/Http.hpp"
 
@@ -217,6 +219,8 @@ void ElegooLoginDialog::handle_script_message(wxWebViewEvent& evt)
 
 bool ElegooLoginDialog::sign_in(wxWindow* parent)
 {
+    if (!prepare_sign_in(parent, ELEGOO_CLOUD_PROVIDER))
+        return false;
     ElegooLoginDialog dlg(parent);
     dlg.ShowModal();
     return ElegooCloud::instance().signed_in();

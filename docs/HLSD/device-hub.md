@@ -149,3 +149,23 @@ signed-in account's printers (`account_serials()`) and tells `local` when they c
   ("not on a cloud account"); it asks the Elegoo provider for the accounts first if nothing has;
 - the Elegoo send dialog lists that printer once, under the account, with a "Send over" choice
   (Elegoo cloud or Local network) in place of a separate LAN entry.
+
+## Turning a service off
+
+A service's owner can object to the app using its cloud. `service-status.json` at the root of this
+repository's `main` branch turns a service off in apps already installed, without a release:
+
+```json
+{"off": {"creality": true, "snapmaker": "1.6.0"}}
+```
+
+Keys are provider ids (`elegoo`, `creality`, `snapmaker`, `ultimaker`, `markforged`). `true` turns the
+service off in every version, a version in the versions before it. The file can only turn services off.
+
+`CloudServiceStatus` (`src/slic3r/Utils/`) reads it once per start (not in stealth mode) and keeps the
+last list in the app config (`cloud_services_off`), so a failed check changes nothing. While a service
+is off, its client answers every cloud request with a message instead of sending it, and signing in
+shows the same message. Saved sign-ins stay, and printing over the local network still works.
+A messaging session opened before the check ended lasts until the app closes.
+
+Bambu Lab is not covered: its cloud traffic goes through the network plug-in, not a client of ours.

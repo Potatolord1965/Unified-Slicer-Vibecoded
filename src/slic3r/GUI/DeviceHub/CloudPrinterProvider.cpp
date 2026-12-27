@@ -15,6 +15,7 @@
 #include "slic3r/GUI/I18N.hpp"
 #include "slic3r/GUI/MsgDialog.hpp"
 #include "slic3r/GUI/format.hpp"
+#include "slic3r/Utils/CloudServiceStatus.hpp"
 
 namespace Slic3r { namespace GUI {
 
@@ -64,15 +65,30 @@ void show_unofficial_notice_once(wxWindow* parent, const std::string& provider_i
         .ShowModal();
 }
 
+bool prepare_sign_in(wxWindow* parent, const std::string& provider_id)
+{
+    if (CloudServiceStatus::is_off(provider_id)) {
+        CloudPrinterProviders::register_builtin();
+        const CloudPrinterProviderPtr provider = CloudPrinterProviders::get(provider_id);
+        const wxString                name     = provider ? provider->display_name() : from_u8(provider_id);
+        MessageDialog(parent, from_u8(CloudServiceStatus::off_message(into_u8(name))), name, wxOK | wxICON_INFORMATION).ShowModal();
+        return false;
+    }
+    show_unofficial_notice_once(parent, provider_id);
+    return true;
+}
+
 void CloudPrinterProvider::sign_in(wxWindow* parent)
 {
-    show_unofficial_notice_once(parent, id());
+    if (!prepare_sign_in(parent, id()))
+        return;
     login(parent);
 }
 
 void CloudPrinterProvider::add_account(wxWindow* parent)
 {
-    show_unofficial_notice_once(parent, id());
+    if (!prepare_sign_in(parent, id()))
+        return;
     if (!m_account_set) {
         login(parent);
         CloudPrinterProviders::notify_changed(id());

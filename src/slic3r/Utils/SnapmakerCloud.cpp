@@ -3,6 +3,7 @@
 #include "SnapmakerMqtt.hpp"
 #include "SnapmakerTask.hpp"
 
+#include "CloudServiceStatus.hpp"
 #include "Http.hpp"
 #include "slic3r/GUI/DeviceCore/DevStorage.h"
 #include "libslic3r/Utils.hpp"
@@ -829,6 +830,10 @@ int result_of(int http_code, const std::string& reply, std::string& error, const
 
 int Client::post_json(const std::string& path, const json& body, std::string& reply, std::string& error) const
 {
+    if (CloudServiceStatus::is_off("snapmaker")) {
+        error = CloudServiceStatus::off_message("Snapmaker");
+        return CODE_NETWORK;
+    }
     Http http = Http::post(api_base_url(m_session.region) + path);
     apply_headers(http, headers(m_session));
     http.set_post_body(body.dump());
@@ -837,6 +842,10 @@ int Client::post_json(const std::string& path, const json& body, std::string& re
 
 int Client::get(const std::string& path, std::string& reply, std::string& error) const
 {
+    if (CloudServiceStatus::is_off("snapmaker")) {
+        error = CloudServiceStatus::off_message("Snapmaker");
+        return CODE_NETWORK;
+    }
     Http http = Http::get(api_base_url(m_session.region) + path);
     apply_headers(http, headers(m_session));
     return perform(http, reply, error);
@@ -847,6 +856,10 @@ int Client::sign_in_with_token(Region region, const std::string& token, Session&
     if (token.empty()) {
         error = "no token";
         return CODE_NO_LOGIN;
+    }
+    if (CloudServiceStatus::is_off("snapmaker")) {
+        error = CloudServiceStatus::off_message("Snapmaker");
+        return CODE_NETWORK;
     }
     out        = Session();
     out.region = region;

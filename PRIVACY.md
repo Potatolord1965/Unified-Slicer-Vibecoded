@@ -13,7 +13,7 @@ servers.
 | Printers on your network (Klipper, OctoPrint, PrusaLink, LAN printers) | Print files and commands | When you add the printer and use it |
 | Older Elegoo resin printers (SDCP V1) | The print file. For that job only, the app opens a local server on your computer that only that printer may connect to | When you send a print to one |
 | Model sites in the Home tab (Unlayered Universe, MakerWorld, Nexprint, Snapmaker Space, Thingiverse) | Whatever those sites collect, under their own privacy policies | When you open them |
-| GitHub | A request for the latest release | Once per start, to check for updates (off in stealth mode) |
+| GitHub | A request for the latest release, and for the list of printer services that are turned off | Once per start (off in stealth mode) |
 | Bambu Lab's networking plug-in | What Bambu's own privacy policy describes | Only if you install it to use Bambu printers |
 
 Each service handles your data under its own privacy policy. Unified Slicer is not affiliated with

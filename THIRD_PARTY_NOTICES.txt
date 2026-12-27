@@ -215,6 +215,16 @@ earcut.hpp (vendored)
   Copyright: Copyright (c) 2015, Mapbox
   Source:    deps_src/earcut
 
+UVtools (layouts of the resin print files)
+  Licence:   AGPL-3.0
+  Copyright: Copyright (c) Tiago Conceição, sn4k3
+  Source:    https://github.com/sn4k3/UVtools (used in src/libslic3r/Format)
+
+breadslicer (reading Lychee profile exports)
+  Licence:   Apache-2.0
+  Copyright: Copyright 2026 SynrgStudio
+  Source:    https://github.com/breadslicer-app/breadslicer (used in src/libslic3r/ResinProfileImport.cpp)
+
 fast_float (vendored)
   Licence:   MIT OR Apache-2.0 OR BSL-1.0 (used under MIT)
   Copyright: Copyright (c) 2021 The fast_float authors
