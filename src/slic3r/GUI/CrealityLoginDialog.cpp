@@ -19,7 +19,9 @@
 #include <wx/dataobj.h>
 #include <wx/defs.h>
 #include <wx/event.h>
+#include <wx/gdicmn.h>
 #include <wx/sizer.h>
+#include <wx/string.h>
 #include <wx/textctrl.h>
 #include <wx/toplevel.h>
 #include <wx/utils.h>
@@ -29,6 +31,8 @@
 #include "DeviceHub/CloudPrinterProvider.hpp"
 #include "GUI.hpp"
 #include "GUI_App.hpp"
+#include "GUI_Utils.hpp"
+#include "HttpServer.hpp"
 #include "I18N.hpp"
 #include "MainFrame.hpp"
 #include "MsgDialog.hpp"
@@ -38,6 +42,7 @@
 #include "Widgets/Label.hpp"
 #include "Widgets/TextInput.hpp"
 #include "slic3r/Utils/CloudProvider.hpp"
+#include "slic3r/Utils/CrealityCloud.hpp"
 #include "slic3r/Utils/Http.hpp"
 
 namespace Slic3r { namespace GUI {
