@@ -336,6 +336,9 @@ void UnifiedUpdater::notify()
 
 void UnifiedUpdater::check()
 {
+    // Test build: never replaced by a release.
+    set_state(State::UpToDate);
+    return;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         if (m_state == State::Checking || m_state == State::Downloading || m_state == State::Ready)

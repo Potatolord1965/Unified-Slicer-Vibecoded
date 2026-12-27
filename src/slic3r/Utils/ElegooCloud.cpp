@@ -7,6 +7,7 @@
 #include <condition_variable>
 #include <cstddef>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <mutex>
@@ -879,8 +880,15 @@ std::string ElegooCloud::login_user_agent(bool dark)
     // The sign-in page issues slicer tokens only to a client that presents itself as ElegooSlicer;
     // with any other agent it hands back web-session tokens the device API rejects ("not logged in").
     // Our own product token goes last, so Elegoo can still tell this app apart.
-    return std::string("ElegooSlicer/1.5.3.5 (") + (dark ? "dark" : "light") + ") Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
-           SLIC3R_APP_KEY + "/" + SLIC3R_VERSION;
+    // Test build: our own name, unless "Elegoo test 2" asks for the released app's.
+    const char* choice = std::getenv("US_ELEGOO_LOGIN_NAME");
+    if (choice != nullptr && std::string(choice) == "old") {
+        BOOST_LOG_TRIVIAL(warning) << "Elegoo test: signing in as ElegooSlicer";
+        return std::string("ElegooSlicer/1.5.3.5 (") + (dark ? "dark" : "light") + ") Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
+               SLIC3R_APP_KEY + "/" + SLIC3R_VERSION;
+    }
+    BOOST_LOG_TRIVIAL(warning) << "Elegoo test: signing in as " << SLIC3R_APP_KEY;
+    return std::string(SLIC3R_APP_KEY) + "/" + UNIFIED_VERSION + " (" + (dark ? "dark" : "light") + ") Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
 }
 
 bool ElegooCloud::is_elegoo_page(const std::string& url)
