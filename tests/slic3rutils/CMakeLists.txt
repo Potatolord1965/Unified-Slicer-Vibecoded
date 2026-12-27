@@ -40,6 +40,7 @@ add_executable(${_TEST_NAME}_tests
     test_lazy.cpp
     test_labeled_static_box.cpp
     test_prebuild_queue.cpp
+    test_printer_marks.cpp
     test_staged_build.cpp
     test_network_versions.cpp
     test_orca_cloud_agent.cpp

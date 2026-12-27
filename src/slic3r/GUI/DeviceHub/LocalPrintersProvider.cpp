@@ -34,7 +34,6 @@
 #include "slic3r/GUI/format.hpp"
 #include "slic3r/Utils/CloudProvider.hpp"
 #include "slic3r/Utils/ElegooCC2LanPrinterAgent.hpp"
-#include "slic3r/Utils/ElegooCloud.hpp"
 #include "slic3r/Utils/SdcpStatus.hpp"
 #include "slic3r/Utils/Serial.hpp"
 
@@ -83,24 +82,6 @@ bool split_host(const std::string& url, std::string& host, std::string& port)
         host = rest;
     }
     return !host.empty() && !port.empty();
-}
-
-// Whether something accepts TCP connections at host:port within the timeout.
-bool reachable(const std::string& host, const std::string& port, std::chrono::milliseconds timeout)
-{
-    using boost::asio::ip::tcp;
-    boost::asio::io_context io;
-    tcp::resolver           resolver(io);
-    tcp::socket             socket(io);
-    bool                    ok = false;
-    resolver.async_resolve(host, port, [&](const boost::system::error_code& ec, tcp::resolver::results_type results) {
-        if (ec)
-            return;
-        boost::asio::async_connect(socket, results, [&](const boost::system::error_code& ec2, const tcp::endpoint&) { ok = !ec2; });
-    });
-    io.run_for(timeout);
-    io.stop();
-    return ok;
 }
 
 wxString host_type_label(const DynamicPrintConfig& config)
@@ -176,6 +157,23 @@ std::vector<CloudPrinter> usb_printers(const std::string& provider_id)
 
 } // namespace
 
+bool lan_reachable(const std::string& host, const std::string& port, std::chrono::milliseconds timeout)
+{
+    using boost::asio::ip::tcp;
+    boost::asio::io_context io;
+    tcp::resolver           resolver(io);
+    tcp::socket             socket(io);
+    bool                    ok = false;
+    resolver.async_resolve(host, port, [&](const boost::system::error_code& ec, tcp::resolver::results_type results) {
+        if (ec)
+            return;
+        boost::asio::async_connect(socket, results, [&](const boost::system::error_code& ec2, const tcp::endpoint&) { ok = !ec2; });
+    });
+    io.run_for(timeout);
+    io.stop();
+    return ok;
+}
+
 struct LocalPrintersProvider::State
 {
     std::mutex                mutex;
@@ -248,14 +246,20 @@ void LocalPrintersProvider::refresh_printers(PrintersCallback done)
         }
     }
 
-    // An Elegoo printer that is also on a signed-in Elegoo account is listed there instead. Its
-    // account's printers are listed first if nothing has asked for them yet; that refreshes this list.
+    // An Elegoo printer that is also on a signed-in Elegoo account is listed there instead. The
+    // Elegoo printers are listed first if nothing has asked for them yet; that refreshes this list.
     bool                        serials_known = false;
     const std::set<std::string> account_serials = ElegooCloudProvider::account_serials(&serials_known);
-    if (!serials_known && ElegooCloud::instance().signed_in() &&
+    if (!serials_known &&
         std::any_of(targets.begin(), targets.end(), [](const LanTarget& t) { return t.elegoo; }))
         if (CloudPrinterProviderPtr elegoo = CloudPrinterProviders::get(ELEGOO_CLOUD_PROVIDER))
             elegoo->refresh_printers([](std::vector<CloudPrinter>, wxString) {});
+
+    // Nor is one the Elegoo page already lists by its address, signed in or not.
+    const std::set<std::string> elegoo_hosts = ElegooCloudProvider::lan_hosts();
+    targets.erase(std::remove_if(targets.begin(), targets.end(),
+                                 [&elegoo_hosts](const LanTarget& t) { return t.elegoo && elegoo_hosts.count(t.host) > 0; }),
+                  targets.end());
 
     const std::string provider_id = id();
     std::thread([state, done, targets = std::move(targets), account_serials, provider_id]() mutable {
@@ -269,7 +273,7 @@ void LocalPrintersProvider::refresh_printers(PrintersCallback done)
                 out.push_back(std::move(t.printer));
                 continue;
             }
-            t.printer.online = reachable(t.host, t.port, std::chrono::milliseconds(1200));
+            t.printer.online = lan_reachable(t.host, t.port, std::chrono::milliseconds(1200));
             if (t.elegoo && !account_serials.empty()) {
                 const std::string serial = t.printer.online ? ElegooCC2LanPrinterAgent::lan_serial(t.host, t.access_code) :
                                                               ElegooCC2LanPrinterAgent::cached_lan_serial(t.host);

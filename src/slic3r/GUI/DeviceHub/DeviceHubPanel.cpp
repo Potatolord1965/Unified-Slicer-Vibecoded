@@ -1,6 +1,7 @@
 #include "DeviceHubPanel.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <functional>
 #include <initializer_list>
 #include <map>
@@ -14,9 +15,14 @@
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
 #include <wx/bitmap.h>
+#include <wx/brush.h>
+#include <wx/colour.h>
+#include <wx/control.h>
 #include <wx/cursor.h>
 #include <wx/dataview.h>
 #include <wx/dcclient.h>
+#include <wx/event.h>
+#include <wx/gdicmn.h>
 #include <wx/image.h>
 #include <wx/menu.h>
 #include <wx/scrolwin.h>
@@ -24,10 +30,12 @@
 #include <wx/sizer.h>
 #include <wx/statbmp.h>
 #include <wx/stattext.h>
+#include <wx/variant.h>
+#include <wx/vector.h>
 #include <wx/weakref.h>
-#include <wx/wrapsizer.h>
 
 #include "slic3r/GUI/AccentColor.hpp"
+#include "slic3r/GUI/DeviceHub/PrinterMarks.hpp"
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
@@ -46,7 +54,8 @@ namespace Slic3r { namespace GUI {
 namespace {
 
 constexpr int REFRESH_INTERVAL_MS = 5000;
-constexpr int CARD_WIDTH          = 340;
+constexpr int CARD_WIDTH          = 340; // at least; cards widen to fill their row
+constexpr int CARD_GAP            = 16;
 constexpr int CARD_IMAGE          = 96;
 
 const char* VIEW_SETTING = "device_hub_view";
@@ -134,12 +143,12 @@ private:
 };
 
 // One printer in the card view: picture, name, model, serial, Details, then progress and status.
-// Clicking anywhere on it opens the printer.
+// Clicking anywhere on it opens the printer. With a `menu`, a "…" button and a right-click open that.
 class PrinterCard : public StaticBox
 {
 public:
     PrinterCard(wxWindow* parent, const CloudPrinter& p, const wxString& service, const wxString& vendor, const wxColour& accent,
-                std::function<void()> open)
+                PrinterMark mark, std::function<void()> open, std::function<void()> menu)
         : StaticBox(parent, wxID_ANY, wxDefaultPosition, wxSize(parent->FromDIP(CARD_WIDTH), -1))
     {
         const wxColour bg    = StateColor::darkModeColorFor(wxColour("#FFFFFF"));
@@ -162,13 +171,14 @@ public:
 
         auto* info = new wxBoxSizer(wxVERTICAL);
         auto  add  = [&](const wxString& label, const wxFont& font, const wxColour& colour) {
-            auto* t = new wxStaticText(this, wxID_ANY, label, wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_END);
+            // Escaped: a '&' ("USB & LAN") would mark a mnemonic.
+            auto* t = new wxStaticText(this, wxID_ANY, wxControl::EscapeMnemonics(label), wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_END);
             t->SetFont(font);
             t->SetForegroundColour(colour);
             t->SetBackgroundColour(bg);
-            t->SetMaxSize(wxSize(FromDIP(CARD_WIDTH - CARD_IMAGE - 50), -1));
+            t->SetMinSize(wxSize(FromDIP(40), -1)); // takes the card's width; a long label is cut there
             t->SetToolTip(label);
-            info->Add(t, 0, wxBOTTOM, FromDIP(4));
+            info->Add(t, 0, wxEXPAND | wxBOTTOM, FromDIP(4));
             return t;
         };
         add(p.name.empty() ? from_u8(p.id) : p.name, Label::Head_14, text);
@@ -185,7 +195,19 @@ public:
         details->SetBorderColor(StateColor(brand));
         details->SetTextColor(StateColor(brand));
         details->Bind(wxEVT_BUTTON, [open](wxCommandEvent&) { open(); });
-        info->Add(details, 0, wxTOP, FromDIP(4));
+        auto* buttons = new wxBoxSizer(wxHORIZONTAL);
+        buttons->Add(details, 0, wxALIGN_CENTER_VERTICAL);
+        Button* more = nullptr;
+        if (menu) {
+            more = new Button(this, wxString(L"\u2026"));
+            more->SetStyle(ButtonStyle::Regular, ButtonType::Compact);
+            more->SetToolTip(_L("Pin or hide this printer"));
+            more->Bind(wxEVT_BUTTON, [menu](wxCommandEvent&) { menu(); });
+            buttons->Add(more, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(6));
+            // Comes up from whichever child was clicked.
+            Bind(wxEVT_CONTEXT_MENU, [menu](wxContextMenuEvent&) { menu(); });
+        }
+        info->Add(buttons, 0, wxTOP, FromDIP(4));
         top->Add(info, 1, wxEXPAND);
         outer->Add(top, 0, wxEXPAND | wxALL, FromDIP(14));
 
@@ -211,7 +233,16 @@ public:
         pill_sizer->Add(status_text, 0, wxALIGN_CENTER_VERTICAL | wxTOP | wxBOTTOM, FromDIP(4));
         pill_sizer->AddSpacer(FromDIP(10));
         pill->SetSizer(pill_sizer);
-        outer->Add(pill, 0, wxALL, FromDIP(14));
+        auto* bottom = new wxBoxSizer(wxHORIZONTAL);
+        bottom->Add(pill, 0, wxALIGN_CENTER_VERTICAL);
+        if (mark != PrinterMark::None) {
+            auto* marked = new wxStaticText(this, wxID_ANY, mark == PrinterMark::Pinned ? _L("Pinned") : _L("Hidden"));
+            marked->SetFont(Label::Body_12);
+            marked->SetForegroundColour(muted);
+            marked->SetBackgroundColour(bg);
+            bottom->Add(marked, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(10));
+        }
+        outer->Add(bottom, 0, wxALL, FromDIP(14));
 
         SetSizer(outer);
         Layout();
@@ -219,7 +250,7 @@ public:
 
         // The whole card is the click target, children included.
         std::function<void(wxWindow*)> bind = [&](wxWindow* w) {
-            if (w == details)
+            if (w == details || w == more)
                 return;
             w->SetCursor(wxCursor(wxCURSOR_HAND));
             w->Bind(wxEVT_LEFT_UP, [open](wxMouseEvent&) { open(); });
@@ -250,6 +281,16 @@ void apply_hub_page_colours(wxWindow* window)
     window->SetForegroundColour(StateColor::darkModeColorFor(wxColour("#262E30")));
 }
 
+void paint_hub_background(wxWindow* window)
+{
+    window->SetBackgroundStyle(wxBG_STYLE_PAINT);
+    window->Bind(wxEVT_PAINT, [window](wxPaintEvent&) {
+        wxPaintDC dc(window);
+        dc.SetBackground(wxBrush(StateColor::darkModeColorFor(wxColour("#FFFFFF"))));
+        dc.Clear();
+    });
+}
+
 // ---------------------------------------------------------------------------------------------
 // CloudProviderPage
 // ---------------------------------------------------------------------------------------------
@@ -258,12 +299,13 @@ CloudProviderPage::CloudProviderPage(wxWindow* parent, CloudPrinterProviderPtr p
     : wxPanel(parent, wxID_ANY), m_provider(std::move(provider)), m_timer(this)
 {
     apply_hub_page_colours(this);
+    paint_hub_background(this);
     auto* sizer = new wxBoxSizer(wxVERTICAL);
 
     // Header: service name and account, with the account and refresh buttons on the right.
     auto* header = new wxBoxSizer(wxHORIZONTAL);
     auto* names  = new wxBoxSizer(wxVERTICAL);
-    m_title      = new wxStaticText(this, wxID_ANY, m_provider ? m_provider->display_name() : _L("All printers"));
+    m_title      = new wxStaticText(this, wxID_ANY, wxControl::EscapeMnemonics(m_provider ? m_provider->display_name() : _L("All printers")));
     m_title->SetFont(Label::Head_16);
     m_account = new wxStaticText(this, wxID_ANY, wxEmptyString);
     m_account->SetFont(Label::Body_13);
@@ -296,6 +338,15 @@ CloudProviderPage::CloudProviderPage(wxWindow* parent, CloudPrinterProviderPtr p
     });
     header->Add(m_login_btn, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(8));
 
+    m_hidden_btn = new Button(this, wxEmptyString);
+    m_hidden_btn->SetStyle(ButtonStyle::Regular, ButtonType::Window);
+    m_hidden_btn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
+        m_show_hidden = !m_show_hidden;
+        rebuild_list();
+    });
+    m_hidden_btn->Hide();
+    header->Add(m_hidden_btn, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(8));
+
     m_refresh_btn = new Button(this, _L("Refresh"));
     m_refresh_btn->SetStyle(ButtonStyle::Regular, ButtonType::Window);
     m_refresh_btn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { refresh(); });
@@ -327,13 +378,28 @@ CloudProviderPage::CloudProviderPage(wxWindow* parent, CloudPrinterProviderPtr p
     m_list->AppendTextColumn(_L("Status"), wxDATAVIEW_CELL_INERT, FromDIP(140));
     m_list->AppendTextColumn(_L("Progress"), wxDATAVIEW_CELL_INERT, FromDIP(80));
     m_list->Bind(wxEVT_DATAVIEW_ITEM_ACTIVATED, &CloudProviderPage::on_activated, this);
+    if (!m_provider)
+        m_list->Bind(wxEVT_DATAVIEW_ITEM_CONTEXT_MENU, [this](wxDataViewEvent& evt) {
+            const int row = evt.GetItem().IsOk() ? m_list->ItemToRow(evt.GetItem()) : wxNOT_FOUND;
+            if (row == wxNOT_FOUND || row >= int(m_rows.size()))
+                return;
+            // Shown after the click is handled: pinning and hiding rebuild the list.
+            wxGetApp().CallAfter([self = wxWeakRef<CloudProviderPage>(this), printer = m_rows[row]]() {
+                if (self)
+                    self->show_printer_menu(printer);
+            });
+        });
     sizer->Add(m_list, 1, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(16));
 
     m_cards = new wxScrolledWindow(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL);
     m_cards->SetBackgroundColour(GetBackgroundColour());
     m_cards->SetScrollRate(0, FromDIP(20));
-    // Not wxEXTEND_LAST_ON_EACH_LINE (a default flag): it stretches the last card of each row to the edge.
-    m_cards->SetSizer(new wxWrapSizer(wxHORIZONTAL, wxREMOVE_LEADING_SPACES));
+    m_cards->SetSizer(new wxFlexGridSizer(1, FromDIP(CARD_GAP), FromDIP(CARD_GAP)));
+    m_cards->Bind(wxEVT_SIZE, [this](wxSizeEvent& evt) {
+        if (m_cards->GetClientSize().x != m_cards_width)
+            size_cards();
+        evt.Skip();
+    });
     m_cards->Hide();
     sizer->Add(m_cards, 1, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(16));
 
@@ -371,6 +437,7 @@ bool CloudProviderPage::Show(bool show)
         if (m_card_view != card_view_setting())
             apply_view();
         refresh();
+        Refresh(); // nothing painted before the page came into view stays behind
         m_timer.Start(REFRESH_INTERVAL_MS);
     } else {
         m_timer.Stop();
@@ -420,7 +487,7 @@ void CloudProviderPage::update_header()
         m_notice->SetLabel(m_provider->unavailable_reason());
         m_notice->Wrap(FromDIP(600));
     } else if (!m_provider->has_account()) {
-        m_account->SetLabel(m_provider->account_name());
+        m_account->SetLabelText(m_provider->account_name());
         m_login_btn->SetLabel(_L("Add printer"));
         style_primary(m_login_btn, ButtonType::Window, m_accent);
     } else if (m_provider->is_logged_in()) {
@@ -438,7 +505,7 @@ void CloudProviderPage::update_header()
             }
         }
         // TRN %1% is the account name of a printer cloud service, or several separated by commas.
-        m_account->SetLabel(name.empty() ? _L("Signed in") : format_wxstr(_L("Signed in as %1%"), name));
+        m_account->SetLabelText(name.empty() ? _L("Signed in") : format_wxstr(_L("Signed in as %1%"), name));
         m_login_btn->SetLabel(m_provider->supports_multiple_accounts() ? _L("Accounts") : _L("Log out"));
         m_login_btn->SetStyle(ButtonStyle::Regular, ButtonType::Window);
     } else {
@@ -460,39 +527,70 @@ void CloudProviderPage::on_printers(const std::string& provider_id, std::vector<
     rebuild_list();
 }
 
+std::vector<CloudPrinter> CloudProviderPage::shown_printers()
+{
+    std::vector<CloudPrinter> out;
+    for (const CloudPrinterProviderPtr& provider : providers())
+        if (auto it = m_printers.find(provider->id()); it != m_printers.end())
+            for (CloudPrinter p : it->second) {
+                p.provider_id = provider->id();
+                out.push_back(std::move(p));
+            }
+    m_hidden_count = 0;
+    if (m_provider)
+        return out;
+    const auto mark_of = [](const CloudPrinter& p) { return printer_mark(*wxGetApp().app_config, p); };
+    m_hidden_count = size_t(std::count_if(out.begin(), out.end(), [&](const CloudPrinter& p) { return mark_of(p) == PrinterMark::Hidden; }));
+    if (m_hidden_count == 0)
+        m_show_hidden = false;
+    return arrange_printers(std::move(out), mark_of, m_show_hidden);
+}
+
 void CloudProviderPage::rebuild_list()
 {
+    const std::vector<CloudPrinter> shown = shown_printers();
+
+    // TRN Button on the Device tab. %1% is how many printers the user has hidden from the list.
+    m_hidden_btn->SetLabel(m_show_hidden ? _L("Don't show hidden") : format_wxstr(_L("Show hidden (%1%)"), m_hidden_count));
+    m_hidden_btn->Show(m_hidden_count > 0);
+
     // Keep the selection across refreshes.
     std::pair<std::string, std::string> selected;
     if (const int row = m_list->GetSelectedRow(); row != wxNOT_FOUND && row < int(m_rows.size()))
-        selected = m_rows[row];
+        selected = {m_rows[row].provider_id, m_rows[row].id};
 
     m_list->DeleteAllItems();
     m_rows.clear();
-    for (const CloudPrinterProviderPtr& provider : providers()) {
-        auto it = m_printers.find(provider->id());
-        if (it == m_printers.end())
-            continue;
-        for (const CloudPrinter& p : it->second) {
-            wxVector<wxVariant> row;
-            row.push_back(wxVariant(p.name));
-            row.push_back(wxVariant(p.model));
-            if (!m_provider)
-                row.push_back(wxVariant(provider->display_name()));
-            if (m_account_column)
-                row.push_back(wxVariant(p.account_label));
-            row.push_back(wxVariant(p.status));
-            row.push_back(wxVariant(progress_text(p)));
-            m_list->AppendItem(row);
-            m_rows.emplace_back(provider->id(), p.id);
-            if (m_rows.back() == selected)
-                m_list->SelectRow(m_rows.size() - 1);
-        }
+    for (const CloudPrinter& p : shown) {
+        const CloudPrinterProviderPtr provider = CloudPrinterProviders::get(p.provider_id);
+        const PrinterMark             mark     = m_provider ? PrinterMark::None : printer_mark(*wxGetApp().app_config, p);
+        wxString                      name     = p.name;
+        // TRN %1% is the name of a printer the user pinned to the top of the list.
+        if (mark == PrinterMark::Pinned)
+            name = format_wxstr(_L("%1% (pinned)"), name);
+        // TRN %1% is the name of a printer the user hid from the list.
+        else if (mark == PrinterMark::Hidden)
+            name = format_wxstr(_L("%1% (hidden)"), name);
+        wxVector<wxVariant> row;
+        row.push_back(wxVariant(name));
+        row.push_back(wxVariant(p.model));
+        if (!m_provider)
+            row.push_back(wxVariant(provider ? provider->display_name() : wxString()));
+        if (m_account_column)
+            row.push_back(wxVariant(p.account_label));
+        row.push_back(wxVariant(p.status));
+        row.push_back(wxVariant(progress_text(p)));
+        m_list->AppendItem(row);
+        m_rows.push_back(p);
+        if (std::pair(p.provider_id, p.id) == selected)
+            m_list->SelectRow(m_rows.size() - 1);
     }
 
     wxString empty;
     if (m_rows.empty()) {
-        if (!m_errors.empty())
+        if (m_hidden_count > 0)
+            empty = _L("Every printer is hidden.");
+        else if (!m_errors.empty())
             empty = m_errors.begin()->second;
         else if (m_provider && !m_provider->is_available())
             empty = wxEmptyString;
@@ -505,34 +603,26 @@ void CloudProviderPage::rebuild_list()
     m_empty->SetLabel(empty);
     m_empty->Show(!empty.empty());
     if (m_card_view)
-        rebuild_cards();
+        rebuild_cards(shown);
     Layout();
 }
 
-void CloudProviderPage::rebuild_cards()
+void CloudProviderPage::rebuild_cards(const std::vector<CloudPrinter>& shown)
 {
-    std::vector<CloudPrinter> shown;
-    for (const CloudPrinterProviderPtr& provider : providers())
-        if (auto it = m_printers.find(provider->id()); it != m_printers.end()) {
-            // The account shows on the card only when the service lists printers of several.
-            std::set<std::string> keys;
-            for (const CloudPrinter& p : it->second)
-                keys.insert(p.account_key);
-            for (CloudPrinter p : it->second) {
-                p.provider_id = provider->id();
-                if (keys.size() < 2)
-                    p.account_label.clear();
-                shown.push_back(std::move(p));
-            }
-        }
     const auto same = [](const CloudPrinter& a, const CloudPrinter& b) {
-        return std::tie(a.provider_id, a.id, a.name, a.model, a.status, a.online, a.progress, a.image, a.account_label) ==
-               std::tie(b.provider_id, b.id, b.name, b.model, b.status, b.online, b.progress, b.image, b.account_label);
+        return std::tie(a.provider_id, a.id, a.name, a.model, a.status, a.online, a.progress, a.image, a.account_key, a.account_label) ==
+               std::tie(b.provider_id, b.id, b.name, b.model, b.status, b.online, b.progress, b.image, b.account_key, b.account_label);
     };
     // Rebuilt only on change: the page refreshes every few seconds.
     if (m_cards->GetSizer()->GetItemCount() == shown.size() && std::equal(shown.begin(), shown.end(), m_carded.begin(), m_carded.end(), same))
         return;
     m_carded = shown;
+
+    // The account shows on a card only when its service lists printers of several.
+    std::map<std::string, std::set<std::string>> account_keys;
+    for (const auto& [provider_id, printers] : m_printers)
+        for (const CloudPrinter& p : printers)
+            account_keys[provider_id].insert(p.account_key);
 
     m_cards->Freeze();
     m_cards->DestroyChildren();
@@ -545,21 +635,76 @@ void CloudProviderPage::rebuild_cards()
         const std::string pid  = p.provider_id;
         const std::string id   = p.id;
         wxWeakRef<CloudProviderPage> self(this);
-        // Opened after the click is handled: opening may rebuild the cards.
         wxString service = m_provider ? wxString() : vendor;
-        if (!p.account_label.empty())
+        if (!p.account_label.empty() && account_keys[pid].size() > 1)
             service = service.empty() ? p.account_label : service + wxString(L" \u00B7 ") + p.account_label;
-        auto* card = new PrinterCard(m_cards, p, service, vendor, accent, [self, pid, id]() {
+        // Opened after the click is handled: opening, pinning and hiding may rebuild the cards.
+        auto open = [self, pid, id]() {
             wxGetApp().CallAfter([self, pid, id]() {
                 if (self)
                     self->open_printer(pid, id);
             });
-        });
-        sizer->Add(card, 0, wxRIGHT | wxBOTTOM, FromDIP(16));
+        };
+        std::function<void()> menu;
+        if (!m_provider)
+            menu = [self, p]() {
+                wxGetApp().CallAfter([self, p]() {
+                    if (self)
+                        self->show_printer_menu(p);
+                });
+            };
+        const PrinterMark mark = m_provider ? PrinterMark::None : printer_mark(*wxGetApp().app_config, p);
+        auto*             card = new PrinterCard(m_cards, p, service, vendor, accent, mark, open, menu);
+        sizer->Add(card, 0, wxEXPAND);
     }
-    m_cards->FitInside();
-    m_cards->Layout();
+    size_cards();
     m_cards->Thaw();
+}
+
+void CloudProviderPage::size_cards()
+{
+    const int gap   = FromDIP(CARD_GAP);
+    const int least = FromDIP(CARD_WIDTH);
+    // Twice when the scroll bar comes or goes, which changes the width.
+    for (int pass = 0; pass < 2; ++pass) {
+        const int width = m_cards->GetClientSize().x;
+        m_cards_width   = width;
+        const int columns = std::max(1, (width + gap) / (least + gap));
+        // Every card takes the width a full row needs, so a shorter last row keeps it too.
+        const int card_width = std::max(least, (width - (columns - 1) * gap) / columns);
+        static_cast<wxFlexGridSizer*>(m_cards->GetSizer())->SetCols(columns);
+        for (wxWindow* card : m_cards->GetChildren())
+            card->SetMinSize(wxSize(card_width, -1));
+        m_cards->FitInside();
+        if (m_cards->GetClientSize().x == width)
+            break;
+    }
+    m_cards->Layout();
+}
+
+void CloudProviderPage::show_printer_menu(const CloudPrinter& printer)
+{
+    const PrinterMark mark   = printer_mark(*wxGetApp().app_config, printer);
+    PrinterMark       chosen = mark;
+    wxMenu            menu;
+    const auto        add = [&menu, &chosen](const wxString& label, PrinterMark value) {
+        wxMenuItem* item = menu.Append(wxID_ANY, label);
+        menu.Bind(wxEVT_MENU, [&chosen, value](wxCommandEvent&) { chosen = value; }, item->GetId());
+    };
+    if (mark == PrinterMark::Pinned)
+        add(_L("Unpin"), PrinterMark::None);
+    else
+        add(_L("Pin to top"), PrinterMark::Pinned);
+    if (mark == PrinterMark::Hidden)
+        add(_L("Stop hiding"), PrinterMark::None);
+    else
+        add(_L("Hide printer"), PrinterMark::Hidden);
+    PopupMenu(&menu);
+    if (chosen == mark)
+        return;
+    set_printer_mark(*wxGetApp().app_config, printer, chosen);
+    m_carded.clear(); // the cards show the mark
+    rebuild_list();
 }
 
 void CloudProviderPage::apply_view()
@@ -632,7 +777,7 @@ void CloudProviderPage::on_activated(wxDataViewEvent& evt)
     const int row = m_list->ItemToRow(evt.GetItem());
     if (row == wxNOT_FOUND || row >= int(m_rows.size()))
         return;
-    open_printer(m_rows[row].first, m_rows[row].second);
+    open_printer(m_rows[row].provider_id, m_rows[row].id);
 }
 
 void CloudProviderPage::set_accent(const wxColour& colour)
@@ -648,6 +793,10 @@ void CloudProviderPage::msw_rescale()
     m_login_btn->Rescale();
     m_refresh_btn->Rescale();
     m_view_btn->Rescale();
+    m_hidden_btn->Rescale();
+    auto* grid = static_cast<wxFlexGridSizer*>(m_cards->GetSizer());
+    grid->SetHGap(FromDIP(CARD_GAP));
+    grid->SetVGap(FromDIP(CARD_GAP));
     // Cards are built at the current DPI.
     if (m_card_view)
         apply_view();
@@ -663,7 +812,7 @@ void CloudProviderPage::on_sys_color_changed()
     // Cards resolve their colours as they are built.
     m_carded.clear();
     if (m_card_view)
-        rebuild_cards();
+        rebuild_cards(shown_printers());
     Refresh();
 }
 
@@ -688,6 +837,8 @@ DeviceHubPanel::DeviceHubPanel(wxWindow* parent) : wxPanel(parent, wxID_ANY)
 
     SetSizer(sizer);
     apply_colours();
+    paint_hub_background(this);
+    paint_hub_background(m_book);
 
     m_listener = CloudPrinterProviders::listen([this](const std::string& provider_id) { on_providers_changed(provider_id); });
     rebuild_entries();

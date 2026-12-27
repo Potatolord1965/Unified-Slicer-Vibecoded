@@ -2,6 +2,8 @@
 
 #include "CloudPrinterProvider.hpp"
 
+#include <cstddef>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -32,9 +34,15 @@ void style_primary(Button* button, ButtonType type, const wxColour& brand);
 // system default take wxWidgets' own dark grey, which is darker than the theme's.
 void apply_hub_page_colours(wxWindow* window);
 
+// Has a Device tab container fill itself with the theme's page background, looked up at each paint.
+// Without this Windows can fill it with wxWidgets' own dark window colour (#202020), whatever
+// background colour is set, and the page then shows two colours around its children. Call once.
+void paint_hub_background(wxWindow* window);
+
 // Account header and printers of one cloud service, or of all of them when built without a
 // provider (the "All printers" page). The printers show as a list or as cards; the choice is the
-// app setting "device_hub_view" ("list" or "cards") and holds for every page.
+// app setting "device_hub_view" ("list" or "cards") and holds for every page. On All printers the
+// user can pin printers to the top and hide others (PrinterMarks.hpp).
 class CloudProviderPage : public wxPanel
 {
 public:
@@ -58,7 +66,14 @@ private:
     void update_header();
     void on_printers(const std::string& provider_id, std::vector<CloudPrinter> printers, const wxString& error);
     void rebuild_list();
-    void rebuild_cards();
+    void rebuild_cards(const std::vector<CloudPrinter>& shown);
+    // Every provider's printers in the order shown; on All printers without the hidden ones, unless
+    // they are being shown.
+    std::vector<CloudPrinter> shown_printers();
+    // Sizes the cards so that each full row spans the page.
+    void size_cards();
+    // Pin and hide, for a printer on All printers.
+    void show_printer_menu(const CloudPrinter& printer);
     void apply_view();
     void open_printer(const std::string& provider_id, const std::string& printer_id);
     void show_accounts_menu();
@@ -73,17 +88,21 @@ private:
     Button*             m_install_btn{nullptr};
     Button*             m_refresh_btn{nullptr};
     Button*             m_view_btn{nullptr};
+    Button*             m_hidden_btn{nullptr}; // shows and hides the hidden printers
     wxDataViewListCtrl* m_list{nullptr};
     wxScrolledWindow*   m_cards{nullptr};
     bool                m_card_view{false};
     bool                m_account_column{false};
+    bool                m_show_hidden{false};
+    size_t              m_hidden_count{0};
+    int                 m_cards_width{-1}; // the width the cards are sized for
     wxStaticText*       m_empty{nullptr};
     wxTimer             m_timer;
     wxColour            m_accent;
 
     std::map<std::string, std::vector<CloudPrinter>> m_printers; // by provider id
     std::map<std::string, wxString>                  m_errors;   // by provider id
-    std::vector<std::pair<std::string, std::string>> m_rows;     // provider id, printer id per list row
+    std::vector<CloudPrinter>                        m_rows;     // the printer in each list row
     std::vector<CloudPrinter>                        m_carded;   // printers the cards show, to rebuild only on change
     // Expires with the page. Printer lists can arrive on worker threads, which may copy a weak_ptr
     // but not a wxWeakRef.

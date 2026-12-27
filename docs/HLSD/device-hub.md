@@ -51,7 +51,24 @@ service (on All printers), a Details button, the job's progress, and its status.
 `CloudPrinter::image` (a bitmap in `resources/images`, e.g. Bambu's `printer_preview_<model id>`),
 else the cover picture of the vendor profile named like the service whose model name matches,
 else a placeholder. The cards are rebuilt only when a printer changes, since the page refreshes
-every few seconds.
+every few seconds. Cards widen evenly so that a full row spans the page; the cards of a shorter last
+row keep that width.
+
+### Pinned and hidden printers
+
+On All printers, the "…" button of a card, or a right-click on a card or row, pins a printer to the
+top or hides it. While any printer is hidden, a header button says how many and shows them (last,
+marked as hidden) so they can be brought back. A service's own page always lists all its printers.
+The choice is kept in the app config section `device_hub_printers`, by service and printer id; an
+Elegoo printer listed by address is kept by serial number once that is known, so its mark holds
+whether the account or the local network lists it (`PrinterMarks.hpp`).
+
+### Page background
+
+The hub's containers paint their own background (`paint_hub_background()`) from the theme's page
+colour. On Windows an area left to the system can be erased with wxWidgets' dark window colour
+(#202020) instead of the colour set on the window, which shows as a second colour around the
+page's children. A page with containers of its own calls it on them.
 
 The Multi-device tab still follows the selected preset, as before. There is no Calibration tab;
 calibration runs from the Calibration menu.
@@ -141,14 +158,22 @@ rather than disappearing, so the rail stays the same from one start to the next.
 A CC2 set up by address and also bound to an Elegoo account is the same printer under two keys:
 the address (the LAN agent's `cc2-<host>`, a preset's `print_host`) and the account's serial number.
 `ElegooCC2LanPrinterAgent::lan_serial()` asks the printer at an address for its serial
-(`GET /system/info`) and remembers it per host. `ElegooCloudProvider` records the serials of every
+(`GET /system/info`) and remembers it per host. The serials are kept in the app config section
+`elegoo_lan_serials`, so a printer that is off, or refuses the access code, still matches; one is
+forgotten when another device answers at its address. `ElegooCloudProvider` records the serials of every
 signed-in account's printers (`account_serials()`) and tells `local` when they change. With those:
 
 - the Elegoo page drops a LAN entry whose serial an account lists (the account entry stays);
 - USB & LAN leaves out an Elegoo FDM preset whose printer is on an account, as its header says
   ("not on a cloud account"); it asks the Elegoo provider for the accounts first if nothing has;
+- USB & LAN also leaves out the printer the Elegoo page lists by its address (`lan_hosts()`), so a
+  signed-out or not yet bound printer shows once too;
 - the Elegoo send dialog lists that printer once, under the account, with a "Send over" choice
   (Elegoo cloud or Local network) in place of a separate LAN entry.
+
+The LAN agent announces the selected preset's address without contacting it, and only for a preset set
+up as an Elegoo FDM printer. The Online or Offline of that entry comes from the provider's own TCP
+probe on a worker thread, "Unknown" until the first one ends.
 
 ## Turning a service off
 

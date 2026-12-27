@@ -165,6 +165,9 @@ public:
     // Serial numbers of the printers on the signed-in Elegoo accounts, as last listed. `known` is
     // false until the accounts were listed once. Any thread.
     static std::set<std::string> account_serials(bool* known = nullptr);
+    // Addresses of the printers this service lists from the local network (including those merged
+    // into an account's entry). Any thread.
+    static std::set<std::string> lan_hosts();
 
 private:
     std::shared_ptr<OtherAccountPrinters> m_others;

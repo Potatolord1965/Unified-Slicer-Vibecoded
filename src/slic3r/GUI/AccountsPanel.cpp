@@ -91,13 +91,13 @@ private:
         dc.SetBackground(wxBrush(GetParent()->GetBackgroundColour()));
         dc.Clear();
         const wxSize size  = GetClientSize();
-        const int    width = FromDIP(2);
+        const int    width = FromDIP(4); // as wide as the swatch of the service row it hangs from
         const int    mid   = size.y / 2;
         dc.SetPen(*wxTRANSPARENT_PEN);
         dc.SetBrush(wxBrush(m_colour));
-        // Centred under the 4 DIP swatch of the service row.
-        dc.DrawRectangle(FromDIP(1), 0, width, m_last ? mid + width / 2 : size.y);
-        dc.DrawRectangle(FromDIP(1), mid - width / 2, size.x - FromDIP(4), width);
+        const int    top   = mid - width / 2;
+        dc.DrawRectangle(0, 0, width, m_last ? top + width : size.y);
+        dc.DrawRectangle(0, top, size.x - FromDIP(3), width);
     }
 
     wxColour m_colour;
