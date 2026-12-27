@@ -46,6 +46,9 @@ using nlohmann::json;
 
 namespace {
 
+// The public client id of Creality's web sign-in, the one its own apps and "Cloud Uploader for Creality" use.
+constexpr const char* OAUTH_CLIENT_ID = "f9c302ecc29c59a0a6e921ff39a073ca";
+
 std::string to_hex(const unsigned char* data, size_t size, bool upper)
 {
     static const char* lower_digits = "0123456789abcdef";
@@ -367,6 +370,24 @@ std::map<std::string, std::string> base_headers(const Session& session, const st
         headers["__CXY_TOKEN_"] = session.token;
     }
     return headers;
+}
+
+BrowserSignIn browser_sign_in(int port, const std::string& state)
+{
+    const std::string local = "http://localhost:" + std::to_string(port) + "/login";
+    BrowserSignIn     out;
+    // Creality accepts its own site as the redirect target; the page itself goes to back_url (platform -100).
+    out.redirect_uri = "https://www.crealitycloud.com/oauth?back_url=" + local;
+    out.url          = "https://id.creality.com/?client_id=" + std::string(OAUTH_CLIENT_ID) +
+              "&app_id=cxy-gen2&platform=-100&response_type=code"
+              "&redirect_uri=" + Http::url_encode(out.redirect_uri) +
+              "&back_url=" + Http::url_encode(local + "?state=" + state);
+    return out;
+}
+
+json oauth_login_body(const std::string& code, const std::string& redirect_uri)
+{
+    return json{{"clientId", OAUTH_CLIENT_ID}, {"code", code}, {"redirecturi", redirect_uri}};
 }
 
 json login_body(int account_type, const std::string& account, const std::string& password)
@@ -828,6 +849,25 @@ int Client::get(const std::string& path, std::string& reply, std::string& error)
     return perform(http, reply, error);
 }
 
+int Client::finish_login(Region region, const std::string& reply, Session& out, std::string& error)
+{
+    out            = Session();
+    out.region     = region;
+    const int code = parse_login(reply, out, error);
+    if (code == CODE_OK) {
+        Client signed_in(out);
+        signed_in.fetch_user_info(out);
+    }
+    return code;
+}
+
+int Client::login_with_code(const std::string& code, const std::string& redirect_uri, Session& out, std::string& error)
+{
+    std::string reply;
+    const int   result = Client(Session()).post_json("/api/cxy/account/v2/oauthLogin", oauth_login_body(code, redirect_uri), reply, error);
+    return result == CODE_OK ? finish_login(Region::Global, reply, out, error) : result;
+}
+
 int Client::login(Region region, int account_type, const std::string& account, const std::string& password, Session& out, std::string& error)
 {
     Session anonymous;
@@ -840,16 +880,7 @@ int Client::login(Region region, int account_type, const std::string& account, c
         error.clear();
         code = client.post_json("/api/account/loginV2", login_body(account_type, account, password), reply, error);
     }
-    if (code != CODE_OK)
-        return code;
-    out        = Session();
-    out.region = region;
-    code       = parse_login(reply, out, error);
-    if (code == CODE_OK) {
-        Client signed_in(out);
-        signed_in.fetch_user_info(out);
-    }
-    return code;
+    return code == CODE_OK ? finish_login(region, reply, out, error) : code;
 }
 
 int Client::fetch_user_info(Session& session)

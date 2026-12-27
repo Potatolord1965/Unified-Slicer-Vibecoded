@@ -40,6 +40,22 @@ TEST_CASE("Creality Cloud login reply fills the session", "[CrealityCloud]")
     }
 }
 
+TEST_CASE("Creality Cloud browser sign-in comes back to this computer", "[CrealityCloud]")
+{
+    const CC::BrowserSignIn page = CC::browser_sign_in(18765, "nonce");
+    CHECK(page.redirect_uri == "https://www.crealitycloud.com/oauth?back_url=http://localhost:18765/login");
+    CHECK(page.url.rfind("https://id.creality.com/?", 0) == 0);
+    // Encoded, so neither address is cut at its own "?" and the state stays with the local one.
+    CHECK(page.url.find("&redirect_uri=https%3A%2F%2Fwww.crealitycloud.com%2Foauth%3Fback_url%3Dhttp%3A%2F%2Flocalhost%3A18765%2Flogin&") !=
+          std::string::npos);
+    CHECK(page.url.find("&back_url=http%3A%2F%2Flocalhost%3A18765%2Flogin%3Fstate%3Dnonce") != std::string::npos);
+
+    const json body = CC::oauth_login_body("code", page.redirect_uri);
+    CHECK(body["code"] == "code");
+    CHECK(body["redirecturi"] == page.redirect_uri);
+    CHECK(page.url.find("client_id=" + body["clientId"].get<std::string>()) != std::string::npos);
+}
+
 TEST_CASE("Creality Cloud session survives being saved as an account", "[CrealityCloud]")
 {
     CC::Session session;
