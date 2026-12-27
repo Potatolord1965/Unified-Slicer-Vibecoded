@@ -108,6 +108,8 @@ All of these are part of the app; nothing is installed as a plugin:
   [HalotMageProSharp](https://github.com/mrtska/HalotMageProSharp) (Copyright (c) 2024 mrtska, MIT) for
   Creality HALOT printers. The Lychee profile import follows the importer in
   [breadslicer](https://github.com/breadslicer-app/breadslicer) (Copyright 2026 SynrgStudio, Apache-2.0).
+- [Cloud Uploader for Creality](https://github.com/itsJaCaL/orca-plugins) by JaCaL (GPL-3.0), an OrcaSlicer
+  plugin, for signing in to Creality Cloud on Creality's own page in the browser.
 - [open-bamboo-networking](https://github.com/ClusterM/open-bamboo-networking) (AGPL-3.0), built from
   the [persano fork](https://github.com/persano/open-bamboo-networking), for the open Bambu networking
   plug-in.

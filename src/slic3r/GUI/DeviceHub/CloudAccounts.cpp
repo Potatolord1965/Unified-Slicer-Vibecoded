@@ -208,7 +208,7 @@ void CloudAccountSet::add(const std::function<void()>& login, std::function<void
         } adding;
         login();
     }
-    // The sign-in windows are modal, but some (the Bambu and Creality sign-in page) close first and
+    // The sign-in windows are modal, but some (the Bambu sign-in page) close first and
     // report the sign-in in an event queued behind them: decide once that has run. Without a running
     // event loop (tests) or a shared owner, nothing is queued, so decide now.
     std::weak_ptr<CloudAccountSet> weak = weak_from_this();

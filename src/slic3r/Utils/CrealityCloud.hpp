@@ -121,6 +121,18 @@ struct FilamentSlot
 
 std::map<std::string, std::string> base_headers(const Session& session, const std::string& device_uid);
 
+// Sign-in on Creality's own page (id.creality.com) in the user's browser, so the app never handles the
+// password. After the sign-in the page opens http://localhost:<port>/login?state=<state>&code=<code>,
+// and Client::login_with_code() exchanges the code for a session. Global accounts only.
+// Adapted from "Cloud Uploader for Creality" by JaCaL (https://github.com/itsJaCaL/orca-plugins, GPL-3.0).
+struct BrowserSignIn
+{
+    std::string url;          // the page to open in the browser
+    std::string redirect_uri; // goes into the exchange exactly as the page was given it
+};
+BrowserSignIn  browser_sign_in(int port, const std::string& state);
+nlohmann::json oauth_login_body(const std::string& code, const std::string& redirect_uri);
+
 nlohmann::json login_body(int account_type, const std::string& account, const std::string& password);
 // Fills session from a login reply; returns the API code, CODE_PARSE when the body is not a login reply.
 int            parse_login(const std::string& body, Session& session, std::string& error);
@@ -173,7 +185,9 @@ class Client
 public:
     explicit Client(Session session);
 
-    // account_type 2 is e-mail, 1 is a phone number with country code.
+    // Exchanges the one-time code of a browser sign-in for a session.
+    static int login_with_code(const std::string& code, const std::string& redirect_uri, Session& out, std::string& error);
+    // Password sign-in, for accounts on the China server. account_type 2 is e-mail, 1 is a phone number with country code.
     static int login(Region region, int account_type, const std::string& account, const std::string& password, Session& out, std::string& error);
 
     int fetch_user_info(Session& session);
@@ -198,6 +212,9 @@ public:
     }
 
 private:
+    // Fills `out` from a login reply and adds the account's name and picture.
+    static int finish_login(Region region, const std::string& reply, Session& out, std::string& error);
+
     int post_json(const std::string& path, const nlohmann::json& body, std::string& reply, std::string& error) const;
     int get(const std::string& path, std::string& reply, std::string& error) const;
     int put_oss_object(const OssCredentials& creds, const std::string& key, const std::string& local_path, const std::string& download_name,

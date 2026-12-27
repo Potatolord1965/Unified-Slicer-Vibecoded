@@ -23,7 +23,7 @@
 #include <boost/system/error_code.hpp>
 #include <nlohmann/json.hpp>
 
-#include "BusyWork.hpp"
+#include "CrealityLoginDialog.hpp"
 #include "DeviceHub/CloudAccounts.hpp"
 #include "DeviceHub/CloudPrinterProvider.hpp"
 #include "ElegooLoginDialog.hpp"
@@ -48,7 +48,6 @@
 #include <boost/filesystem.hpp>
 #include <boost/filesystem/operations.hpp>
 #include <wx/app.h>
-#include <wx/choice.h>
 #include <wx/dialog.h>
 #include <wx/utils.h>
 #include <wx/hyperlink.h>
@@ -514,62 +513,6 @@ private:
     }
 };
 
-bool ask_creality_login(wxWindow* parent)
-{
-    namespace CC = CrealityCloud;
-    wxDialog dlg(parent, wxID_ANY, _L("Sign in to Creality Cloud"));
-    auto*    s    = new wxBoxSizer(wxVERTICAL);
-    auto*    grid = new wxFlexGridSizer(2, dlg.FromDIP(6), dlg.FromDIP(10));
-    grid->AddGrowableCol(1, 1);
-    grid->Add(new wxStaticText(&dlg, wxID_ANY, _L("Region")), 0, wxALIGN_CENTER_VERTICAL);
-    auto* region = new wxChoice(&dlg, wxID_ANY);
-    region->Append(_L("Global"));
-    region->Append(_L("Mainland China"));
-    region->SetSelection(CC::SessionStore::get().region == CC::Region::China ? 1 : 0);
-    grid->Add(region, 1, wxEXPAND);
-    grid->Add(new wxStaticText(&dlg, wxID_ANY, _L("Email")), 0, wxALIGN_CENTER_VERTICAL);
-    auto* account = new wxTextCtrl(&dlg, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(dlg.FromDIP(300), -1));
-    grid->Add(account, 1, wxEXPAND);
-    grid->Add(new wxStaticText(&dlg, wxID_ANY, _L("Password")), 0, wxALIGN_CENTER_VERTICAL);
-    auto* password = new wxTextCtrl(&dlg, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxTE_PASSWORD);
-    grid->Add(password, 1, wxEXPAND);
-    s->Add(grid, 0, wxEXPAND | wxALL, dlg.FromDIP(14));
-    auto* error = new wxStaticText(&dlg, wxID_ANY, wxEmptyString);
-    error->SetForegroundColour(wxColour("#FF4D4F"));
-    s->Add(error, 0, wxLEFT | wxRIGHT, dlg.FromDIP(14));
-    s->Add(dlg.CreateStdDialogButtonSizer(wxOK | wxCANCEL), 0, wxEXPAND | wxALL, dlg.FromDIP(14));
-    dlg.SetSizerAndFit(s);
-    dlg.CentreOnParent();
-    bool ok = false;
-    dlg.Bind(wxEVT_BUTTON, [&](wxCommandEvent& e) {
-        if (e.GetId() != wxID_OK) {
-            e.Skip();
-            return;
-        }
-        CC::Session  session;
-        std::string  err;
-        const std::string user = account->GetValue().Trim().Trim(false).ToUTF8().data();
-        const std::string pass = password->GetValue().ToUTF8().data();
-        const CC::Region  where = region->GetSelection() == 1 ? CC::Region::China : CC::Region::Global;
-        int               code  = -1;
-        // An account with an @ is an e-mail (type 2); otherwise a phone number with country code (type 1).
-        run_busy(&dlg, _L("Sign in to Creality Cloud"), _L("Signing in…"), [&] {
-            code = CC::Client::login(where, user.find('@') != std::string::npos ? 2 : 1, user, pass, session, err);
-        });
-        if (code != CC::CODE_OK || !session.valid()) {
-            error->SetLabel(err.empty() ? _L("Sign-in failed. Check the account and password.") : wxString::FromUTF8(err));
-            dlg.Layout();
-            dlg.Fit();
-            return;
-        }
-        CC::SessionStore::set(session);
-        ok = true;
-        dlg.EndModal(wxID_OK);
-    });
-    dlg.ShowModal();
-    return ok;
-}
-
 std::vector<SendSlot> parse_cfs_boxes(const nlohmann::json& resp, std::vector<std::tuple<std::string, std::string, int, int>>* raw)
 {
     std::vector<SendSlot> out;
@@ -615,7 +558,7 @@ public:
     bool     needs_sign_in() const override { return true; }
     bool     signed_in() const override { return CrealityCloud::SessionStore::get().valid(); }
     bool     has_local_printers() const override { return m_has_lan; }
-    bool     sign_in(wxWindow* parent) override { return ask_creality_login(parent); }
+    bool     sign_in(wxWindow* parent) override { return CrealityLoginDialog::sign_in(parent); }
     void     sign_out() override { CrealityCloud::SessionStore::clear(); }
     wxString account_label() const override
     {

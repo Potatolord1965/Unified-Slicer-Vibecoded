@@ -265,6 +265,7 @@ src/slic3r/GUI/BonjourDialog.cpp
 src/slic3r/GUI/calib_dlg.cpp
 src/slic3r/GUI/PrintHostDialogs.cpp
 src/slic3r/GUI/ElegooCloudMonitor.cpp
+src/slic3r/GUI/CrealityLoginDialog.cpp
 src/slic3r/GUI/ElegooLoginDialog.cpp
 src/slic3r/GUI/ElegooPrintSendDialog.cpp
 src/slic3r/GUI/VendorSendBackends.cpp
@@ -312,7 +313,6 @@ src/slic3r/Utils/MarkforgedEiger.cpp
 src/slic3r/Utils/CrealityPrint.cpp
 src/slic3r/Utils/CloudServiceStatus.cpp
 src/slic3r/Utils/CrealityCloudPrinterAgent.cpp
-src/slic3r/Utils/CrealityCloudServiceAgent.cpp
 src/slic3r/Utils/SnapmakerCloudPrinterAgent.cpp
 src/slic3r/Utils/SnapmakerCloudServiceAgent.cpp
 src/slic3r/Utils/PrintHost.cpp

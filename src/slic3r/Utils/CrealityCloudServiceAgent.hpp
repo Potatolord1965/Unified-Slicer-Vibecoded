@@ -16,8 +16,7 @@ namespace Slic3r {
 // The Creality Cloud account, kept separate from the Orca, Bambu and Elegoo accounts.
 //
 // It only signs in and out: the session lives in CrealityCloud::SessionStore, where every
-// CrealityCloudPrinterAgent reads it. Sign-in goes through the shared login dialog, which loads the
-// bundled resources/web/creality/login.html and hands its "user_login" message to change_user().
+// CrealityCloudPrinterAgent reads it. CrealityLoginDialog signs in and stores the session there itself.
 // Settings sync, model mall, tracking and the other Bambu-shaped services are not offered.
 class CrealityCloudServiceAgent : public ICloudServiceAgent
 {
@@ -33,7 +32,7 @@ public:
     int set_country_code(std::string) override { return BAMBU_NETWORK_SUCCESS; }
     int start() override { return BAMBU_NETWORK_SUCCESS; }
 
-    int         change_user(std::string user_info) override;
+    int         change_user(std::string) override { return BAMBU_NETWORK_ERR_INVALID_HANDLE; }
     bool        is_user_login() override;
     int         user_logout(bool request = false) override;
     std::string get_user_id() override;
@@ -50,7 +49,8 @@ public:
     bool        ensure_token_fresh(const std::string& reason) override;
 
     std::string get_cloud_service_host() override;
-    std::string get_cloud_login_url(const std::string& language = "") override;
+    // No page for the shared login dialog: GUI_App::ShowUserLogin opens CrealityLoginDialog instead.
+    std::string get_cloud_login_url(const std::string& = "") override { return {}; }
     int         connect_server() override { return BAMBU_NETWORK_SUCCESS; }
     bool        is_server_connected() override { return is_user_login(); }
     int         refresh_connection() override { return BAMBU_NETWORK_SUCCESS; }
@@ -124,15 +124,9 @@ public:
     int set_get_country_code_fn(GetCountryCodeFn) override { return BAMBU_NETWORK_SUCCESS; }
     int set_queue_on_main_fn(QueueOnMainFn fn) override;
 
-    // Error text of the last failed sign-in, for the caller to show.
-    std::string last_error() const;
-
 private:
-    void report_login_failure(const std::string& error);
-
     mutable std::mutex     m_mutex;
     std::string            m_log_dir;
-    std::string            m_last_error;
     AppOnServerConnectedFn m_on_server_connected;
     AppOnHttpErrorFn       m_on_http_error;
     QueueOnMainFn          m_queue_on_main;

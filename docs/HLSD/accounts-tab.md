@@ -93,11 +93,13 @@ by its own name when it has one.
 **Add account** sets the active account aside, runs the sign-in, and goes back to it when the
 sign-in is cancelled. Two things make that sign-in a new account rather than the one set aside:
 
-- The sign-in pages (Bambu Lab's and Creality's `ZUserLogin`, Elegoo's `ElegooLoginDialog`) keep a
+- The sign-in pages (Bambu Lab's `ZUserLogin`, Elegoo's `ElegooLoginDialog`) keep a
   web session in the web view's cookies, which would sign the account in use straight back in. While
   `CloudAccountSet::adding()` they load through `WebView::LoadUrlSignedOut`, which clears the web
   views' cookies and site storage first. That data is shared by all of the app's web views, so
   sites that keep their own web sign-in (Thingiverse, Snapmaker Space) are signed out of too.
+  Creality's sign-in runs in the user's own browser, which the app can't clear: its window tells the
+  user to choose another account there (see [creality-cloud.md](creality-cloud.md#sign-in)).
 - `ZUserLogin` closes before it reports the sign-in, in an event queued behind it. So `add()`
   decides whether the sign-in was cancelled, and saves the new account, in a call queued after the
   sign-in window closes, and the provider notifies its listeners then.

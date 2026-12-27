@@ -1,4 +1,5 @@
 #include "CloudProvider.hpp"
+#include "CrealityLoginDialog.hpp"
 #include "ExportPresetBundleDialog.hpp"
 #include "ICloudServiceAgent.hpp"
 #include "IPrinterAgent.hpp"
@@ -5504,6 +5505,11 @@ void GUI_App::ShowUserLogin(bool show, const std::string& provider)
 {
     // Show user Login Dialog for specified cloud
     if (show) {
+        if (provider == CREALITY_CLOUD_PROVIDER) {
+            if (CrealityLoginDialog::sign_in(mainframe))
+                request_user_login(1, provider);
+            return;
+        }
         if (!prepare_sign_in(mainframe, provider))
             return;
         try {

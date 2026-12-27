@@ -501,6 +501,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/PrimitiveSizeDialog.hpp
     GUI/PrinterCloudAuthDialog.cpp
     GUI/PrinterCloudAuthDialog.hpp
+    GUI/CrealityLoginDialog.cpp
+    GUI/CrealityLoginDialog.hpp
     GUI/ElegooLoginDialog.cpp
     GUI/ElegooLoginDialog.hpp
     GUI/ElegooCloudMonitor.cpp
