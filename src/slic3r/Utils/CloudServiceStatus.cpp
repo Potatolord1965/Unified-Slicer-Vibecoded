@@ -76,9 +76,7 @@ bool is_off(const std::string& service_id)
 std::string off_message(const std::string& service_name)
 {
     // TRN %1% is a printer service, e.g. "Creality".
-    return GUI::format(
-        _u8L("%1% cloud features are turned off in this version of Unified Slicer. Check for updates, or print over the local network."),
-        service_name);
+    return GUI::format(_u8L("%1% cloud features are turned off in this version of Unified Slicer. Check for updates."), service_name);
 }
 
 void fetch(const std::string& current_version, std::function<void(std::set<std::string>)> done)
