@@ -58,12 +58,12 @@ class TransitionNotifier(private val context: Context, private val settings: Set
             if (p.alert != oldAlert) {
                 if (p.alert != null) edit.putString(ALERT_PREFIX + p.key, p.alert) else edit.remove(ALERT_PREFIX + p.key)
                 // Only a new error is announced; one already showing at the first check is not.
-                if (p.alert != null && prefs.contains(p.key)) announce(p, AlertKind.ERROR, "Printer reported a problem", p.alert)
+                if (p.alert != null && prefs.contains(STATE_PREFIX + p.key)) announce(p, AlertKind.ERROR, "Printer reported a problem", p.alert)
             }
-            val old = prefs.getString(p.key, null)?.let { runCatching { PrinterState.valueOf(it) }.getOrNull() }
+            val old = prefs.getString(STATE_PREFIX + p.key, null)?.let { runCatching { PrinterState.valueOf(it) }.getOrNull() }
             // A printer that drops off-line keeps its last real state, so coming back does not re-notify.
             if (p.state == PrinterState.OFFLINE || p.state == PrinterState.UNKNOWN) continue
-            edit.putString(p.key, p.state.name)
+            edit.putString(STATE_PREFIX + p.key, p.state.name)
             if (old != null && old != p.state) transition(old, p)?.let { (kind, title) -> announce(p, kind, title, null) }
         }
         edit.apply()
@@ -97,10 +97,13 @@ class TransitionNotifier(private val context: Context, private val settings: Set
         NotificationManagerCompat.from(context).notify(p.key.hashCode(), n)
     }
 
-    /** One ongoing notification per running print; removed once the print ends. */
+    /**
+     * One ongoing notification per print that is running or paused; removed once it ends. Not for
+     * a printer that is only heating, homing or starting up, which some printers report while idle.
+     */
     private fun progress(snapshot: HubSnapshot) {
         val nm = NotificationManagerCompat.from(context)
-        val wanted = if (canNotify() && settings.liveProgress.value) snapshot.printers.filter { it.state.active } else emptyList()
+        val wanted = if (canNotify() && settings.liveProgress.value) snapshot.printers.filter { it.state == PrinterState.PRINTING || it.state == PrinterState.PAUSED } else emptyList()
         val updated = android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(snapshot.at))
         wanted.forEach { p -> nm.notify(TAG_PROGRESS, p.key.hashCode(), progressNotification(p, updated)) }
         val shown = prefs.getStringSet(SHOWN_PROGRESS, emptySet()).orEmpty()
@@ -134,6 +137,7 @@ class TransitionNotifier(private val context: Context, private val settings: Set
                 .setContentIntent(openPrinter(p))
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
+                .setTimeoutAfter(STALE_AFTER_MS)
                 .setCategory(Notification.CATEGORY_PROGRESS)
                 .setStyle(style)
                 .setShortCriticalText("$pct%")
@@ -151,6 +155,7 @@ class TransitionNotifier(private val context: Context, private val settings: Set
             .setProgress(100, pct, false)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setTimeoutAfter(STALE_AFTER_MS)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .addAction(R.drawable.ic_refresh, "Refresh", refresh)
             .build()
@@ -173,6 +178,17 @@ class TransitionNotifier(private val context: Context, private val settings: Set
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
 
     private companion object {
+        /**
+         * Last state per printer. Renamed from the bare printer key when Bambu cloud printers
+         * stopped reading as printing before their first report, so states saved by that bug
+         * can't announce one more "finished".
+         */
+        const val STATE_PREFIX = "state:"
+        /**
+         * An ongoing notification that no check has renewed for this long goes away on its own,
+         * so it can't outlive the print (background checks run every 15 minutes).
+         */
+        const val STALE_AFTER_MS = 40 * 60 * 1000L
         const val CHANNEL = "print_status"
         const val CHANNEL_PROBLEM = "print_problems"
         const val CHANNEL_PROGRESS = "print_progress"

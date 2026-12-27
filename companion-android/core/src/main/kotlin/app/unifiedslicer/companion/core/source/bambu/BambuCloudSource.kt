@@ -34,7 +34,7 @@ class BambuCloudSource(account: BambuAccount, private val ctx: SourceContext) : 
     override var account: BambuAccount = account
         private set
 
-    private data class Device(val id: String, val name: String, val model: String, val online: Boolean, val printStatus: String?)
+    private data class Device(val id: String, val name: String, val model: String, val online: Boolean)
 
     private var devices: List<Device> = emptyList()
     private var devicesAt = 0L
@@ -56,8 +56,10 @@ class BambuCloudSource(account: BambuAccount, private val ctx: SourceContext) : 
                 report != null -> BambuReport.toStatus(account.id, d.id, d.name, d.model, VIA, report.first, report.second)
                 else -> PrinterStatus(
                     account.id, d.id, d.name, d.model, Brand.BAMBU, VIA,
-                    // Until the printer's first report: the device list only tells a running task apart.
-                    if (d.printStatus == "ACTIVE") PrinterState.PRINTING else PrinterState.UNKNOWN,
+                    // Until the printer's first report. The device list's print status says "ACTIVE" for a
+                    // printer that is online but idle too, so it can't tell a print apart: reading it as
+                    // printing made a long-finished print notify "finished" again at every check.
+                    PrinterState.UNKNOWN,
                 )
             }
         }
@@ -108,7 +110,6 @@ class BambuCloudSource(account: BambuAccount, private val ctx: SourceContext) : 
                 name = d.str("name") ?: id,
                 model = d.str("dev_product_name") ?: d.str("dev_model_name").orEmpty(),
                 online = d.bool("online") ?: true,
-                printStatus = d.str("print_status"),
             )
         }
     }

@@ -2,7 +2,6 @@ package app.unifiedslicer.companion.ui
 
 import android.content.Context
 import android.content.Intent
-import android.provider.DocumentsContract
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,32 +47,48 @@ enum class ModelSite(val title: String, val subtitle: String, val url: String, v
     CREALITY("Creality Cloud", "Download a sliced file to print it", "https://www.crealitycloud.com/", Brand.CREALITY),
 }
 
-/** Providers that are part of Android itself rather than a cloud drive. */
-private val SYSTEM_PROVIDERS = setOf(
-    "com.android.externalstorage.documents", "com.android.providers.downloads.documents",
-    "com.android.providers.media.documents", "com.android.providers.media.photopicker",
+/** Cloud storage apps whose own file chooser other apps can open directly. */
+private val CLOUD_APPS = listOf(
+    "com.google.android.apps.docs", // Google Drive
+    "com.microsoft.skydrive", // OneDrive
+    "com.dropbox.android",
+    "com.box.android",
+    "mega.privacy.android.app",
+    "com.pcloud.pcloud",
+    "me.proton.android.drive",
+    "com.nextcloud.client",
 )
 
+/** A cloud storage app on the phone that can hand the app a file: its name and package. */
+data class CloudApp(val name: String, val packageName: String)
+
+/** The chooser intent for [packageName]: that app's own "pick a file" screen. */
+fun cloudPickIntent(packageName: String): Intent =
+    Intent(Intent.ACTION_GET_CONTENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE).setPackage(packageName)
+
 /**
- * Cloud drives installed on the phone that offer their files to other apps (Google Drive,
- * OneDrive, Dropbox, …), by name. Any of them can be opened from Android's file picker.
+ * The cloud storage apps installed here that answer a file request themselves, so a chip opens
+ * that app straight away. Others (and anything that is not storage) are left to Choose file.
  */
-fun installedCloudDrives(context: Context): List<String> = runCatching {
-    context.packageManager.queryIntentContentProviders(Intent(DocumentsContract.PROVIDER_INTERFACE), 0)
-        .mapNotNull { info ->
-            val p = info.providerInfo ?: return@mapNotNull null
-            if (p.authority in SYSTEM_PROVIDERS || p.packageName == context.packageName) return@mapNotNull null
-            p.loadLabel(context.packageManager)?.toString()?.takeIf { it.isNotBlank() }
-        }
-        .distinct()
-        .sorted()
-}.getOrDefault(emptyList())
+fun installedCloudApps(context: Context): List<CloudApp> = CLOUD_APPS.mapNotNull { pkg ->
+    runCatching {
+        val pm = context.packageManager
+        if (pm.queryIntentActivities(cloudPickIntent(pkg), 0).isEmpty()) return@runCatching null
+        CloudApp(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString(), pkg)
+    }.getOrNull()
+}
 
 @Composable
-fun DiscoverScreen(send: SendState?, onOpenSite: (ModelSite) -> Unit, onPickFile: () -> Unit, onShowSend: () -> Unit) {
+fun DiscoverScreen(
+    send: SendState?,
+    onOpenSite: (ModelSite) -> Unit,
+    onPickFile: () -> Unit,
+    onPickFrom: (CloudApp) -> Unit,
+    onShowSend: () -> Unit,
+) {
     val studio = LocalStudio.current
     val context = LocalContext.current
-    val drives = remember { installedCloudDrives(context) }
+    val drives = remember { installedCloudApps(context) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         Text("Discover", Modifier.padding(top = 16.dp, bottom = 12.dp), style = MaterialTheme.typography.headlineMedium)
         if (send != null) {
@@ -105,16 +120,15 @@ fun DiscoverScreen(send: SendState?, onOpenSite: (ModelSite) -> Unit, onPickFile
                 if (drives.isNotEmpty()) {
                     Text("Or import from", style = MaterialTheme.typography.bodySmall, color = studio.muted)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        drives.forEach { name ->
+                        drives.forEach { app ->
                             val shape = RoundedCornerShape(50)
                             Box(
                                 Modifier.heightIn(min = 36.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                     .border(1.dp, studio.hairline, shape)
-                                    // Android's picker lists every drive; pick the file there.
-                                    .clickable(role = Role.Button, onClickLabel = "Choose a file from $name", onClick = onPickFile)
+                                    .clickable(role = Role.Button, onClickLabel = "Choose a file from ${app.name}") { onPickFrom(app) }
                                     .padding(horizontal = 12.dp),
                                 contentAlignment = Alignment.Center,
-                            ) { Text(name, style = MaterialTheme.typography.labelMedium) }
+                            ) { Text(app.name, style = MaterialTheme.typography.labelMedium) }
                         }
                     }
                 }

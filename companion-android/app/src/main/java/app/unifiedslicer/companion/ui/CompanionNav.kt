@@ -63,10 +63,9 @@ import app.unifiedslicer.companion.ui.add.CrealityLoginScreen
 import app.unifiedslicer.companion.ui.add.ElegooLoginScreen
 import app.unifiedslicer.companion.ui.add.LanPrinterScreen
 import app.unifiedslicer.companion.ui.add.MarkforgedScreen
+import app.unifiedslicer.companion.ui.add.ScanScreen
 import app.unifiedslicer.companion.ui.theme.color
 import app.unifiedslicer.companion.widget.PrinterWidget
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -126,16 +125,19 @@ fun CompanionNav(
         nav.navigate("send") { launchSingleTop = true }
     }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            try {
-                val job = withContext(Dispatchers.IO) { PrintFiles.import(app, uri) }
-                if (PrintFiles.isPrinterReady(job.name)) offer(job)
-                else pickError = "${job.name} is not a sliced file. Pick G-code or a sliced 3MF made for your printer."
-            } catch (e: Exception) {
-                pickError = e.message ?: "Could not read the file"
-            }
+    fun importFile(uri: Uri) = scope.launch {
+        try {
+            val job = withContext(Dispatchers.IO) { PrintFiles.import(app, uri) }
+            if (PrintFiles.isPrinterReady(job.name)) offer(job)
+            else pickError = "${job.name} is not a sliced file. Pick G-code, a sliced 3MF, or a resin file (.goo, .ctb) made for your printer."
+        } catch (e: Exception) {
+            pickError = e.message ?: "Could not read the file"
         }
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(::importFile) }
+    // A cloud app's own chooser (Google Drive, OneDrive, ...), opened from Discover.
+    val cloudPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        r.data?.data?.let(::importFile)
     }
     pickError?.let { msg ->
         AlertDialog(
@@ -145,16 +147,8 @@ fun CompanionNav(
         )
     }
 
-    // A Unified Slicer sign-in QR code: scanned here, or opened from the phone's own camera app.
-    val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
-        result.contents?.let { nav.navigate("signin?code=" + Uri.encode(it)) { launchSingleTop = true } }
-    }
-    fun scan() = scanner.launch(
-        ScanOptions()
-            .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-            .setPrompt("In Unified Slicer: Accounts > Sign in on phone. Same Wi-Fi; the code lasts 3 minutes.")
-            .setBeepEnabled(false),
-    )
+    // A Unified Slicer sign-in QR code: scanned on the Scan code screen, or opened from the phone's own camera app.
+    fun scan() = nav.navigate("scan") { launchSingleTop = true }
     LaunchedEffect(openSignIn) {
         if (openSignIn != null) {
             nav.navigate("signin?code=" + Uri.encode(openSignIn) + "&ask=true") { launchSingleTop = true }
@@ -208,6 +202,10 @@ fun CompanionNav(
                         send,
                         onOpenSite = { nav.navigate("site/${it.name}") },
                         onPickFile = { picker.launch(arrayOf("*/*")) },
+                        onPickFrom = { c ->
+                            runCatching { cloudPicker.launch(cloudPickIntent(c.packageName)) }
+                                .onFailure { pickError = "Couldn't open ${c.name}. Use Choose file instead." }
+                        },
                         onShowSend = { nav.navigate("send") { launchSingleTop = true } },
                     )
                     Tab.YOU -> YouScreen(
@@ -270,6 +268,14 @@ fun CompanionNav(
                 },
             )
         }
+        composable("scan") {
+            ScanScreen(
+                onCode = { code ->
+                    nav.navigate("signin?code=" + Uri.encode(code)) { popUpTo("scan") { inclusive = true } }
+                },
+                onClose = { nav.popBackStack() },
+            )
+        }
         composable("add") { AddScreen(onBack = { nav.popBackStack() }, onPick = { nav.navigate("add/$it") }, onScan = { scan() }) }
         composable(
             "signin?code={code}&ask={ask}",
@@ -284,7 +290,7 @@ fun CompanionNav(
                 http = app.http,
                 saved = accounts,
                 onBack = { nav.popBackStack() },
-                onScanAgain = { nav.popBackStack(); scan() },
+                onScanAgain = { nav.navigate("scan") { popUpTo("home") } },
                 onImport = { incoming ->
                     mergeAccounts(app.accounts.accounts.value, incoming).forEach { app.accounts.add(it) }
                     app.printers.refreshAsync()

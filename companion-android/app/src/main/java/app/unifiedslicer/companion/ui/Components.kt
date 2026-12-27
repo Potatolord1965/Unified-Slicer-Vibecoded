@@ -174,23 +174,26 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun PillTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val studio = LocalStudio.current
+    // Up to four tabs share the bar evenly; more scroll sideways.
+    val fill = labels.size <= 4
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(studio.panel).padding(3.dp)
-            .horizontalScroll(rememberScrollState()),
+            .let { if (fill) it else it.horizontalScroll(rememberScrollState()) },
     ) {
         labels.forEachIndexed { i, label ->
             val on = i == selected
             Box(
-                Modifier.heightIn(min = 38.dp).clip(RoundedCornerShape(50))
+                Modifier.let { if (fill) it.weight(1f) else it }.heightIn(min = 38.dp).clip(RoundedCornerShape(50))
                     .background(if (on) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
                     .clickable(role = Role.Tab) { onSelect(i) }
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = if (fill) 4.dp else 16.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     label,
                     style = MaterialTheme.typography.labelLarge,
                     color = if (on) MaterialTheme.colorScheme.onSurface else studio.muted,
+                    maxLines = 1,
                 )
             }
         }

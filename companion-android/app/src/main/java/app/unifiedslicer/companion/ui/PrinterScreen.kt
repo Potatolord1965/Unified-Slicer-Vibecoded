@@ -1,5 +1,7 @@
 package app.unifiedslicer.companion.ui
 
+import kotlin.math.roundToInt
+import app.unifiedslicer.companion.core.model.Temperature
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -151,9 +153,9 @@ private fun Overview(p: PrinterStatus) {
     p.alert?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = studio.bad) }
     Spacer(Modifier.height(12.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        TempTile("Nozzle", formatTemp(p.nozzle), Modifier.weight(1f))
-        TempTile("Bed", formatTemp(p.bed), Modifier.weight(1f))
-        if (p.chamber != null) TempTile("Chamber", formatTemp(p.chamber), Modifier.weight(1f))
+        TempTile("Nozzle", p.nozzle, Modifier.weight(1f))
+        TempTile("Bed", p.bed, Modifier.weight(1f))
+        if (p.chamber != null) TempTile("Chamber", p.chamber, Modifier.weight(1f))
     }
     Spacer(Modifier.height(10.dp))
     Panel(Modifier.fillMaxWidth()) {
@@ -168,12 +170,17 @@ private fun Overview(p: PrinterStatus) {
 }
 
 @Composable
-private fun TempTile(label: String, value: String, modifier: Modifier) {
+private fun TempTile(label: String, t: Temperature?, modifier: Modifier) {
     Panel(modifier) {
         Column(Modifier.padding(14.dp)) {
             Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = LocalStudio.current.muted)
             Spacer(Modifier.height(4.dp))
-            Text(value, style = MaterialTheme.typography.titleMedium.merge(NumberStyle), maxLines = 1)
+            Text(t?.let { "${it.current.roundToInt()}°" } ?: "–", style = MaterialTheme.typography.titleMedium.merge(NumberStyle), maxLines = 1)
+            // The target goes on its own line so a narrow tile never cuts it off.
+            Text(
+                t?.target?.let { "Target ${it.roundToInt()}°" } ?: "Off",
+                style = MaterialTheme.typography.bodySmall, color = LocalStudio.current.muted, maxLines = 1,
+            )
         }
     }
 }

@@ -208,6 +208,7 @@ fun LanPrinterScreen(kind: LanKind, existing: LanPrinter?, onBack: () -> Unit, o
             when (kind) {
                 LanKind.BAMBU -> "Turn on LAN mode (or LAN only liveview) on the printer. The IP address, access code and serial number are in the printer's network settings."
                 LanKind.ELEGOO_CC2 -> "The IP address and access code are in the printer's Settings > Network. The default code is 123456."
+                LanKind.ELEGOO_SDCP -> "For the Centauri Carbon, Saturn 4, Mars 5 and Jupiter. The IP address is in the printer's network settings; no code is needed. The Saturn 3 Ultra and Mars 4 Ultra aren't supported yet."
                 LanKind.MOONRAKER -> "Moonraker's address, e.g. 192.168.1.20 or 192.168.1.20:7125. An API key is only needed if Moonraker requires one."
                 LanKind.OCTOPRINT -> "OctoPrint's address, e.g. octopi.local. Create an API key in OctoPrint under Settings > Application Keys."
                 LanKind.PRUSALINK -> "The printer's IP address and the PrusaLink API key from the printer's network settings."

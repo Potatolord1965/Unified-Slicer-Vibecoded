@@ -28,6 +28,11 @@ object ElegooStatus {
     )
     private val PREPARING = setOf(1041, 1045, 1096, 1405, 1906, 2801, 2802, 2901, 2902, 1081, 1082, 1086)
 
+    /** Says what the printer reported when the app can't map it, so it can be added. */
+    fun unknownStage(status: Int?, sub: Int?): String =
+        if (status == null) "The printer hasn't reported its status yet"
+        else "Unrecognized printer status (code $status" + (sub?.let { ", $it" } ?: "") + ")"
+
     fun state(status: Int?, sub: Int?): PrinterState = when (status) {
         2 -> when (sub) {
             2501, 2502, 2505 -> PrinterState.PAUSED
@@ -96,7 +101,11 @@ object ElegooStatus {
             brand = Brand.ELEGOO,
             via = via,
             state = state,
-            stage = sub?.let { SUB_STATUS[it] }?.takeIf { state.active },
+            stage = when {
+                state == PrinterState.UNKNOWN -> unknownStage(ms.int("status"), sub)
+                state.active -> sub?.let { SUB_STATUS[it] }
+                else -> null
+            },
             progress = ms.int("progress")?.takeIf { printing },
             remainingSeconds = ps.long("remaining_time_sec")?.takeIf { state.active && it > 0 },
             layer = ps.int("current_layer")?.takeIf { printing },
