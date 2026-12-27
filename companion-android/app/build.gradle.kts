@@ -14,10 +14,13 @@ android {
         applicationId = "app.unifiedslicer.monitor"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
+        // CI numbers each build (100 + run number) so every published APK is newer than the last;
+        // the in-app updater compares this number with the release's version.json.
+        versionCode = System.getenv("COMPANION_BUILD_NUMBER")?.toIntOrNull()?.let { 100 + it } ?: 7
         versionName = "2.0.0"
         // The Elegoo messaging SDK ships native code; phones are ARM.
         ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a") }
+        buildConfigField("boolean", "UPDATES", "false")
     }
 
     // Release signing key comes from the environment (CI secrets), never from the repository:
@@ -42,6 +45,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Only builds signed with the release key can install the published updates.
+            buildConfigField("boolean", "UPDATES", (releaseKeystore != null).toString())
             signingConfig = if (releaseKeystore != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
@@ -51,7 +56,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/versions/9/previous-compilation-data.bin")

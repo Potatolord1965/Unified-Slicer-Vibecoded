@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
@@ -29,6 +30,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -179,16 +181,19 @@ fun CompanionNav(
         composable("home") {
             HomeScaffold(tab, onTab = { tabIndex = it.ordinal }) {
                 when (tab) {
-                    Tab.PRINTERS -> PrintersScreen(
-                        accounts, snapshot, refreshing, pinned,
-                        alertCount = alerts.count { it.visible(System.currentTimeMillis()) },
-                        onRefresh = { app.printers.refreshAsync() },
-                        onOpen = ::openPrinterPage,
-                        onTogglePin = ::togglePin,
-                        onAdd = { nav.navigate("add") },
-                        onAlerts = { nav.navigate("alerts") },
-                        onAccounts = { tabIndex = Tab.YOU.ordinal },
-                    )
+                    Tab.PRINTERS -> Column {
+                        UpdateBanner(app.updater, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp))
+                        PrintersScreen(
+                            accounts, snapshot, refreshing, pinned,
+                            alertCount = alerts.count { it.visible(System.currentTimeMillis()) },
+                            onRefresh = { app.printers.refreshAsync() },
+                            onOpen = ::openPrinterPage,
+                            onTogglePin = ::togglePin,
+                            onAdd = { nav.navigate("add") },
+                            onAlerts = { nav.navigate("alerts") },
+                            onAccounts = { tabIndex = Tab.YOU.ordinal },
+                        )
+                    }
                     Tab.JOBS -> {
                         val printers = snapshot?.printers.orEmpty()
                         val byId = accounts.associateBy { it.id }
@@ -206,7 +211,7 @@ fun CompanionNav(
                         onShowSend = { nav.navigate("send") { launchSingleTop = true } },
                     )
                     Tab.YOU -> YouScreen(
-                        accounts, snapshot, app.settings, appVersion(app),
+                        accounts, snapshot, app.settings, app.updater, appVersion(app),
                         onScan = { scan() },
                         onAdd = { nav.navigate("add") },
                         onEdit = { nav.navigate(editRoute(it)) },

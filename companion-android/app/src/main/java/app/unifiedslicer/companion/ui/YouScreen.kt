@@ -49,6 +49,7 @@ import app.unifiedslicer.companion.core.model.Account
 import app.unifiedslicer.companion.core.model.LanPrinter
 import app.unifiedslicer.companion.data.Settings
 import app.unifiedslicer.companion.data.ThemeMode
+import app.unifiedslicer.companion.update.Updater
 import app.unifiedslicer.companion.ui.theme.LocalStudio
 import app.unifiedslicer.companion.ui.theme.color
 
@@ -58,6 +59,7 @@ fun YouScreen(
     accounts: List<Account>,
     snapshot: HubSnapshot?,
     settings: Settings,
+    updater: Updater,
     version: String,
     onScan: () -> Unit,
     onAdd: () -> Unit,
@@ -111,6 +113,7 @@ fun YouScreen(
             Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = studio.muted,
         )
 
+        UpdateSection(updater, version)
         SettingsSection(settings, version, onBackgroundChanged)
         Spacer(Modifier.height(24.dp))
     }
