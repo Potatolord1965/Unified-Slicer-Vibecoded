@@ -37,5 +37,5 @@ object PrintFiles {
     }
 
     /** Sliced files a printer can run as they are. */
-    fun isPrinterReady(name: String) = listOf(".gcode", ".gco", ".g", ".bgcode", ".3mf").any { name.endsWith(it, ignoreCase = true) }
+    fun isPrinterReady(name: String) = listOf(".gcode", ".gco", ".g", ".bgcode", ".3mf", ".goo", ".ctb").any { name.endsWith(it, ignoreCase = true) }
 }

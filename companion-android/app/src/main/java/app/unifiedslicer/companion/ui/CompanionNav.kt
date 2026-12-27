@@ -129,7 +129,7 @@ fun CompanionNav(
         try {
             val job = withContext(Dispatchers.IO) { PrintFiles.import(app, uri) }
             if (PrintFiles.isPrinterReady(job.name)) offer(job)
-            else pickError = "${job.name} is not a sliced file. Pick G-code or a sliced 3MF made for your printer."
+            else pickError = "${job.name} is not a sliced file. Pick G-code, a sliced 3MF, or a resin file (.goo, .ctb) made for your printer."
         } catch (e: Exception) {
             pickError = e.message ?: "Could not read the file"
         }

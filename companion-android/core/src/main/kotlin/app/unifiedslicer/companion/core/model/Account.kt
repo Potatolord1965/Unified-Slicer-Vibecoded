@@ -71,6 +71,8 @@ data class MarkforgedAccount(
 enum class LanKind(val label: String, val brand: Brand, val secretLabel: String?, val needsSerial: Boolean = false) {
     BAMBU("Bambu Lab (LAN mode)", Brand.BAMBU, "Access code", needsSerial = true),
     ELEGOO_CC2("Elegoo Centauri Carbon 2", Brand.ELEGOO, "Access code"),
+    /** Elegoo printers on SDCP 3.0: Centauri Carbon, Saturn 4, Mars 5, Jupiter. */
+    ELEGOO_SDCP("Elegoo Centauri Carbon, Saturn, Mars or Jupiter", Brand.ELEGOO, null),
     MOONRAKER("Klipper / Moonraker", Brand.KLIPPER, "API key (optional)"),
     OCTOPRINT("OctoPrint", Brand.OCTOPRINT, "API key"),
     PRUSALINK("PrusaLink", Brand.PRUSA, "API key"),

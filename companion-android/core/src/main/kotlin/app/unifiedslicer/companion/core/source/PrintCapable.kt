@@ -30,6 +30,8 @@ fun printableBy(account: Account, fileName: String): Boolean = when (account) {
     is CrealityAccount -> hasExtension(fileName, ".gcode")
     is LanPrinter -> when (account.kind) {
         LanKind.ELEGOO_CC2 -> hasExtension(fileName, ".gcode")
+        // G-code for the Centauri Carbon; .goo and .ctb for the resin printers.
+        LanKind.ELEGOO_SDCP -> hasExtension(fileName, ".gcode", ".goo", ".ctb")
         LanKind.MOONRAKER, LanKind.OCTOPRINT -> hasExtension(fileName, ".gcode", ".gco", ".g")
         LanKind.PRUSALINK -> hasExtension(fileName, ".gcode", ".bgcode")
         // LAN-mode sends need Bambu's developer mode and FTPS; not supported.

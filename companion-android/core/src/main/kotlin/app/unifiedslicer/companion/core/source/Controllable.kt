@@ -77,7 +77,7 @@ fun controlsFor(account: Account): Set<Control> = when (account) {
         LanKind.BAMBU -> GCODE + Control.LIGHT + Control.SPEED
         LanKind.MOONRAKER, LanKind.OCTOPRINT -> GCODE
         LanKind.ELEGOO_CC2 -> FULL
-        LanKind.PRUSALINK -> JOB
+        LanKind.PRUSALINK, LanKind.ELEGOO_SDCP -> JOB
     }
 }
 

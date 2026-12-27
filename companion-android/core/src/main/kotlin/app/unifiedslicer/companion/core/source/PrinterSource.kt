@@ -13,6 +13,7 @@ import app.unifiedslicer.companion.core.source.bambu.BambuLanSource
 import app.unifiedslicer.companion.core.source.creality.CrealityCloudSource
 import app.unifiedslicer.companion.core.source.elegoo.ElegooCloudSource
 import app.unifiedslicer.companion.core.source.elegoo.ElegooLanSource
+import app.unifiedslicer.companion.core.source.elegoo.SdcpSource
 import app.unifiedslicer.companion.core.source.lan.MoonrakerSource
 import app.unifiedslicer.companion.core.source.lan.OctoPrintSource
 import app.unifiedslicer.companion.core.source.lan.PrusaLinkSource
@@ -53,6 +54,7 @@ fun createSource(account: Account, ctx: SourceContext): PrinterSource = when (ac
     is LanPrinter -> when (account.kind) {
         LanKind.BAMBU -> BambuLanSource(account)
         LanKind.ELEGOO_CC2 -> ElegooLanSource(account, ctx)
+        LanKind.ELEGOO_SDCP -> SdcpSource(account, ctx)
         LanKind.MOONRAKER -> MoonrakerSource(account, ctx)
         LanKind.OCTOPRINT -> OctoPrintSource(account, ctx)
         LanKind.PRUSALINK -> PrusaLinkSource(account, ctx)
