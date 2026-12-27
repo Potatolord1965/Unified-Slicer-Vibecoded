@@ -24,11 +24,20 @@
 // cut-plane segment (root segments qualify). Their 2D slices are plate XY. Tilted objects neither
 // get clipped nor act as obstacles; their layers are not plate XY.
 
+#include "../ExPolygon.hpp"
+#include "../ExtrusionEntity.hpp"
+
 #include <functional>
 
 namespace Slic3r {
 
+class ExtrusionEntityCollection;
 class Print;
+
+// Cuts `area` out of the extrusions of `collection`, in place: a path, multipath or loop that crosses it is
+// replaced by the plain paths left outside it, and emptied collections are dropped. With `role` other than
+// erNone, only extrusions of that role are cut. Returns true when anything changed.
+bool clip_extrusions_out_of(ExtrusionEntityCollection &collection, const ExPolygons &area, ExtrusionRole role = erNone);
 
 // Returns the number of support layers whose extrusions the clip changed in this run.
 size_t clip_supports_to_neighbours(Print &print, const std::function<void()> &throw_if_canceled);

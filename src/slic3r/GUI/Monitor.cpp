@@ -198,7 +198,13 @@ void MonitorPanel::init_tabpanel()
     sizer_side_tools->Add(m_side_tools, 1, wxEXPAND, 0);
     m_tabpanel             = new Tabbook(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, sizer_side_tools, wxNB_LEFT | wxTAB_TRAVERSAL | wxNB_NOPAGETHEME);
     m_side_tools->set_table_panel(m_tabpanel);
-    m_tabpanel->SetBackgroundColour(wxColour("#FEFFFF"));
+    // This page sits in the Device tab beside the hub's own pages, so its tab strip and printer
+    // header use the page colour, not the side-bar colour (#FEFFFF), which is darker in dark mode.
+    const wxColour page_bg = StateColor::darkModeColorFor(wxColour("#FFFFFF"));
+    m_tabpanel->SetBackgroundColour(page_bg);
+    m_tabpanel->GetBtnsListCtrl()->SetButtonsBackground(wxColour("#FFFFFF"));
+    m_side_tools->SetBackgroundColour(page_bg);
+    m_side_tools->get_panel()->SetBackgroundColour(page_bg);
     m_tabpanel->Bind(wxEVT_BOOKCTRL_PAGE_CHANGED, [this](wxBookCtrlEvent& e) {
         auto page = m_tabpanel->GetCurrentPage();
         if (page == m_media_file_panel) {

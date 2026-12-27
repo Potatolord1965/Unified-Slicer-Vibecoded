@@ -36,8 +36,11 @@ left end; it and Help > Check for Updates open `UpdateScreen`, which shows the r
 download progress and the actions.
 
 With "Download updates automatically" on (`auto_install_updates`, default true) the package is
-downloaded in the background into `<data dir>/updates/` and installed when the app closes.
-"Restart and update" installs it at once and starts the app again.
+downloaded in the background into `<data dir>/updates/` and installed when the app closes. Closing
+the main window with an update waiting first asks "Update and relaunch", "Update and close" or
+"Cancel", so the user knows the update installs now and picks whether the app opens again. When the
+close can't be refused (Windows is shutting down) it installs without relaunching.
+"Update and relaunch" on the update screen installs it at once and starts the app again.
 
 ## Release assets
 
@@ -69,7 +72,12 @@ Several copies of the app can be open, and each starts a helper on exit. A named
 installs only once no other process runs the same executable (a process whose path it can't read
 counts), waiting up to 30 seconds for one that is still closing, because a running copy locks its
 files and `robocopy` would leave the install half-copied. If one is still open, the helper leaves
-the update to the last copy to close; after "Restart and update" it logs the failure and restarts.
+the update to the last copy to close; when asked to relaunch it logs the failure and restarts.
+
+While it works the helper shows a small window ("Updating Unified Slicer", with whether the app
+opens again), so the app doesn't simply vanish for the seconds the install takes. Its text is
+translated by the app before it exits. The window is optional: if WinForms can't load, the update
+goes ahead without it. The helper's waits poll instead of blocking, to keep the window painted.
 
 `apply_update.ps1` copies the package into a new folder inside the install folder and checks its
 hash there, so a program without the same rights can't change it between the check and the copy.
@@ -84,7 +92,7 @@ The helper then records `installed`, `failed <package>: <reason>` or, when UAC w
 restarts the app when asked. Because the helper isn't elevated, neither is the restarted app. A
 failure is shown on the update screen at the next start, while the running build is still older than
 the package that failed, and the package is retried on the next exit.
-A declined package isn't retried at exit, only from "Restart and update".
+A declined package isn't retried at exit, only from "Update and relaunch".
 
 Installing is Windows only. On Linux and macOS the update screen links to the release page.
 

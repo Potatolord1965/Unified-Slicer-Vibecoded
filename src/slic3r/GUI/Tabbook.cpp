@@ -8,6 +8,7 @@
 
 //BBS set font size
 #include "Widgets/Label.hpp"
+#include "Widgets/StateColor.hpp"
 
 #include <wx/bookctrl.h>
 #include <cmath>
@@ -35,12 +36,12 @@ static const int BUTTON_DEF_WIDTH  = 220;
 
 
 TabButtonsListCtrl::TabButtonsListCtrl(wxWindow *parent, wxBoxSizer *side_tools) :
-    wxControl(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE | wxTAB_TRAVERSAL)
+    wxControl(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE | wxTAB_TRAVERSAL), m_button_bg(TAB_BUTTON_BG)
 {
 #ifdef __WINDOWS__
     SetDoubleBuffered(true);
 #endif //__WINDOWS__
-    SetBackgroundColour(TAB_BUTTON_BG);
+    SetBackgroundColour(m_button_bg);
 
     int em = em_unit(this);
     // BBS: no gap
@@ -80,11 +81,11 @@ void TabButtonsListCtrl::OnPaint(wxPaintEvent &)
 
     for (int idx = 0; idx < int(m_pageButtons.size()); idx++) {
         TabButton *btn = m_pageButtons[idx];
-        btn->SetBackgroundColor(idx == m_selection ? TAB_BUTTON_SEL : TAB_BUTTON_BG);
+        btn->SetBackgroundColor(idx == m_selection ? TAB_BUTTON_SEL : m_button_bg);
         
         wxPoint pos = btn->GetPosition();
         wxSize size = btn->GetSize();
-        const wxColour &clr  = StateColor::darkModeColorFor(idx == m_selection ? btn_marker_color : TAB_BUTTON_BG);
+        const wxColour &clr  = StateColor::darkModeColorFor(idx == m_selection ? btn_marker_color : m_button_bg);
         dc.SetPen(clr);
         dc.SetBrush(clr);
         dc.DrawRectangle(pos.x, pos.y + size.y, size.x, sz.y - size.y);
@@ -108,12 +109,22 @@ void TabButtonsListCtrl::Rescale()
     m_sizer->Layout();
 }
 
+void TabButtonsListCtrl::SetButtonsBackground(const wxColour& colour)
+{
+    m_button_bg = colour;
+    SetBackgroundColour(StateColor::darkModeColorFor(colour));
+    for (int idx = 0; idx < int(m_pageButtons.size()); idx++)
+        if (idx != m_selection)
+            m_pageButtons[idx]->SetBackgroundColor(colour);
+    Refresh();
+}
+
 void TabButtonsListCtrl::SetSelection(int sel)
 {
     if (m_selection == sel)
         return;
     if (m_selection >= 0) {
-        m_pageButtons[m_selection]->SetBackgroundColor(TAB_BUTTON_BG);
+        m_pageButtons[m_selection]->SetBackgroundColor(m_button_bg);
         m_pageButtons[m_selection]->SetFont(TAB_BUTTON_FONT);
     }
     m_selection = sel;
@@ -141,7 +152,7 @@ bool TabButtonsListCtrl::InsertPage(size_t n, const wxString &text, bool bSelect
     int em = em_unit(this);
     btn->SetMinSize({BUTTON_DEF_WIDTH * em / 10, BUTTON_DEF_HEIGHT * em / 10});
 
-    btn->SetBackgroundColor(TAB_BUTTON_BG);
+    btn->SetBackgroundColor(m_button_bg);
     btn->SetTextColor(*wxBLACK);
     btn->Bind(wxEVT_BUTTON, [this, btn](wxCommandEvent& event) {
         if (auto it = std::find(m_pageButtons.begin(), m_pageButtons.end(), btn); it != m_pageButtons.end()) {

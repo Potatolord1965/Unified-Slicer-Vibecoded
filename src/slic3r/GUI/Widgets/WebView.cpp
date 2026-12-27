@@ -29,6 +29,8 @@
 #include <wx/webviewarchivehandler.h>
 #include <wx/webviewfshandler.h>
 #include <wx/weakref.h>
+#include <wx/timer.h>
+#include <memory>
 #include <wx/utils.h>
 #if wxUSE_WEBVIEW_EDGE
 #include <wx/msw/webview_edge.h>
@@ -490,6 +492,64 @@ void WebView::LoadUrl(wxWebView * webView, wxString const &url)
     if (!url2.empty()) { url2 = wxURI(url2).BuildURI(); }
     BOOST_LOG_TRIVIAL(trace) << __FUNCTION__ << RedactUrl(url2).ToUTF8();
     webView->LoadURL(url2);
+}
+
+void WebView::LoadUrlSignedOut(wxWebView *webView, wxString const &url)
+{
+    // WebView2 creates its backend asynchronously and can clear nothing before then. Both that wait
+    // and the clear itself are bounded, so the page always loads.
+    constexpr int POLL_MS = 100, WAIT_MS = 10000;
+    struct State
+    {
+        wxWeakRef<wxWebView> view;
+        wxString             url;
+        wxTimer              timer;
+        int                  waited{0};
+        bool                 clearing{false};
+        bool                 done{false};
+    };
+    auto state  = std::make_shared<State>();
+    state->view = webView;
+    state->url  = url;
+
+    auto load = [](State &s) {
+        if (s.done)
+            return;
+        s.done = true;
+        s.timer.Stop();
+        if (s.view)
+            LoadUrl(s.view.get(), s.url);
+    };
+    // The view's handler keeps the state alive as long as the view; the timer only looks at it.
+    webView->Bind(wxEVT_WEBVIEW_BROWSING_DATA_CLEARED, [state, load](wxWebViewEvent &evt) {
+        evt.Skip();
+        load(*state);
+    });
+    auto tick = [weak = std::weak_ptr<State>(state), load]() {
+        std::shared_ptr<State> s = weak.lock();
+        if (!s || s->done)
+            return;
+        if (!s->view) {
+            s->done = true;
+            s->timer.Stop();
+            return;
+        }
+        s->waited += POLL_MS;
+        if (s->clearing || s->view->GetNativeBackend() == nullptr) {
+            if (s->waited > WAIT_MS) {
+                BOOST_LOG_TRIVIAL(warning) << "WebView: stored site data not cleared in time; loading the page anyway";
+                load(*s);
+            }
+            return;
+        }
+        s->clearing = true;
+        s->waited   = 0;
+        if (!s->view->ClearBrowsingData(wxWEBVIEW_BROWSING_DATA_COOKIES | wxWEBVIEW_BROWSING_DATA_DOM_STORAGE))
+            load(*s);
+    };
+    state->timer.Bind(wxEVT_TIMER, [tick](wxTimerEvent &) { tick(); });
+    state->timer.Start(POLL_MS);
+    tick();
 }
 
 bool WebView::OpenExternalLink(const wxString &url)

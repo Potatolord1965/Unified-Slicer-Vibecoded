@@ -254,6 +254,9 @@ int SupportPreview::hit(const Vec3d &origin, const Vec3d &direction) const
         const ObjectSupport      &support = m_objects[segment.object];
         const SupportIslandGraph &graph   = support.graph;
         const Point              &shift   = support.instance_shifts[segment.instance];
+        // Interface can't be removed by hand, so the ray passes through it to the support behind.
+        if (graph.interface_only(segment.segment))
+            continue;
         // The ray passes through a solid island where it crosses the island's top inside its area.
         for (size_t i : graph.segments[segment.segment]) {
             const SupportIslandGraph::Island &island = graph.islands[i];

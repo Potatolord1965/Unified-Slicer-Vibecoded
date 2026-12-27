@@ -73,10 +73,13 @@ void CloudPrinterProvider::sign_in(wxWindow* parent)
 void CloudPrinterProvider::add_account(wxWindow* parent)
 {
     show_unofficial_notice_once(parent, id());
-    if (m_account_set)
-        m_account_set->add([this, parent] { login(parent); });
-    else
+    if (!m_account_set) {
         login(parent);
+        CloudPrinterProviders::notify_changed(id());
+        return;
+    }
+    // Notified once the new account is saved; the list also changes now (the account set aside).
+    m_account_set->add([this, parent] { login(parent); }, [provider = id()] { CloudPrinterProviders::notify_changed(provider); });
     CloudPrinterProviders::notify_changed(id());
 }
 

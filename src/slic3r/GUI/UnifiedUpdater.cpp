@@ -13,6 +13,7 @@
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
 #include <boost/log/trivial.hpp>
+#include <boost/nowide/convert.hpp>
 #include <boost/nowide/fstream.hpp>
 #include <boost/optional/optional.hpp>
 #include <boost/system/error_code.hpp>
@@ -98,8 +99,10 @@ std::wstring encode_command(const std::wstring& script)
 // either, and it is passed on the command line, so there is no script file to swap. It waits for the
 // app to exit, runs apply_update.ps1 from the install folder (through UAC when `elevate`), records the
 // outcome in the user's update log, deletes the installed package and restarts the app when asked.
+// While it works it shows a small window with `title` and `message`, so the app doesn't just vanish.
 std::wstring install_helper(DWORD pid, const fs::path& script, const fs::path& zip, const std::string& digest, const fs::path& dest,
-                            const fs::path& exe, const fs::path& log, const std::string& zip_name, bool elevate, bool restart)
+                            const fs::path& exe, const fs::path& log, const std::string& zip_name, bool elevate, bool restart,
+                            const std::wstring& title, const std::wstring& message)
 {
     std::wstring dest_arg = dest.wstring();
     // A quoted argument may not end in a backslash ("C:\" would escape its closing quote).
@@ -120,7 +123,32 @@ std::wstring install_helper(DWORD pid, const fs::path& script, const fs::path& z
     s += L"$mutex = New-Object System.Threading.Mutex($false, 'Local\\UnifiedSlicerUpdate')\n";
     s += L"try { $owned = $mutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $owned = $true }\n";
     s += L"if (-not $owned) { exit }\n";
-    s += L"try { Wait-Process -Id " + std::to_wstring(pid) + L" -Timeout 120 -ErrorAction SilentlyContinue } catch {}\n";
+    // The progress window. Optional: the update goes ahead without it. The waits below keep it
+    // painted, so they poll instead of blocking.
+    s += L"$form = $null\n";
+    s += L"try {\n";
+    s += L"    Add-Type -AssemblyName System.Windows.Forms, System.Drawing\n";
+    s += L"    [System.Windows.Forms.Application]::EnableVisualStyles()\n";
+    s += L"    $form = New-Object System.Windows.Forms.Form\n";
+    s += L"    $form.Text = " + ps_literal(title) + L"\n";
+    s += L"    $form.FormBorderStyle = 'FixedDialog'; $form.ControlBox = $false; $form.StartPosition = 'CenterScreen'\n";
+    s += L"    $form.ClientSize = New-Object System.Drawing.Size(400, 124)\n";
+    s += L"    $label = New-Object System.Windows.Forms.Label\n";
+    s += L"    $label.Text = " + ps_literal(message) + L"\n";
+    s += L"    $label.SetBounds(20, 16, 360, 64)\n";
+    s += L"    $bar = New-Object System.Windows.Forms.ProgressBar\n";
+    s += L"    $bar.Style = 'Marquee'; $bar.MarqueeAnimationSpeed = 30\n";
+    s += L"    $bar.SetBounds(20, 88, 360, 16)\n";
+    s += L"    $form.Controls.AddRange(@($label, $bar))\n";
+    s += L"    $form.Show(); $form.Activate()\n";
+    s += L"} catch { $form = $null }\n";
+    s += L"function Pump($seconds) {\n";
+    s += L"    $until = (Get-Date).AddSeconds($seconds)\n";
+    s += L"    do { if ($form) { [System.Windows.Forms.Application]::DoEvents() }; Start-Sleep -Milliseconds 100 } while ((Get-Date) -lt $until)\n";
+    s += L"}\n";
+    s += L"function CloseForm { if ($form) { $form.Close(); $form.Dispose() } }\n";
+    s += L"$deadline = (Get-Date).AddSeconds(120)\n";
+    s += L"while ((Get-Process -Id " + std::to_wstring(pid) + L" -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Pump 0.2 }\n";
     // Files of a running copy are locked, so never copy while another copy of this install still runs
     // (or hangs while exiting). Without a restart the last copy to close installs instead; a process
     // whose path can't be read counts as a copy.
@@ -130,9 +158,10 @@ std::wstring install_helper(DWORD pid, const fs::path& script, const fs::path& z
     s += L"do {\n";
     s += L"    $others = @(Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { -not $_.Path -or $_.Path -eq $exe })\n";
     s += L"    if ($others.Count -eq 0) { break }\n";
-    s += L"    Start-Sleep -Seconds 1\n";
+    s += L"    Pump 1\n";
     s += L"} while ((Get-Date) -lt $deadline)\n";
     s += L"if ($others.Count -gt 0) {\n";
+    s += L"    CloseForm\n";
     s += L"    if (" + flag_restart + L") { Log " + ps_literal(L"failed " + fs::path(zip_name).wstring() + L": another copy of Unified Slicer is still open") +
          L"; Start-Process -FilePath $exe }\n";
     s += L"    exit\n";
@@ -140,8 +169,12 @@ std::wstring install_helper(DWORD pid, const fs::path& script, const fs::path& z
     s += L"$argList = " + ps_literal(args) + L"\n";
     s += L"$inner = " + ps_literal((dest / INSTALL_LOG_NAME).wstring()) + L"\n";
     s += L"try {\n";
-    s += L"    if (" + flag_elevate + L") { $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $argList -Verb RunAs -WindowStyle Hidden -Wait -PassThru }\n";
-    s += L"    else { $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $argList -WindowStyle Hidden -Wait -PassThru }\n";
+    s += L"    if (" + flag_elevate + L") { $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $argList -Verb RunAs -WindowStyle Hidden -PassThru }\n";
+    s += L"    else { $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $argList -WindowStyle Hidden -PassThru }\n";
+    // Reading the handle keeps it open, so the exit code can still be read once the process ends.
+    s += L"    $null = $p.Handle\n";
+    s += L"    while (-not $p.HasExited) { Pump 0.2 }\n";
+    s += L"    $p.WaitForExit()\n";
     s += L"    if ($p.ExitCode -eq 0) {\n";
     s += L"        Log 'installed'\n";
     s += L"        Remove-Item -LiteralPath " + ps_literal(zip.wstring()) + L" -Force -ErrorAction SilentlyContinue\n";
@@ -159,6 +192,7 @@ std::wstring install_helper(DWORD pid, const fs::path& script, const fs::path& z
     s += L"    if (" + flag_elevate + L") { Log " + ps_literal(L"declined " + fs::path(zip_name).wstring()) + L" } else { Log (" +
          ps_literal(L"failed " + fs::path(zip_name).wstring() + L": ") + L" + $_) }\n";
     s += L"}\n";
+    s += L"CloseForm\n";
     s += L"if (" + flag_restart + L") { Start-Process -FilePath " + ps_literal(exe.wstring()) + L" }\n";
     return s;
 }
@@ -238,7 +272,7 @@ std::string UnifiedUpdater::last_install_error() const
 {
     std::lock_guard<std::mutex> lock(m_mutex);
     if (!m_declined_package.empty() && m_declined_package == m_release.zip_name)
-        return _u8L("Windows did not get administrator rights to install it. Use \"Restart and update\" to try again.");
+        return _u8L("Windows did not get administrator rights to install it. Use \"Update and relaunch\" to try again.");
     return m_last_install_error;
 }
 
@@ -486,6 +520,21 @@ void UnifiedUpdater::download_verified(const Release& rel, const std::string& ch
         .perform();
 }
 
+bool UnifiedUpdater::install_waiting_at_exit() const
+{
+    if (!can_install() || !auto_install_enabled())
+        return false;
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_state == State::Ready && !m_restart_after_install &&
+           (m_declined_package.empty() || m_declined_package != m_release.zip_name);
+}
+
+void UnifiedUpdater::set_relaunch_after_install(bool relaunch)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_restart_after_install = relaunch;
+}
+
 void UnifiedUpdater::restart_and_install()
 {
     {
@@ -494,12 +543,12 @@ void UnifiedUpdater::restart_and_install()
             return;
         m_restart_after_install = true;
     }
-    // Closing goes through the usual "save project?" questions; if the user cancels, the package
-    // is still installed when the app is closed later, only without the restart. Deferred so that a
-    // modal dialog that asked for this has finished closing first.
-    wxGetApp().CallAfter([]() {
-        if (MainFrame* frame = wxGetApp().mainframe)
-            frame->Close();
+    // Closing goes through the usual "save project?" questions; if the user cancels, closing later
+    // asks again whether to relaunch. Deferred so that a modal dialog that asked for this has
+    // finished closing first.
+    wxGetApp().CallAfter([this]() {
+        if (MainFrame* frame = wxGetApp().mainframe; frame != nullptr && !frame->Close())
+            set_relaunch_after_install(false);
     });
 }
 
@@ -509,6 +558,13 @@ void UnifiedUpdater::prepare_exit_install()
     const std::string script       = (fs::path(resources_dir()) / "updater" / "apply_update.ps1").string();
     const std::string exe          = into_u8(wxStandardPaths::Get().GetExecutablePath());
     std::lock_guard<std::mutex> lock(m_mutex);
+    // Translated here, on the GUI thread: install_pending() may run on the exit watchdog's thread.
+    m_exit_title = _u8L("Updating Unified Slicer");
+    // TRN %1% is a version number. Shown while the update installs, after Unified Slicer has closed.
+    m_exit_message_relaunch = format(_u8L("Installing Unified Slicer %1%. Unified Slicer opens again when the update is done."),
+                                     m_release.version);
+    // TRN %1% is a version number. Shown while the update installs, after Unified Slicer has closed.
+    m_exit_message = format(_u8L("Installing Unified Slicer %1%. This window closes when the update is done."), m_release.version);
     m_exit_prepared     = true;
     m_exit_auto_install = auto_install;
     m_exit_script       = script;
@@ -533,7 +589,7 @@ void UnifiedUpdater::install_pending()
     std::string digest, zip_name;
     bool        declined;
     bool        auto_install;
-    std::string script_path, exe_path;
+    std::string script_path, exe_path, title, message;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         if (m_state != State::Ready)
@@ -545,8 +601,10 @@ void UnifiedUpdater::install_pending()
         auto_install = m_exit_auto_install;
         script_path  = m_exit_script;
         exe_path     = m_exit_exe;
+        title        = m_exit_title;
+        message      = restart ? m_exit_message_relaunch : m_exit_message;
     }
-    // Refused administrator rights once: only "Restart and update" asks again, not every exit.
+    // Refused administrator rights once: only "Update and relaunch" asks again, not every exit.
     if (!restart && (!auto_install || declined))
         return;
     try {
@@ -577,7 +635,8 @@ void UnifiedUpdater::install_pending()
         } catch (const std::exception&) {}
 
         const std::wstring helper = install_helper(GetCurrentProcessId(), script, zip, digest, dest, exe,
-                                                   fs::path(updates_dir()) / INSTALL_LOG_NAME, zip_name, !writable, restart);
+                                                   fs::path(updates_dir()) / INSTALL_LOG_NAME, zip_name, !writable, restart,
+                                                   boost::nowide::widen(title), boost::nowide::widen(message));
         const std::wstring args   = L"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand " + encode_command(helper);
 
         SHELLEXECUTEINFOW info{};
