@@ -1,5 +1,7 @@
 package app.unifiedslicer.companion.ui
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -236,36 +238,34 @@ private fun TempCard(label: String, t: Temperature?, max: Int, presets: List<Pre
                 }
                 RoundIcon(Icons.Filled.Remove, "Lower $label target", enabled && target > 0) { onSet((target - 5).coerceAtLeast(0)) }
                 // The number is a text field: tap it to type a value; the underline says so.
-                BasicTextField(
-                    value = text,
-                    onValueChange = { new -> text = new.filter { it.isDigit() }.take(3) },
-                    enabled = enabled,
-                    singleLine = true,
-                    textStyle = TextStyle(
-                        color = if (enabled) MaterialTheme.colorScheme.onSurface else studio.muted,
-                        fontSize = 22.sp, textAlign = TextAlign.Center,
-                    ).merge(NumberStyle),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { commit() }),
-                    modifier = Modifier.width(72.dp).padding(horizontal = 4.dp)
-                        .onFocusChanged { if (!it.isFocused && text != target.toString()) commit() },
-                    decorationBox = { inner ->
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                inner()
-                                Text("°", fontSize = 22.sp, color = studio.muted)
-                            }
-                            Box(Modifier.fillMaxWidth().height(2.dp).background(studio.muted.copy(alpha = 0.6f)))
-                        }
-                    },
-                )
+                Column(Modifier.width(84.dp).padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BasicTextField(
+                            value = text,
+                            onValueChange = { new -> text = new.filter { it.isDigit() }.take(3) },
+                            enabled = enabled,
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = if (enabled) MaterialTheme.colorScheme.onSurface else studio.muted,
+                                fontSize = 22.sp, textAlign = TextAlign.Center,
+                            ).merge(NumberStyle),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { commit() }),
+                            // Only as wide as the digits, so the degree sign sits right after them.
+                            modifier = Modifier.width(IntrinsicSize.Min).widthIn(min = 14.dp)
+                                .onFocusChanged { if (!it.isFocused && text != target.toString()) commit() },
+                        )
+                        Text("°", fontSize = 22.sp, color = studio.muted)
+                    }
+                    Box(Modifier.fillMaxWidth().height(2.dp).background(studio.muted.copy(alpha = 0.6f)))
+                }
                 RoundIcon(Icons.Filled.Add, "Raise $label target", enabled && target < max) { onSet((target + 5).coerceAtMost(max)) }
             }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 presets.forEach { pr ->
-                    Chip("${pr.label} ${pr.celsius}", selected = target == pr.celsius, enabled = enabled, modifier = Modifier.weight(1f)) { onSet(pr.celsius) }
+                    Chip(pr.label, sub = "${pr.celsius}°", selected = target == pr.celsius, enabled = enabled, modifier = Modifier.weight(1f)) { onSet(pr.celsius) }
                 }
                 Chip("Off", selected = target == 0, enabled = enabled, modifier = Modifier.weight(1f)) { onSet(0) }
             }
@@ -286,25 +286,27 @@ fun RoundIcon(icon: ImageVector, description: String, enabled: Boolean, onClick:
 }
 
 @Composable
-fun Chip(text: String, selected: Boolean, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun Chip(text: String, selected: Boolean, enabled: Boolean = true, modifier: Modifier = Modifier, sub: String? = null, onClick: () -> Unit) {
     val studio = LocalStudio.current
     val shape = RoundedCornerShape(50)
+    val color = when {
+        selected -> MaterialTheme.colorScheme.onPrimary
+        enabled -> MaterialTheme.colorScheme.onSurface
+        else -> studio.muted
+    }
     Box(
-        modifier.heightIn(min = 40.dp).clip(shape)
+        modifier.heightIn(min = if (sub != null) 48.dp else 40.dp).clip(shape)
             .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
             .border(1.dp, if (selected) Color.Transparent else studio.hairline, shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text, style = MaterialTheme.typography.labelMedium, maxLines = 1, textAlign = TextAlign.Center,
-            color = when {
-                selected -> MaterialTheme.colorScheme.onPrimary
-                enabled -> MaterialTheme.colorScheme.onSurface
-                else -> studio.muted
-            },
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(text, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false, textAlign = TextAlign.Center, color = color)
+            // A second, smaller line (e.g. a preset's temperature) so narrow chips never drop it.
+            if (sub != null) Text(sub, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false, color = color.copy(alpha = 0.75f))
+        }
     }
 }
 
