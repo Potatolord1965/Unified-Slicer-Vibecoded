@@ -11,7 +11,7 @@
 #   fetch KEY PATH        unpacks KEY's tree into PATH, relative to the working
 #                         directory.
 #   fetch-newest PATH LEG...
-#                         unpacks the newest key of the first LEG that has one.
+#                         unpacks the newest key of any LEG.
 #   publish KEY PATH      packs PATH and uploads it, unless KEY is stored already.
 #
 # The fetch modes write found=true or found=false to $GITHUB_OUTPUT and never
@@ -153,19 +153,20 @@ fetch() {
   unpack "$list" || true
 }
 
+# The newest key of any of the legs, not the first leg that has one: a pull
+# request's own cache goes stale once main moves on (a version bump on main
+# changes every file), and main's newer one then serves it better.
 fetch_newest() {
   out "found=false"
   have_tools || return 0
   local list leg
   list=$(fetch_list) || return 0
-  for leg in "$@"; do
-    key=$(leg_keys "$list" "$leg" | head -1 | cut -f2)
-    if [ -n "$key" ]; then
-      unpack "$list" || true
-      return 0
-    fi
-    echo "$TAG has nothing for $leg."
-  done
+  key=$(for leg in "$@"; do leg_keys "$list" "$leg"; done | sort -r | head -1 | cut -f2)
+  if [ -z "$key" ]; then
+    echo "$TAG has nothing for $*."
+    return 0
+  fi
+  unpack "$list" || true
 }
 
 # The deps trees hold third-party binaries, several under (L)GPL, so that release says

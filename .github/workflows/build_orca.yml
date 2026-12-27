@@ -76,9 +76,9 @@ jobs:
       # Compiler cache, kept as assets of the ci-ccache release
       # (scripts/ci_release_cache.sh): the 10 GB actions cache evicted it,
       # after which a build recompiled everything. Pushes save each leg's
-      # cache, so main keeps it warm. A pull request saves its own, so its
-      # next push starts from it, and starts from main's before that. Objects
-      # are keyed on the preprocessed source, the compiler and the flags, so a
+      # cache, so main keeps it warm. A pull request saves its own too, and a
+      # build starts from whichever of its pull request's and main's is newer.
+      # Objects are keyed on the preprocessed source, the compiler and the flags, so a
       # leg only ever hits its own entries. A failed install costs the
       # caching, not the build.
       - name: Name the compiler cache leg
