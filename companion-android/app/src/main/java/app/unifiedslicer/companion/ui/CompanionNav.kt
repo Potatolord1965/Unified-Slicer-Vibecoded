@@ -125,16 +125,19 @@ fun CompanionNav(
         nav.navigate("send") { launchSingleTop = true }
     }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            try {
-                val job = withContext(Dispatchers.IO) { PrintFiles.import(app, uri) }
-                if (PrintFiles.isPrinterReady(job.name)) offer(job)
-                else pickError = "${job.name} is not a sliced file. Pick G-code or a sliced 3MF made for your printer."
-            } catch (e: Exception) {
-                pickError = e.message ?: "Could not read the file"
-            }
+    fun importFile(uri: Uri) = scope.launch {
+        try {
+            val job = withContext(Dispatchers.IO) { PrintFiles.import(app, uri) }
+            if (PrintFiles.isPrinterReady(job.name)) offer(job)
+            else pickError = "${job.name} is not a sliced file. Pick G-code or a sliced 3MF made for your printer."
+        } catch (e: Exception) {
+            pickError = e.message ?: "Could not read the file"
         }
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(::importFile) }
+    // A cloud app's own chooser (Google Drive, OneDrive, ...), opened from Discover.
+    val cloudPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        r.data?.data?.let(::importFile)
     }
     pickError?.let { msg ->
         AlertDialog(
@@ -199,6 +202,10 @@ fun CompanionNav(
                         send,
                         onOpenSite = { nav.navigate("site/${it.name}") },
                         onPickFile = { picker.launch(arrayOf("*/*")) },
+                        onPickFrom = { c ->
+                            runCatching { cloudPicker.launch(cloudPickIntent(c.packageName)) }
+                                .onFailure { pickError = "Couldn't open ${c.name}. Use Choose file instead." }
+                        },
                         onShowSend = { nav.navigate("send") { launchSingleTop = true } },
                     )
                     Tab.YOU -> YouScreen(
