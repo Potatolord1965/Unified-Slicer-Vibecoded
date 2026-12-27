@@ -8,9 +8,11 @@ on:
     paths: ["companion-android/**", ".github/workflows/companion_android.yml"]
   workflow_dispatch:
 
+# A new push to a pull request cancels its older run. Pushes to main don't cancel
+# each other, so the last one always publishes.
 concurrency:
   group: companion-android-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -29,9 +31,10 @@ jobs:
           distribution: temurin
           java-version: "17"
       # The runner image ships the Android SDK (ANDROID_HOME); AGP fetches missing platforms itself.
+      # setup-gradle keeps ~/.gradle (dependencies, wrapper and the build cache, which
+      # gradle.properties turns on) in the actions cache. Main saves it and pull requests
+      # only read it, so a pull request reuses main's outputs for the modules it doesn't change.
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
-      - name: Unit tests
-        run: ./gradlew --no-daemon :core:test
       # The signing key lives in repository secrets (COMPANION_KEYSTORE_BASE64, COMPANION_KEYSTORE_PASSWORD).
       # Gradle runs the checked-out build scripts, so the key is only restored for main: a pull request
       # (even from a branch of this repository) could otherwise change those scripts to read it.
@@ -48,11 +51,12 @@ jobs:
           else
             echo "No signing secret: building with the debug key."
           fi
-      - name: Build APK
+      # The unit tests and the APK in one Gradle run, which configures the build once.
+      - name: Unit tests and APK
         env:
           COMPANION_KEYSTORE_PASSWORD: ${{ (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') && secrets.COMPANION_KEYSTORE_PASSWORD || '' }}
           COMPANION_BUILD_NUMBER: ${{ github.run_number }}
-        run: ./gradlew --no-daemon :app:assembleRelease
+        run: ./gradlew --no-daemon --continue :core:test :app:assembleRelease
       - name: Report signing
         id: signed
         run: echo "signed=${SIGNED:-0}" >> "$GITHUB_OUTPUT"
