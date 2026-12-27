@@ -5,6 +5,8 @@
 #include "slic3r/GUI/Shortcuts.hpp"
 #include "slic3r/GUI/Plater.hpp"
 #include "slic3r/GUI/Gizmos/GizmoObjectManipulation.hpp"
+#include "slic3r/GUI/format.hpp"
+#include "libslic3r/AppConfig.hpp"
 #include "slic3r/Utils/UndoRedo.hpp"
 #include "GLGizmoUtils.hpp"
 
@@ -68,6 +70,49 @@
 
 namespace Slic3r {
 namespace GUI {
+static std::string unit_label(bool inches)
+{
+    return inches ? _u8L_CONTEXT("in", "inches") : _u8L("mm");
+}
+
+void GLGizmoMeasure::load_measure_units()
+{
+    const AppConfig  &config = *wxGetApp().app_config;
+    const std::string mode   = config.get("measure_units");
+    m_show_both_units        = mode == "both";
+    m_use_inches             = mode == "in" || (mode != "mm" && config.get_bool("use_inches"));
+    m_units                  = " " + unit_label(m_use_inches);
+}
+
+std::string GLGizmoMeasure::format_length(double mm)
+{
+    std::string text = format_double(m_use_inches ? GizmoObjectManipulation::mm_to_in * mm : mm) + m_units;
+    if (m_show_both_units)
+        text += " (" + format_double(m_use_inches ? mm : GizmoObjectManipulation::mm_to_in * mm) + " " + unit_label(!m_use_inches) + ")";
+    return text;
+}
+
+void GLGizmoMeasure::render_units_combo()
+{
+    const bool prefs_inches = wxGetApp().app_config->get_bool("use_inches");
+    // TRN Measure tool, Units menu: show two units at once, e.g. "mm + in". %1% is the main unit, %2% the second one.
+    const std::string both = GUI::format(_u8L("%1% + %2%"), unit_label(prefs_inches), unit_label(!prefs_inches));
+    const std::vector<std::string> options = {unit_label(false), unit_label(true), both};
+    int selection = m_show_both_units ? 2 : (m_use_inches ? 1 : 0);
+    ImGui::AlignTextToFramePadding();
+    ImGuiWrapper::push_combo_style(m_parent.get_scale());
+    const bool changed = m_imgui->combo(_u8L("Units"), options, selection, 0, 0.0f, m_input_size_max * 1.5f);
+    ImGuiWrapper::pop_combo_style();
+    if (changed) {
+        static const char *modes[] = {"mm", "in", "both"};
+        wxGetApp().app_config->set("measure_units", modes[selection]);
+        load_measure_units();
+        // The XYZ edit boxes hold values in the primary unit.
+        update_measurement_result();
+        m_imgui->set_requires_extra_frame();
+    }
+}
+
 std::string GLGizmoMeasure::format_double(double value)
 {
     char buf[1024];
@@ -1268,10 +1313,9 @@ void GLGizmoMeasure::render_dimensioning()
             ss_to_ndc_matrix * Geometry::translation_transform(v2ss_3) * q12ss);
         m_dimensioning.triangle.render();
 
-        const bool use_inches = wxGetApp().app_config->get_bool("use_inches");
-        const double curr_value = use_inches ? GizmoObjectManipulation::mm_to_in * distance : distance;
+        load_measure_units();
+        const double curr_value = m_use_inches ? GizmoObjectManipulation::mm_to_in * distance : distance;
         const std::string curr_value_str = format_double(curr_value);
-        const std::string units = use_inches ? _u8L_CONTEXT("in", "inches") : _u8L("mm");
         const float value_str_width = 20.0f + ImGui::CalcTextSize(curr_value_str.c_str()).x;
         static double edit_value = 0.0;
 
@@ -1289,7 +1333,7 @@ void GLGizmoMeasure::render_dimensioning()
             ImGui::AlignTextToFramePadding();
             ImDrawList* draw_list = ImGui::GetWindowDrawList();
             const ImVec2 pos = ImGui::GetCursorScreenPos();
-            const std::string txt = curr_value_str + " " + units;
+            const std::string txt = format_length(distance);
             ImVec2 txt_size = ImGui::CalcTextSize(txt.c_str());
             const ImGuiStyle& style = ImGui::GetStyle();
             draw_list->AddRectFilled({pos.x - style.FramePadding.x, pos.y + style.FramePadding.y},
@@ -1846,15 +1890,11 @@ void GLGizmoMeasure::show_selection_ui()
                 auto [center, radius, normal] = item.feature->get_circle();
                 const Vec3d on_circle         = center + radius * Measure::get_orthogonal(normal, true);
                 radius                        = (on_circle - center).norm();
-                if (m_use_inches)
-                    radius = GizmoObjectManipulation::mm_to_in * radius;
-                text += " (" + _u8L("Diameter") + ": " + format_double(2.0 * radius) + m_units + ")";
+                text += " (" + _u8L("Diameter") + ": " + format_length(2.0 * radius) + ")";
             } else if (item.feature.has_value() && item.feature->get_type() == Measure::SurfaceFeatureType::Edge) {
                 auto [start, end] = item.feature->get_edge();
-                double length     = (end - start).norm();
-                if (m_use_inches)
-                    length = GizmoObjectManipulation::mm_to_in * length;
-                text += " (" + _u8L("Length") + ": " + format_double(length) + m_units + ")";
+                const double length = (end - start).norm();
+                text += " (" + _u8L("Length") + ": " + format_length(length) + ")";
             }
             return text;
         };
@@ -1948,6 +1988,7 @@ void GLGizmoMeasure::show_distance_xyz_ui()
     if (m_measure_mode == EMeasureMode::ONLY_MEASURE) {
         m_imgui->text(_u8L("Measure"));
     }
+    render_units_combo();
     auto add_measure_row_to_table = [this](const std::string &col_1, const ImVec4 &col_1_color, const std::string &col_2, const ImVec4 &col_2_color) {
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0);
@@ -2006,7 +2047,8 @@ void GLGizmoMeasure::show_distance_xyz_ui()
                 displacement[2] = m_buffered_distance[2] - distance[2];
                 distance[2]     = m_buffered_distance[2];
             }
-            if (displacement.norm() > 0.0f) { set_distance(m_same_model_object, displacement); }
+            // The boxes are in the primary unit; moves are in mm.
+            if (displacement.norm() > 0.0f) { set_distance(m_same_model_object, m_use_inches ? GizmoObjectManipulation::in_to_mm * displacement : displacement); }
         }
     };
     const unsigned int max_measure_row_count = 2;
@@ -2027,10 +2069,8 @@ void GLGizmoMeasure::show_distance_xyz_ui()
                                         (!measure.distance_infinite.has_value() || std::abs(measure.distance_strict->dist - measure.distance_infinite->dist) > EPSILON);
 
             if (measure.distance_infinite.has_value() && m_measure_mode == EMeasureMode::ONLY_MEASURE) {
-                double distance = measure.distance_infinite->dist;
-                if (m_use_inches) distance = GizmoObjectManipulation::mm_to_in * distance;
                 ImGui::PushID("ClipboardDistanceInfinite");
-                add_measure_row_to_table(show_strict ? _u8L("Perpendicular distance") : _u8L("Distance"), ImGuiWrapper::COL_ORCA, format_double(distance) + m_units,
+                add_measure_row_to_table(show_strict ? _u8L("Perpendicular distance") : _u8L("Distance"), ImGuiWrapper::COL_ORCA, format_length(measure.distance_infinite->dist),
                                             ImGui::GetStyleColorVec4(ImGuiCol_Text));
                 ++measure_row_count;
                 ImGui::PopID();
@@ -2039,20 +2079,19 @@ void GLGizmoMeasure::show_distance_xyz_ui()
                 (m_measure_mode == EMeasureMode::ONLY_MEASURE ||
                     (m_measure_mode == EMeasureMode::ONLY_ASSEMBLY && m_assembly_mode == AssemblyMode::POINT_POINT)))
                 {
-                double distance = measure.distance_strict->dist;
-                if (m_use_inches)
-                    distance = GizmoObjectManipulation::mm_to_in * distance;
                 ImGui::PushID("ClipboardDistanceStrict");
-                add_measure_row_to_table(_u8L("Direct distance"), ImGuiWrapper::COL_ORCA, format_double(distance) + m_units, ImGui::GetStyleColorVec4(ImGuiCol_Text));
+                add_measure_row_to_table(_u8L("Direct distance"), ImGuiWrapper::COL_ORCA, format_length(measure.distance_strict->dist), ImGui::GetStyleColorVec4(ImGuiCol_Text));
                 ++measure_row_count;
                 ImGui::PopID();
             }
             if (measure.distance_xyz.has_value() && m_measure_mode == EMeasureMode::ONLY_MEASURE) {
-                Vec3d distance = *measure.distance_xyz;
-                if (m_use_inches) distance = GizmoObjectManipulation::mm_to_in * distance;
-                if (measure.distance_xyz->norm() > EPSILON) {
+                const Vec3d &distance_mm = *measure.distance_xyz;
+                if (distance_mm.norm() > EPSILON) {
+                    std::string text = format_vec3(m_use_inches ? Vec3d(GizmoObjectManipulation::mm_to_in * distance_mm) : distance_mm);
+                    if (m_show_both_units)
+                        text += m_units + "\n" + format_vec3(m_use_inches ? distance_mm : Vec3d(GizmoObjectManipulation::mm_to_in * distance_mm)) + " " + unit_label(!m_use_inches);
                     ImGui::PushID("ClipboardDistanceXYZ");
-                    add_measure_row_to_table(_u8L("Distance XYZ"), ImGuiWrapper::COL_ORCA, format_vec3(distance), ImGui::GetStyleColorVec4(ImGuiCol_Text));
+                    add_measure_row_to_table(_u8L("Distance XYZ"), ImGuiWrapper::COL_ORCA, text, ImGui::GetStyleColorVec4(ImGuiCol_Text));
                     ++measure_row_count;
                     ImGui::PopID();
                 }
@@ -2148,8 +2187,7 @@ void GLGizmoMeasure::show_face_face_assembly_senior()
 
 void GLGizmoMeasure::init_render_input_window()
 {
-    m_use_inches        = wxGetApp().app_config->get_bool("use_inches");
-    m_units             = " " + (m_use_inches ? _u8L_CONTEXT("in", "inches") : _u8L("mm"));
+    load_measure_units();
     m_space_size        = ImGui::CalcTextSize("  ").x * 2;
     m_input_size_max    = ImGui::CalcTextSize("-100.00").x * 1.2;
     m_same_model_object = is_two_volume_in_same_model_object();
@@ -2254,7 +2292,8 @@ void GLGizmoMeasure::update_measurement_result()
         } else if (measure.distance_strict.has_value()) {
             m_distance = measure.distance_strict->to - measure.distance_strict->from;
         }
-        if (wxGetApp().app_config->get_bool("use_inches")) m_distance = GizmoObjectManipulation::mm_to_in * m_distance;
+        load_measure_units();
+        if (m_use_inches) m_distance = GizmoObjectManipulation::mm_to_in * m_distance;
         m_buffered_distance = m_distance;
         if (m_assembly_action.has_parallel_distance) {
             m_buffered_parallel_distance = m_assembly_action.parallel_distance;

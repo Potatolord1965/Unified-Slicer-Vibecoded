@@ -33,6 +33,12 @@ nlohmann::json parse_gcode_usage(const std::string& gcode_path);
 // message for the user when the spool or job is not found.
 nlohmann::json&          upsert_spool(nlohmann::json& db, const nlohmann::json& data);
 void                     weigh_spool(nlohmann::json& db, const std::string& spool_id, double gross_g);
+// A new, full spool with the same brand, material, colour, preset, weights and cost.
+nlohmann::json&          duplicate_spool(nlohmann::json& db, const std::string& spool_id);
+// A used-up (archived) spool is hidden and leaves its slots; its history stays.
+void                     set_archived(nlohmann::json& db, const std::string& spool_id, bool archived);
+// Removes the spool and its slot assignments.
+void                     delete_spool(nlohmann::json& db, const std::string& spool_id);
 void                     auto_assign_slots(nlohmann::json& db, const std::vector<std::string>& presets);
 // Returns the new job, or null when the file uses no filament or the same file is already pending.
 nlohmann::json*          add_job(nlohmann::json& db, const nlohmann::json& usage, const std::string& name, const std::string& host, const std::string& md5);

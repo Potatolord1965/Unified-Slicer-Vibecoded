@@ -61,7 +61,7 @@ UpdateScreen::UpdateScreen(wxWindow* parent)
     m_check    = make_button(_L("Check again"), ButtonStyle::Regular);
     m_page     = make_button(_L("Release page"), ButtonStyle::Regular);
     m_download = make_button(_L("Download"), ButtonStyle::Regular);
-    m_restart  = make_button(_L("Restart and update"), ButtonStyle::Confirm);
+    m_restart  = make_button(_L("Update and relaunch"), ButtonStyle::Confirm);
 
     m_check->Bind(wxEVT_BUTTON, [](wxCommandEvent&) { UnifiedUpdater::instance().check(); });
     m_page->Bind(wxEVT_BUTTON, [](wxCommandEvent&) {
@@ -135,8 +135,10 @@ void UpdateScreen::refresh()
         break;
     case State::Ready:
         status += "\n" + (UnifiedUpdater::auto_install_enabled() && !u.install_declined() ?
-                              _L("The update is downloaded. It installs when you close Unified Slicer, or restart now.") :
-                              _L("The update is downloaded. Restart to install it."));
+                              _L("The update is downloaded. \"Update and relaunch\" closes Unified Slicer, installs the update and "
+                                 "opens Unified Slicer again. Otherwise it installs when you close Unified Slicer.") :
+                              _L("The update is downloaded. \"Update and relaunch\" closes Unified Slicer, installs the update and "
+                                 "opens Unified Slicer again."));
         break;
     case State::Available:
         if (!u.can_install())

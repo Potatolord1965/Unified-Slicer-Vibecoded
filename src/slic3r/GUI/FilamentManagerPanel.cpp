@@ -1,0 +1,369 @@
+#include "FilamentManagerPanel.hpp"
+
+#include "GUI.hpp"
+#include "GUI_App.hpp"
+#include "I18N.hpp"
+#include "NotificationManager.hpp"
+#include "Plater.hpp"
+#include "format.hpp"
+#include "libslic3r/Config.hpp"
+#include "libslic3r/Preset.hpp"
+#include "libslic3r/PresetBundle.hpp"
+#include "libslic3r/PrintConfig.hpp"
+#include "libslic3r/Utils.hpp"
+#include "slic3r/Utils/FilamentTracker.hpp"
+#include "Widgets/WebView.hpp"
+#include "Widgets/WebViewHostDialog.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <exception>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <boost/filesystem/path.hpp>
+#include <wx/app.h>
+#include <wx/event.h>
+#include <wx/panel.h>
+#include <wx/sizer.h>
+#include <wx/string.h>
+#include <wx/webview.h>
+#include <wx/window.h>
+
+namespace Slic3r { namespace GUI {
+
+using nlohmann::json;
+namespace FT = FilamentTracker;
+
+namespace {
+
+double num(const json& m, const char* key, double fallback)
+{
+    if (!m.contains(key))
+        return fallback;
+    if (m[key].is_number())
+        return m[key].get<double>();
+    if (m[key].is_string()) {
+        try {
+            return std::stod(m[key].get<std::string>());
+        } catch (const std::exception&) {
+        }
+    }
+    return fallback;
+}
+
+std::string str(const json& m, const char* key) { return m.contains(key) && m[key].is_string() ? m[key].get<std::string>() : std::string(); }
+
+std::vector<std::string> filament_preset_names()
+{
+    std::set<std::string> names;
+    if (const PresetBundle* bundle = wxGetApp().preset_bundle)
+        for (const Preset& p : bundle->filaments)
+            if (p.is_visible)
+                names.insert(p.name);
+    return {names.begin(), names.end()};
+}
+
+std::vector<std::string> current_filaments()
+{
+    const PresetBundle* bundle = wxGetApp().preset_bundle;
+    return bundle ? bundle->filament_presets : std::vector<std::string>();
+}
+
+std::string first_string(const DynamicPrintConfig& config, const char* key)
+{
+    const auto* opt = config.option<ConfigOptionStrings>(key);
+    return opt != nullptr && !opt->values.empty() ? opt->values.front() : std::string();
+}
+
+// The project's filament slots, one entry each: preset, colour, material type and vendor.
+json project_filaments()
+{
+    json                slots   = json::array();
+    const PresetBundle* bundle  = wxGetApp().preset_bundle;
+    if (bundle == nullptr)
+        return slots;
+    const auto* colours = bundle->project_config.option<ConfigOptionStrings>("filament_colour");
+    for (size_t i = 0; i < bundle->filament_presets.size(); ++i) {
+        const std::string& name   = bundle->filament_presets[i];
+        const Preset*      preset = bundle->filaments.find_preset(name);
+        slots.push_back({{"slot", int(i) + 1},
+                         {"preset", name},
+                         {"hex", colours != nullptr && i < colours->values.size() ? colours->values[i] : std::string()},
+                         {"material", preset ? first_string(preset->config, "filament_type") : std::string()},
+                         {"brand", preset ? first_string(preset->config, "filament_vendor") : std::string()}});
+    }
+    return slots;
+}
+
+wxString low_stock_text(const FT::LowStock& w)
+{
+    // TRN Filament low-stock warning. %1% is the filament slot number, %2% the spool's name, %3% and %4% weights in grams.
+    return format_wxstr(_L("Filaments: slot %1% (%2%) has %3% g left; this print needs %4% g."), w.slot, w.spool, int(w.left + 0.5),
+                        int(w.needed + 0.5));
+}
+
+json page_strings()
+{
+    return {
+        {"all", _u8L("All")},
+        // TRN Filaments tab: filter that shows only the spools given to the project's filament slots.
+        {"in_project", _u8L("In this project")},
+        {"all_brands", _u8L("All brands")},
+        {"all_materials", _u8L("All materials")},
+        {"search", _u8L("Search filament")},
+        // TRN Filaments tab: toggle that groups spools by brand and material.
+        {"group", _u8L("Group")},
+        {"history", _u8L("History")},
+        {"add_filament", _u8L("Add filament")},
+        {"manual_add", _u8L("Add by hand")},
+        {"from_project", _u8L("From this project")},
+        {"col_filament", _u8L("Filament")},
+        {"col_material", _u8L("Material")},
+        {"col_preset", _u8L("Preset")},
+        {"col_remain", _u8L("Remaining")},
+        {"edit", _u8L("Edit")},
+        {"duplicate", _u8L("Duplicate")},
+        {"delete", _u8L("Delete")},
+        {"no_spools", _u8L("No spools yet. Add one with Add filament.")},
+        {"no_match", _u8L("No spools match the filters.")},
+        {"show_used_up", _u8L("Show used up")},
+        {"used_up", _u8L("Used up")},
+        // TRN Filaments tab: group header. The %s are the number of spools and the grams left in them.
+        {"group_sum", _u8L("Spools: %s · %s g left")},
+        // TRN Filaments tab summary. The %s are the number of spools, the grams left, and their total value.
+        {"stats", _u8L("Spools: %s · %s g left · value %s")},
+        // TRN Filaments tab summary without a value. The %s are the number of spools and the grams left.
+        {"stats_no_value", _u8L("Spools: %s · %s g left")},
+        // Project slots
+        {"project_slots", _u8L("This project's filaments")},
+        {"slot", _u8L("Slot %s")},
+        {"no_spool", _u8L("No spool")},
+        // Pending prints
+        // TRN Filaments tab banner. %s is the number of prints waiting for an answer.
+        {"pending_title", _u8L("Prints to count: %s")},
+        {"pending_hint", _u8L("Did these print? Their filament comes off the spools once you say so.")},
+        {"printed", _u8L("Printed")},
+        {"failed_btn", _u8L("Failed part way")},
+        {"not_printed", _u8L("Not printed")},
+        {"failed_prompt", _u8L("How much printed before it failed? (percent)")},
+        {"auto_deduct", _u8L("Count filament as soon as a print is sent to a printer")},
+        // History
+        {"history_title", _u8L("Print history")},
+        {"no_jobs", _u8L("Export or send a print and it shows up here.")},
+        {"status_pending", _u8L("waiting")},
+        {"status_printed", _u8L("printed")},
+        {"status_failed", _u8L("failed")},
+        {"status_discarded", _u8L("not printed")},
+        {"undo", _u8L("Undo")},
+        {"close", _u8L("Close")},
+        {"ok", _u8L("OK")},
+        // Add / edit dialog
+        {"add_title", _u8L("Add filament")},
+        {"edit_title", _u8L("Edit filament")},
+        {"brand", _u8L("Brand")},
+        {"material", _u8L("Material")},
+        {"colour", _u8L("Colour")},
+        {"colour_name", _u8L("Colour name")},
+        {"linked_preset", _u8L("Filament preset (optional)")},
+        {"none", _u8L("(none)")},
+        {"current_weight", _u8L("Current net weight (g)")},
+        {"total_weight", _u8L("Total net weight (g)")},
+        {"tare", _u8L("Empty spool weight (g)")},
+        {"weigh_hint", _u8L("Or weigh it: spool on a scale (g)")},
+        {"cost", _u8L("Cost per kg")},
+        {"notes", _u8L("Note")},
+        {"rolls", _u8L("Spools to add")},
+        {"used_up_toggle", _u8L("Used up (hide from the list)")},
+        {"save", _u8L("Save")},
+        {"add", _u8L("Add")},
+        {"cancel", _u8L("Cancel")},
+        // From-project dialog
+        {"from_project_title", _u8L("Add from this project")},
+        {"from_project_hint", _u8L("Pick the project's filaments you have spools of. Each new spool is linked to its slot.")},
+        {"select_all", _u8L("Select all")},
+        {"clear_selection", _u8L("Clear selection")},
+        // TRN Filaments tab: button that adds the selected spools. %s is how many.
+        {"batch_add", _u8L("Add %s")},
+        {"no_project", _u8L("The project has no filaments.")},
+        // Delete
+        // TRN Filaments tab: asked before a spool is deleted. %s is the spool's name.
+        {"confirm_delete", _u8L("Delete %s? This can't be undone. To keep its history, mark it used up instead.")},
+    };
+}
+
+} // namespace
+
+void FilamentManagerPanel::install()
+{
+    FT::set_on_changed([](const std::vector<FT::LowStock>& warnings) {
+        wxTheApp->CallAfter([warnings] {
+            if (FilamentManagerPanel* panel = FilamentManagerPanel::if_built())
+                panel->push_state();
+            if (Plater* plater = wxGetApp().plater())
+                for (const FT::LowStock& w : warnings)
+                    plater->get_notification_manager()->push_notification(low_stock_text(w).utf8_string());
+        });
+    });
+}
+
+FilamentManagerPanel::FilamentManagerPanel(wxWindow* parent) : wxPanel(parent, wxID_ANY)
+{
+    SetBackgroundColour(wxGetApp().get_window_default_clr());
+    SetSizer(new wxBoxSizer(wxVERTICAL));
+    create_browser();
+    // On Windows a web view built while the GUI is being recreated must be rebuilt when first shown.
+    m_reset_on_show = WebView::NeedsRecreateOnShow();
+}
+
+FilamentManagerPanel::~FilamentManagerPanel()
+{
+    m_alive->store(false);
+}
+
+void FilamentManagerPanel::create_browser()
+{
+    wxString url = file_url_from_path(boost::filesystem::path(resources_dir()) / "web/dialog/FilamentManager/index.html");
+    if (const wxString lang = wxGetApp().current_language_code_safe(); !lang.empty())
+        url += "?lang=" + lang;
+    // Created empty and loaded after the user scripts are added, so the first load already has them.
+    m_browser = WebView::CreateWebView(this, wxEmptyString);
+    m_browser->SetBackgroundColour(GetBackgroundColour());
+    m_browser->AddUserScript(wxString::FromUTF8(WebViewHostDialog::theme_user_script()));
+    m_browser->AddUserScript(wxString::FromUTF8(WebViewHostDialog::localized_strings_script(page_strings())));
+    m_browser->Bind(wxEVT_WEBVIEW_SCRIPT_MESSAGE_RECEIVED, &FilamentManagerPanel::on_script_message, this);
+    m_browser->Bind(EVT_WEBVIEW_RECREATED, &FilamentManagerPanel::on_webview_recreated, this);
+    GetSizer()->Add(m_browser, 1, wxEXPAND);
+    WebView::LoadUrl(m_browser, url);
+}
+
+bool FilamentManagerPanel::Show(bool show)
+{
+    if (show && std::exchange(m_reset_on_show, false)) {
+        m_browser->Destroy(); // also removes it from the sizer
+        create_browser();
+        Layout();
+    }
+    const bool changed = wxPanel::Show(show);
+    if (show)
+        push_state();
+    return changed;
+}
+
+void FilamentManagerPanel::on_webview_recreated(wxCommandEvent&)
+{
+    SetBackgroundColour(wxGetApp().get_window_default_clr());
+    m_browser->SetBackgroundColour(GetBackgroundColour());
+    Refresh();
+    // Handled without Skip(), so WebView::RecreateAll() re-themes the page in place instead of reloading it.
+    WebView::RunScript(m_browser, wxString::FromUTF8(WebViewHostDialog::theme_apply_script()));
+}
+
+void FilamentManagerPanel::on_script_message(wxWebViewEvent& event)
+{
+    const json payload = json::parse(event.GetString().utf8_string(), nullptr, false);
+    if (!payload.is_object())
+        return;
+    // Not on the web view's own callback stack (see PluginsConfigDialog::on_script_message).
+    wxGetApp().CallAfter([this, alive = m_alive, payload] {
+        if (!alive->load())
+            return;
+        std::string status;
+        try {
+            status = handle(payload);
+        } catch (const std::exception& e) {
+            status = e.what();
+        }
+        push_state(status);
+    });
+}
+
+std::string FilamentManagerPanel::handle(const json& m)
+{
+    const std::string cmd = str(m, "command");
+    if (cmd == "hello")
+        return {};
+    json        db = FT::load();
+    std::string status;
+    if (cmd == "save_spools") {
+        // One or more spools from the add/edit or from-project dialogs, each optionally given to a slot.
+        int saved = 0;
+        for (const json& item : m.contains("spools") && m["spools"].is_array() ? m["spools"] : json::array()) {
+            const int rolls = std::clamp(int(num(item, "count", 1)), 1, 50);
+            for (int i = 0; i < rolls; ++i) {
+                json data = item;
+                data.erase("count");
+                data.erase("slot");
+                if (i > 0)
+                    data.erase("id");
+                const json& spool = FT::upsert_spool(db, data);
+                if (const int slot = int(num(item, "slot", 0)); slot > 0 && i == 0)
+                    db["slots"][std::to_string(slot)] = str(spool, "id");
+                ++saved;
+            }
+        }
+        // TRN Filaments tab status line. %1% is the number of spools saved.
+        status = into_u8(format_wxstr(_L_PLURAL("Saved %1% spool.", "Saved %1% spools.", saved), saved));
+    } else if (cmd == "duplicate") {
+        status = format(_u8L("Added %1%."), str(FT::duplicate_spool(db, str(m, "id")), "name"));
+    } else if (cmd == "archive") {
+        FT::set_archived(db, str(m, "id"), m.value("archived", false));
+    } else if (cmd == "delete") {
+        FT::delete_spool(db, str(m, "id"));
+    } else if (cmd == "assign") {
+        const std::string slot  = m.contains("slot") ? (m["slot"].is_string() ? m["slot"].get<std::string>() : m["slot"].dump()) : "";
+        const std::string spool = str(m, "spool");
+        if (spool.empty())
+            db["slots"].erase(slot);
+        else
+            db["slots"][slot] = spool;
+    } else if (cmd == "complete") {
+        const double grams = FT::complete_job(db, str(m, "id"), num(m, "fraction", 1.0));
+        status             = format(_u8L("Subtracted %1% g."), int(grams + 0.5));
+    } else if (cmd == "undo") {
+        FT::undo_job(db, str(m, "id"));
+        status = _u8L("Restored the filament for that print.");
+    } else if (cmd == "discard") {
+        for (json& j : db["jobs"])
+            if (str(j, "id") == str(m, "id") && str(j, "status") == "pending")
+                j["status"] = "discarded";
+    } else if (cmd == "options") {
+        for (const char* key : {"auto_deduct_on_upload", "low_stock_g"})
+            if (m.contains(key))
+                db["options"][key] = m[key];
+    } else {
+        return {};
+    }
+    FT::save(db);
+    return status;
+}
+
+void FilamentManagerPanel::push_state(const std::string& status)
+{
+    if (m_browser == nullptr)
+        return;
+    json                           db      = FT::load();
+    const std::vector<std::string> current = current_filaments();
+    if (!current.empty()) {
+        const json before = db["slots"];
+        FT::auto_assign_slots(db, current);
+        if (db["slots"] != before)
+            FT::save(db);
+    }
+    const json payload = {{"command", "state"},
+                          {"spools", db["spools"]},
+                          {"slots", db["slots"]},
+                          {"jobs", db["jobs"]},
+                          {"options", db["options"]},
+                          {"stats", FT::stats(db)},
+                          {"presets", filament_preset_names()},
+                          {"project", project_filaments()},
+                          {"status", status}};
+    const wxString script = "HandleStudio(" +
+                            wxString::FromUTF8(payload.dump(-1, ' ', false, json::error_handler_t::ignore)) + ")";
+    WebView::RunScript(m_browser, script);
+}
+
+}} // namespace Slic3r::GUI

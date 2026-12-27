@@ -25,7 +25,7 @@
 #include <wx/bookctrl.h>
 #include "slic3r/GUI/DeviceHub/DeviceHubPanel.hpp"
 #include "slic3r/GUI/AccountsPanel.hpp"
-#include "slic3r/GUI/FilamentTrackerDialog.hpp"
+#include "slic3r/GUI/FilamentManagerPanel.hpp"
 #include "slic3r/GUI/LazyPage.hpp"
 #include "slic3r/GUI/Monitor.hpp"
 #include "slic3r/GUI/PrinterWebView.hpp"
@@ -433,8 +433,8 @@ DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_
     set_miniaturizable(GetHandle());
 #endif
 
-    // Captured print jobs refresh the Filament Tracker and warn about spools running low.
-    FilamentTrackerDialog::install();
+    // Captured print jobs refresh the Filaments tab and warn about spools running low.
+    FilamentManagerPanel::install();
 
 #ifdef __WXGTK__
     m_gdkDecor = 0;
@@ -749,6 +749,27 @@ DPIFrame(NULL, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, BORDERLESS_FRAME_
         if (event.CanVeto() && !wxGetApp().check_print_host_queue()) {
             event.Veto();
             return;
+        }
+        // A downloaded update installs once the app has closed. Say so, and let the user choose
+        // whether the app opens again afterwards. Without a veto (Windows is shutting down) it
+        // installs without relaunching.
+        if (event.CanVeto() && UnifiedUpdater::instance().install_waiting_at_exit()) {
+            const wxString version = wxString::FromUTF8(UnifiedUpdater::instance().release().version);
+            // TRN %s is a version number.
+            MessageDialog dlg(this,
+                              wxString::Format(_L("Unified Slicer %s is ready to install. It installs as Unified Slicer closes, "
+                                                  "which takes a moment. Should Unified Slicer open again when the update is done?"),
+                                               version),
+                              _L("Install update"), wxICON_INFORMATION);
+            dlg.AddButton(wxID_YES, _L("Update and relaunch"), true);
+            dlg.AddButton(wxID_NO, _L("Update and close"), false);
+            dlg.AddButton(wxID_CANCEL, _L("Cancel"), false);
+            const int answer = dlg.ShowModal();
+            if (answer != wxID_YES && answer != wxID_NO) {
+                event.Veto();
+                return;
+            }
+            UnifiedUpdater::instance().set_relaunch_after_install(answer == wxID_YES);
         }
 
     #if 0 // BBS
@@ -1695,6 +1716,12 @@ void MainFrame::init_tabpanel() {
     if (wxGetApp().is_editor()) {
         m_accounts_page = new AccountsPanel(m_tabpanel);
         m_tabpanel->AddPage(TAB_ID_ACCOUNTS, m_accounts_page, _L("Accounts"), "tab_accounts_active");
+
+        // Unified Slicer: the spool inventory (Filament Tracker), right after Accounts. A web view, so
+        // built when first shown.
+        m_filaments_page = new LazyPage<FilamentManagerPanel>(m_tabpanel, TAB_ID_FILAMENTS, -1);
+        m_lazy_pages.push_back(m_filaments_page);
+        m_tabpanel->AddPage(TAB_ID_FILAMENTS, m_filaments_page, _L("Filaments"), "tab_filaments_active");
     }
 
     // Plugin pages are appended after the built-in tabs; their ids are namespaced
@@ -3702,8 +3729,8 @@ void MainFrame::init_menubar_as_editor()
         },
         "", nullptr, []() { return true; }, this);
     append_menu_item(
-        top_menu, wxID_ANY, _L("Filament Tracker") + "\t", _L("Your spools and the filament each print uses"),
-        [this](wxCommandEvent &) { FilamentTrackerDialog::show(this); },
+        top_menu, wxID_ANY, _L("Filaments") + "\t", _L("Your spools and the filament each print uses"),
+        [this](wxCommandEvent &) { select_tab(wxString(TAB_ID_FILAMENTS)); },
         "", nullptr, []() { return true; }, this);
 
     //m_topbar->AddDropDownMenuItem(preference_item);
@@ -3816,8 +3843,8 @@ void MainFrame::init_menubar_as_editor()
         fileMenu, wxID_ANY, _L("Plugins"), "", [](wxCommandEvent&) { wxGetApp().open_plugins_dialog(); }, "", nullptr,
         []() { return true; }, this);
     append_menu_item(
-        fileMenu, wxID_ANY, _L("Filament Tracker"), _L("Your spools and the filament each print uses"),
-        [this](wxCommandEvent&) { FilamentTrackerDialog::show(this); }, "", nullptr, []() { return true; }, this);
+        fileMenu, wxID_ANY, _L("Filaments"), _L("Your spools and the filament each print uses"),
+        [this](wxCommandEvent&) { select_tab(wxString(TAB_ID_FILAMENTS)); }, "", nullptr, []() { return true; }, this);
 
     fileMenu->AppendSeparator();
 

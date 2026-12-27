@@ -21,7 +21,8 @@ inline constexpr const char* UNIFIED_UPDATE_REPO = "Potatolord1965/Unified-Slice
 //
 // Nothing pops up. The top bar shows an update button while a release is available, and the
 // button opens UpdateScreen. With automatic updates on (the default) the package is downloaded in
-// the background and installed when the app closes, or straight away from "Restart and update".
+// the background and installed when the app closes, or straight away from "Update and relaunch".
+// Closing with an update waiting asks first whether the app should open again afterwards.
 //
 // Installing is Windows only: the release must carry UnifiedSlicer-<version>-win64.zip, its .sha256
 // file and that file's Ed25519 signature (.sha256.sig) by the key in UpdateSignature. The zip is
@@ -57,6 +58,12 @@ public:
     // Marks the downloaded package to be installed with a restart, then closes the main window.
     // The install itself starts from install_pending() once the app has shut down.
     void restart_and_install();
+    // True when closing the app now would install a downloaded update: automatic updates are on,
+    // the package is verified and Windows did not refuse it administrator rights. False once
+    // restart_and_install() was asked, which needs no question.
+    bool install_waiting_at_exit() const;
+    // Whether the install at exit starts the app again when it is done.
+    void set_relaunch_after_install(bool relaunch);
     // Called from GUI_App::OnExit(): starts the install helper when a verified package is ready.
     void install_pending();
     // Called on the GUI thread when the exit watchdog is armed. Saves what install_pending() reads from
@@ -72,7 +79,7 @@ public:
     // What the last install attempt wrote to its log, when it failed; empty otherwise.
     std::string last_install_error() const;
     // True when Windows was refused administrator rights for this release's package, which then
-    // only installs from "Restart and update".
+    // only installs from "Update and relaunch".
     bool        install_declined() const;
 
     static bool auto_install_enabled();
@@ -115,6 +122,9 @@ private:
     bool                                  m_exit_auto_install{true};
     std::string                           m_exit_script;
     std::string                           m_exit_exe;
+    std::string                           m_exit_title;
+    std::string                           m_exit_message;
+    std::string                           m_exit_message_relaunch;
     int                                   m_next_listener{1};
     std::map<int, std::function<void()>> m_listeners;
 };
