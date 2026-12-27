@@ -2,10 +2,12 @@
 #include "BambuLiveAccounts.hpp"
 #include "CloudAccounts.hpp"
 #include "DeviceHubPanel.hpp"
+#include "LocalPrintersProvider.hpp"
 #include "slic3r/GUI/BusyWork.hpp"
 
-#include <cstring>
+#include <chrono>
 #include <functional>
+#include <map>
 #include <memory>
 #include <utility>
 
@@ -18,6 +20,8 @@
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
 
+#include "libslic3r/AppConfig.hpp"
+#include "libslic3r/Preset.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/Time.hpp"
@@ -978,7 +982,84 @@ ElegooCloudProvider::ElegooCloudProvider()
 }
 
 // The CC2 LAN agent lists its printer as "cc2-<host>"; the accounts list theirs by serial number.
-constexpr const char* LAN_ID_PREFIX = "cc2-";
+static bool is_lan_id(const std::string& printer_id) { return !ElegooCC2LanPrinterAgent::host_of_dev_id(printer_id).empty(); }
+
+// Printers' serial numbers by address, kept in the app config so that a printer that is off still
+// matches its account entry after a restart. GUI thread.
+constexpr const char* LAN_SERIALS_SECTION = "elegoo_lan_serials";
+
+static void sync_lan_serials()
+{
+    AppConfig* config = wxGetApp().app_config;
+    if (config == nullptr)
+        return;
+    static bool restored = false;
+    if (!restored) {
+        restored = true;
+        if (config->has_section(LAN_SERIALS_SECTION))
+            ElegooCC2LanPrinterAgent::restore_lan_serials(config->get_section(LAN_SERIALS_SECTION));
+    }
+    const std::map<std::string, std::string> known = ElegooCC2LanPrinterAgent::known_lan_serials();
+    if (config->has_section(LAN_SERIALS_SECTION) ? config->get_section(LAN_SERIALS_SECTION) == known : known.empty())
+        return;
+    config->set_section(LAN_SERIALS_SECTION, known);
+    config->set_dirty();
+}
+
+static std::mutex                  s_elegoo_lan_mutex;
+static std::set<std::string>       s_elegoo_lan_hosts;  // guarded by s_elegoo_lan_mutex
+static std::map<std::string, bool> s_elegoo_lan_online; // by host, as last probed; guarded by s_elegoo_lan_mutex
+static std::atomic<bool>           s_elegoo_lan_probing{false};
+
+std::set<std::string> ElegooCloudProvider::lan_hosts()
+{
+    std::lock_guard<std::mutex> lock(s_elegoo_lan_mutex);
+    return s_elegoo_lan_hosts;
+}
+
+// The LAN agent announces the address of the preset without contacting it, so the online state
+// comes from a probe.
+static void apply_lan_status(std::vector<CloudPrinter>& printers)
+{
+    std::lock_guard<std::mutex> lock(s_elegoo_lan_mutex);
+    for (CloudPrinter& p : printers) {
+        const std::string host = ElegooCC2LanPrinterAgent::host_of_dev_id(p.id);
+        if (host.empty())
+            continue;
+        const auto it = s_elegoo_lan_online.find(host);
+        p.online      = it != s_elegoo_lan_online.end() && it->second;
+        p.status      = it == s_elegoo_lan_online.end() ? _L("Unknown") : it->second ? _L("Online") : _L("Offline");
+    }
+}
+
+// Asks each LAN printer whether it is there, and for its serial number. One run at a time, on a
+// worker; the pages are told when something changed.
+static void probe_lan_printers(const std::vector<CloudPrinter>& lan, const std::string& access_code, const std::string& provider)
+{
+    std::set<std::string> hosts;
+    for (const CloudPrinter& p : lan)
+        if (std::string host = ElegooCC2LanPrinterAgent::host_of_dev_id(p.id); !host.empty())
+            hosts.insert(std::move(host));
+    if (hosts.empty() || s_elegoo_lan_probing.exchange(true))
+        return;
+    std::thread([hosts = std::move(hosts), access_code, provider]() {
+        bool changed = false;
+        for (const std::string& host : hosts) {
+            const bool        online = lan_reachable(host, "80", std::chrono::milliseconds(1200));
+            const std::string before = ElegooCC2LanPrinterAgent::cached_lan_serial(host);
+            if (online && ElegooCC2LanPrinterAgent::lan_serial(host, access_code) != before)
+                changed = true;
+            std::lock_guard<std::mutex> lock(s_elegoo_lan_mutex);
+            const auto [it, added] = s_elegoo_lan_online.emplace(host, online);
+            if (added || it->second != online)
+                changed = true;
+            it->second = online;
+        }
+        s_elegoo_lan_probing = false;
+        if (changed)
+            CloudPrinterProviders::notify_changed(provider);
+    }).detach();
+}
 
 static std::mutex            s_elegoo_serials_mutex;
 static std::set<std::string> s_elegoo_serials;       // guarded by s_elegoo_serials_mutex
@@ -998,7 +1079,7 @@ static void set_account_serials(const std::vector<CloudPrinter>& printers, const
 {
     std::set<std::string> serials;
     for (const CloudPrinter& p : printers)
-        if (p.provider_id == provider && !boost::starts_with(p.id, LAN_ID_PREFIX))
+        if (p.provider_id == provider && !is_lan_id(p.id))
             serials.insert(p.id);
     {
         std::lock_guard<std::mutex> lock(s_elegoo_serials_mutex);
@@ -1016,8 +1097,8 @@ static std::vector<CloudPrinter> merge_lan(std::vector<CloudPrinter> out, const 
     // entry is keyed by address, so it is matched by the serial the printer gave at that address.
     for (const CloudPrinter& p : lan) {
         std::string serial = p.id;
-        if (boost::starts_with(p.id, LAN_ID_PREFIX))
-            if (std::string sn = ElegooCC2LanPrinterAgent::cached_lan_serial(p.id.substr(std::strlen(LAN_ID_PREFIX))); !sn.empty())
+        if (const std::string host = ElegooCC2LanPrinterAgent::host_of_dev_id(p.id); !host.empty())
+            if (std::string sn = ElegooCC2LanPrinterAgent::cached_lan_serial(host); !sn.empty())
                 serial = std::move(sn);
         bool dup = false;
         for (const CloudPrinter& c : out)
@@ -1045,6 +1126,21 @@ void ElegooCloudProvider::refresh_printers(PrintersCallback done)
         if (cfg.has("printhost_apikey"))
             lan_code = cfg.opt_string("printhost_apikey");
     }
+    sync_lan_serials();
+    bool lan_changed = false;
+    {
+        std::set<std::string> hosts;
+        for (const CloudPrinter& p : lan)
+            if (std::string host = ElegooCC2LanPrinterAgent::host_of_dev_id(p.id); !host.empty())
+                hosts.insert(std::move(host));
+        std::lock_guard<std::mutex> lock(s_elegoo_lan_mutex);
+        lan_changed        = hosts != s_elegoo_lan_hosts;
+        s_elegoo_lan_hosts = std::move(hosts);
+    }
+    if (lan_changed)
+        CloudPrinterProviders::notify_changed("local"); // it leaves these out
+    apply_lan_status(lan);
+    probe_lan_printers(lan, lan_code, id());
     if (!ElegooCloud::instance().signed_in()) {
         done(std::move(lan), {});
         return;
@@ -1060,12 +1156,9 @@ void ElegooCloudProvider::refresh_printers(PrintersCallback done)
     // The account's printers: blocking HTTPS, so off the GUI thread (the caller marshals the callback).
     const std::string provider = id();
     const std::string account  = ElegooCloud::account_key(ElegooCloud::instance().account());
-    std::thread([done, lan = std::move(lan), lan_code, provider, account]() {
+    std::thread([done, lan = std::move(lan), provider, account]() {
         std::vector<CloudPrinter> out;
         wxString                  error;
-        for (const CloudPrinter& p : lan)
-            if (boost::starts_with(p.id, LAN_ID_PREFIX))
-                ElegooCC2LanPrinterAgent::lan_serial(p.id.substr(std::strlen(LAN_ID_PREFIX)), lan_code);
         try {
             out = elegoo_printers(ElegooCloud::instance(), provider);
             std::lock_guard<std::mutex> lock(s_elegoo_cloud_mutex);
@@ -1091,7 +1184,9 @@ void ElegooCloudProvider::refresh_printers(PrintersCallback done)
             }
         }
         s_elegoo_cloud_fetching = false;
-        done(merge_lan(std::move(out), lan), error);
+        std::vector<CloudPrinter> lan_now = lan;
+        apply_lan_status(lan_now); // probed while the account was asked
+        done(merge_lan(std::move(out), lan_now), error);
     }).detach();
 }
 }} // namespace Slic3r::GUI

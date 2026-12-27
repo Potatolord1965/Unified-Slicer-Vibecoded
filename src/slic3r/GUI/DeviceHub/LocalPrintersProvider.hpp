@@ -2,9 +2,14 @@
 
 #include "CloudPrinterProvider.hpp"
 
+#include <chrono>
 #include <memory>
+#include <string>
 
 namespace Slic3r { namespace GUI {
+
+// Whether something accepts TCP connections at host:port within the timeout. Blocking.
+bool lan_reachable(const std::string& host, const std::string& port, std::chrono::milliseconds timeout);
 
 // Printers that belong to none of the cloud services: printer presets (and physical printers) with
 // a network print host (OctoPrint, Moonraker, PrusaLink, Duet, ...), and printers plugged in over USB.

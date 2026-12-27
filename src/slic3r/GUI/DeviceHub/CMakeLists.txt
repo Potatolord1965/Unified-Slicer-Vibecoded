@@ -13,6 +13,8 @@ list(APPEND SLIC3R_GUI_SOURCES
     GUI/DeviceHub/DeviceHubPanel.cpp
     GUI/DeviceHub/LocalPrintersProvider.hpp
     GUI/DeviceHub/LocalPrintersProvider.cpp
+    GUI/DeviceHub/PrinterMarks.hpp
+    GUI/DeviceHub/PrinterMarks.cpp
     GUI/DeviceHub/SdcpPrinterDialog.hpp
     GUI/DeviceHub/SdcpPrinterDialog.cpp
     GUI/DeviceHub/UltimakerProvider.hpp

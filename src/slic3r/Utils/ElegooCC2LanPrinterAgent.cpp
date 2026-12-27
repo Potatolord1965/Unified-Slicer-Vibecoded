@@ -5,6 +5,7 @@
 #include "MoonrakerPrinterAgent.hpp"
 #include "SnapmakerMqtt.hpp"
 #include "bambu_networking.hpp"
+#include "libslic3r/Config.hpp"
 #include "libslic3r/Preset.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/PrintConfig.hpp"
@@ -103,7 +104,9 @@ std::string host_only(std::string host)
     return host;
 }
 
-std::string dev_id_for(const std::string& host) { return "cc2-" + host_only(host); }
+constexpr const char* DEV_ID_PREFIX = "cc2-";
+
+std::string dev_id_for(const std::string& host) { return DEV_ID_PREFIX + host_only(host); }
 
 std::string trim_quotes(std::string s)
 {
@@ -133,6 +136,7 @@ struct PresetHost
     std::string host;
     std::string code;
     std::string model;
+    bool        elegoo_fdm{false}; // set up as an Elegoo FDM printer, not another print host
 };
 
 // The selected printer preset's host, access code and model. UI thread only.
@@ -148,6 +152,9 @@ PresetHost read_preset_host()
     out.code = str("printhost_apikey");
     if (std::string model = str("printer_model"); !model.empty())
         out.model = model;
+    const auto* host_type = cfg.option<ConfigOptionEnum<PrintHostType>>("host_type");
+    out.elegoo_fdm        = str("printer_agent") == ElegooCC2LanPrinterAgent::AGENT_ID ||
+                     (host_type != nullptr && host_type->value == htElegooLink && Preset::printer_technology(cfg) == ptFFF);
     return out;
 }
 
@@ -430,6 +437,9 @@ public:
     const std::string& host() const { return m_host; }
     const std::string& code() const { return m_code; }
     const std::string& serial() const { return m_sn; }
+    // Whether anything answered the last fetch_serial(), and whether it refused the access code.
+    bool               answered() const { return m_http_status != 0; }
+    bool               refused() const { return m_http_status == 401; }
 
     json attributes() const
     {
@@ -461,6 +471,7 @@ public:
                 error  = err;
             })
             .perform_sync();
+        m_http_status = status;
         if (status == 401) {
             error = _u8L("The printer rejected the access code.");
             return false;
@@ -622,6 +633,7 @@ private:
     std::string           m_client_id;
     std::string           m_request_id;
     std::string           m_sn;
+    unsigned              m_http_status{0}; // of the last fetch_serial()
 
     mutable std::mutex                     m_mutex;
     std::condition_variable                m_cv;
@@ -781,7 +793,7 @@ bool ElegooCC2LanPrinterAgent::start_discovery(bool start, bool /*sending*/)
         std::lock_guard<std::recursive_mutex> lock(m_state->mutex);
         ssdp = m_state->on_ssdp;
     }
-    if (preset.host.empty())
+    if (preset.host.empty() || !preset.elegoo_fdm)
         return true;
     const std::string dev = dev_id_for(preset.host);
     if (ssdp) {
@@ -803,7 +815,7 @@ namespace {
 struct LanSerial
 {
     std::string                           serial;
-    std::chrono::steady_clock::time_point asked;
+    std::chrono::steady_clock::time_point ask_again; // the serial holds without asking until then
 };
 
 std::mutex                       s_lan_serials_mutex;
@@ -827,17 +839,46 @@ std::string ElegooCC2LanPrinterAgent::lan_serial(const std::string& host, const 
     {
         std::lock_guard<std::mutex> lock(s_lan_serials_mutex);
         auto                        it = s_lan_serials.find(key);
-        // A known serial is asked again now and then: the address may go to another device.
-        if (it != s_lan_serials.end() &&
-            now - it->second.asked < (it->second.serial.empty() ? std::chrono::minutes(1) : std::chrono::minutes(10)))
+        if (it != s_lan_serials.end() && now < it->second.ask_again)
             return it->second.serial;
     }
     Cc2Session  session(key, trim_quotes(access_code), nullptr, nullptr);
     std::string error;
-    const std::string serial = session.fetch_serial(error) ? session.serial() : std::string();
+    const bool  found = session.fetch_serial(error);
+
     std::lock_guard<std::mutex> lock(s_lan_serials_mutex);
-    s_lan_serials[key] = {serial, now};
-    return serial;
+    LanSerial&                  known = s_lan_serials[key];
+    if (found)
+        known.serial = session.serial();
+    else if (session.answered() && !session.refused())
+        known.serial.clear(); // another device has the address now
+    // A known serial is asked again now and then: the address may go to another device.
+    known.ask_again = now + (found ? std::chrono::minutes(10) : std::chrono::minutes(1));
+    return known.serial;
+}
+
+std::map<std::string, std::string> ElegooCC2LanPrinterAgent::known_lan_serials()
+{
+    std::lock_guard<std::mutex>        lock(s_lan_serials_mutex);
+    std::map<std::string, std::string> out;
+    for (const auto& [host, known] : s_lan_serials)
+        if (!known.serial.empty())
+            out.emplace(host, known.serial);
+    return out;
+}
+
+void ElegooCC2LanPrinterAgent::restore_lan_serials(const std::map<std::string, std::string>& serials)
+{
+    const auto                  now = std::chrono::steady_clock::now();
+    std::lock_guard<std::mutex> lock(s_lan_serials_mutex);
+    for (const auto& [host, serial] : serials)
+        if (!host.empty() && !serial.empty())
+            s_lan_serials.emplace(host, LanSerial{serial, now});
+}
+
+std::string ElegooCC2LanPrinterAgent::host_of_dev_id(const std::string& dev_id)
+{
+    return boost::starts_with(dev_id, DEV_ID_PREFIX) ? dev_id.substr(std::char_traits<char>::length(DEV_ID_PREFIX)) : std::string();
 }
 
 int ElegooCC2LanPrinterAgent::bind_detect(std::string dev_ip, std::string /*sec_link*/, detectResult& detect)

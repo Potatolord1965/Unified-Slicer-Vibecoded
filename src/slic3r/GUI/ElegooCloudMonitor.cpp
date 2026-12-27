@@ -772,6 +772,8 @@ ElegooDevicePage::ElegooDevicePage(wxWindow* parent) : wxPanel(parent, wxID_ANY)
 
     for (wxWindow* w : std::initializer_list<wxWindow*>{this, m_book, m_printer_page, m_title})
         apply_hub_page_colours(w);
+    for (wxWindow* w : std::initializer_list<wxWindow*>{this, m_book, m_printer_page})
+        paint_hub_background(w);
 }
 
 wxWindow* ElegooDevicePage::book() const { return m_book; }

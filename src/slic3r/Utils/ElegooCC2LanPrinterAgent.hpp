@@ -3,6 +3,7 @@
 #include "IPrinterAgent.hpp"
 #include "bambu_networking.hpp"
 
+#include <map>
 #include <memory>
 #include <string>
 
@@ -77,11 +78,19 @@ public:
 
     // The serial number of the CC2 at `host` (a print_host value), asked over the LAN and
     // remembered per host, so a printer set up by address can be matched with the same printer on
-    // an Elegoo account. Empty when nothing answers there as a CC2. Blocks on a cache miss; an
-    // unanswered ask is not repeated for a minute. Any thread.
+    // an Elegoo account. A printer that does not answer keeps its last known serial; empty when none
+    // is known or another device answers there. Blocks on a cache miss; an unanswered ask is not
+    // repeated for a minute. Any thread.
     static std::string lan_serial(const std::string& host, const std::string& access_code);
     // The remembered serial only; never blocks.
     static std::string cached_lan_serial(const std::string& host);
+    // Every known serial by host, and putting back those saved in an earlier session. A serial put
+    // back is asked again at the next lan_serial(). Any thread.
+    static std::map<std::string, std::string> known_lan_serials();
+    static void                               restore_lan_serials(const std::map<std::string, std::string>& serials);
+
+    // The host in this agent's printer id ("cc2-<host>"); empty for any other id.
+    static std::string host_of_dev_id(const std::string& dev_id);
 
     // Shared with the worker threads, which may outlive the agent.
     struct State;
