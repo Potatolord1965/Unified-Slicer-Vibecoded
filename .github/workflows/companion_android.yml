@@ -55,16 +55,25 @@ jobs:
       - name: Unit tests and APK
         env:
           COMPANION_KEYSTORE_PASSWORD: ${{ (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') && secrets.COMPANION_KEYSTORE_PASSWORD || '' }}
+          COMPANION_BUILD_NUMBER: ${{ github.run_number }}
         run: ./gradlew --no-daemon --continue :core:test :app:assembleRelease
       - name: Report signing
         id: signed
         run: echo "signed=${SIGNED:-0}" >> "$GITHUB_OUTPUT"
+      # version.json is what the app's updater reads: the build number (versionCode) and the APK's hash.
       - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk UnifiedMonitor.apk
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk UnifiedMonitor.apk
+          name=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          printf '{"versionCode":%d,"versionName":"%s","sha256":"%s"}\n' $((100 + ${{ github.run_number }})) "$name" \
+            "$(sha256sum UnifiedMonitor.apk | cut -d' ' -f1)" > version.json
+          cat version.json
       - uses: actions/upload-artifact@v4
         with:
           name: UnifiedMonitor-apk
-          path: companion-android/UnifiedMonitor.apk
+          path: |
+            companion-android/UnifiedMonitor.apk
+            companion-android/version.json
 
   # Keeps one always-current download link for installing on a phone.
   publish:
@@ -84,6 +93,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release delete companion-latest --yes --cleanup-tag || true
-          gh release create companion-latest UnifiedMonitor.apk --prerelease --target "$GITHUB_SHA" \
+          gh release create companion-latest UnifiedMonitor.apk version.json --prerelease --target "$GITHUB_SHA" \
             --title "Unified Monitor (Android) – latest" \
             --notes "Android companion app built from $GITHUB_SHA. Open this page on your phone, tap UnifiedMonitor.apk, and allow installing from your browser. Unofficial free software, provided as is, with no warranty; not affiliated with or endorsed by any printer maker. Source: https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA/companion-android"

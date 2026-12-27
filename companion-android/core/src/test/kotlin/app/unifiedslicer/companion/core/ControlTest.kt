@@ -36,6 +36,16 @@ class ControlTest {
         val light = BambuCommands.payload(PrinterCommand.Light(false), "1").obj("system")
         assertEquals("ledctrl", light.str("command"))
         assertEquals("off", light.str("led_mode"))
+        assertEquals("M83\nG1 E-5 F300\nM82\n", BambuCommands.payload(PrinterCommand.Extrude(-5.0), "1").obj("print").str("param"))
+        assertEquals("M18\n", BambuCommands.payload(PrinterCommand.MotorsOff, "1").obj("print").str("param"))
+    }
+
+    @Test
+    fun extrudeAndMotorsOffOnlyWhereGcodeGoes() {
+        assertTrue(Control.EXTRUDE in controlsFor(LanPrinter("1", "x", LanKind.MOONRAKER, "10.0.0.2")))
+        assertTrue(Control.MOTORS_OFF in controlsFor(LanPrinter("1", "x", LanKind.BAMBU, "10.0.0.2")))
+        assertTrue(Control.EXTRUDE !in controlsFor(LanPrinter("1", "x", LanKind.ELEGOO_CC2, "10.0.0.2")))
+        assertTrue(Control.EXTRUDE !in controlsFor(LanPrinter("1", "x", LanKind.PRUSALINK, "10.0.0.2")))
     }
 
     @Test

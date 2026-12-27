@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Unified Monitor</string>
+    <string name="widget_description">Progress of your pinned printer, or the print that finishes soonest</string>
 </resources>

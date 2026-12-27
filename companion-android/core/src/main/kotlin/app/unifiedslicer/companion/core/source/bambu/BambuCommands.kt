@@ -65,7 +65,7 @@ class BambuCommands {
                 is PrinterCommand.SetNozzle -> print("gcode_line", "M104 S${command.celsius}\n")
                 is PrinterCommand.SetBed -> print("gcode_line", "M140 S${command.celsius}\n")
                 is PrinterCommand.Speed -> print("print_speed", command.level.level.toString())
-                PrinterCommand.Home, is PrinterCommand.Move -> print("gcode_line", motionGcode(command) + "\n")
+                PrinterCommand.Home, is PrinterCommand.Move, is PrinterCommand.Extrude, PrinterCommand.MotorsOff -> print("gcode_line", motionGcode(command) + "\n")
                 is PrinterCommand.Light -> buildJsonObject {
                     putJsonObject("system") {
                         put("sequence_id", seq); put("command", "ledctrl"); put("led_node", "chamber_light")

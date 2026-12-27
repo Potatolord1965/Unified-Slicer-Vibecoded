@@ -60,6 +60,8 @@ class OctoPrintSource(account: LanPrinter, ctx: SourceContext) : HttpPrinterSour
         is PrinterCommand.SetBed -> post("/api/printer/bed", """{"command":"target","target":${command.celsius}}""")
         PrinterCommand.Home -> post("/api/printer/printhead", """{"command":"home","axes":["x","y","z"]}""")
         is PrinterCommand.Move -> post("/api/printer/printhead", """{"command":"jog","${command.axis}":${command.mm}}""")
+        is PrinterCommand.Extrude -> post("/api/printer/tool", """{"command":"extrude","amount":${command.mm}}""")
+        PrinterCommand.MotorsOff -> post("/api/printer/command", """{"commands":["M18"]}""")
         is PrinterCommand.Light, is PrinterCommand.Speed -> throw java.io.IOException("Not available on OctoPrint from this app")
     }
 

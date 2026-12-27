@@ -70,6 +70,8 @@ data class FilamentSlot(
     val active: Boolean = false,
     /** Empty slot: no spool loaded. */
     val empty: Boolean = false,
+    /** The unit the slot belongs to, e.g. "AMS 1", "AMS HT" or "External"; slots are grouped by it. */
+    val unit: String = "",
 )
 
 /** A file stored on the printer (or its host), which can be printed again. */

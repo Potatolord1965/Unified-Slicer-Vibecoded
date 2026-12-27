@@ -43,6 +43,7 @@ class FilamentFilesTest {
         assertTrue(slots[1].active)
         assertTrue(slots[2].empty)
         assertFalse(slots[3].active)
+        assertEquals(listOf("AMS 1", "AMS 1", "AMS 1", "External"), slots.map { it.unit })
         assertNull(BambuReport.bambuColor("FFFFFF00"))
     }
 
@@ -58,6 +59,7 @@ class FilamentFilesTest {
         assertEquals("#FFFFFF", slots[0].color)
         assertEquals("#112233", slots[1].color)
         assertTrue(slots[1].active)
+        assertEquals("Canvas", slots[0].unit)
     }
 
     @Test

@@ -9,7 +9,12 @@ import app.unifiedslicer.companion.core.model.LanPrinter
 import app.unifiedslicer.companion.core.model.MarkforgedAccount
 
 /** What a printer can be told to do from the app. */
-enum class Control { PAUSE, RESUME, STOP, NOZZLE_TEMP, BED_TEMP, LIGHT, SPEED, MOVE }
+enum class Control { PAUSE, RESUME, STOP, NOZZLE_TEMP, BED_TEMP, LIGHT, SPEED, MOVE,
+    /** Push filament out of the nozzle or pull it back. */
+    EXTRUDE,
+    /** Switch the stepper motors off, so the head can be moved by hand. */
+    MOTORS_OFF,
+}
 
 /** Bambu's print speed levels; [level] is the value the printer reports and accepts. */
 enum class SpeedLevel(val level: Int, val label: String) {
@@ -38,6 +43,16 @@ sealed interface PrinterCommand {
         init { require(axis in "xyz") { "axis must be x, y or z" } }
         override val control get() = Control.MOVE
     }
+    /**
+     * Pushes [mm] of filament through the nozzle; negative retracts. Sent even when the nozzle is
+     * cold, for maintenance: printers with cold-extrusion protection refuse it themselves.
+     */
+    data class Extrude(val mm: Double) : PrinterCommand {
+        init { require(mm != 0.0 && kotlin.math.abs(mm) <= 100) { "extrude between -100 and 100 mm" } }
+        override val control get() = Control.EXTRUDE
+    }
+    /** Switches the stepper motors off; the printer then needs homing before it moves again. */
+    data object MotorsOff : PrinterCommand { override val control get() = Control.MOTORS_OFF }
 }
 
 /** A source whose printers take commands. */
@@ -49,21 +64,24 @@ interface Controllable {
 private val JOB = setOf(Control.PAUSE, Control.RESUME, Control.STOP)
 private val JOB_AND_TEMPS = JOB + Control.NOZZLE_TEMP + Control.BED_TEMP
 private val FULL = JOB_AND_TEMPS + Control.MOVE
+// Printers that take raw G-code also take extrude and motors-off.
+private val GCODE = FULL + Control.EXTRUDE + Control.MOTORS_OFF
 
 /** The controls printers of [account] offer in this app. */
 fun controlsFor(account: Account): Set<Control> = when (account) {
-    is BambuAccount -> FULL + Control.LIGHT + Control.SPEED
+    is BambuAccount -> GCODE + Control.LIGHT + Control.SPEED
     is ElegooAccount -> FULL
-    is CrealityAccount -> FULL + Control.LIGHT
+    is CrealityAccount -> GCODE + Control.LIGHT
     is MarkforgedAccount -> emptySet()
     is LanPrinter -> when (account.kind) {
-        LanKind.BAMBU -> FULL + Control.LIGHT + Control.SPEED
-        LanKind.ELEGOO_CC2, LanKind.MOONRAKER, LanKind.OCTOPRINT -> FULL
+        LanKind.BAMBU -> GCODE + Control.LIGHT + Control.SPEED
+        LanKind.MOONRAKER, LanKind.OCTOPRINT -> GCODE
+        LanKind.ELEGOO_CC2 -> FULL
         LanKind.PRUSALINK -> JOB
     }
 }
 
-/** G-code for a move or home, for printers that take raw G-code. Null for other commands. */
+/** G-code for a move, home, extrude or motors-off, for printers that take raw G-code. Null for other commands. */
 fun motionGcode(command: PrinterCommand): String? = when (command) {
     PrinterCommand.Home -> "G28"
     // Relative move at a modest feed rate, then back to absolute; Z moves slower.
@@ -71,6 +89,9 @@ fun motionGcode(command: PrinterCommand): String? = when (command) {
         val feed = if (command.axis == 'z') 600 else 3000
         "G91\nG1 ${command.axis.uppercaseChar()}${fmt(command.mm)} F$feed\nG90"
     }
+    // Relative extruder only for this move, at 5 mm/s, then back to absolute.
+    is PrinterCommand.Extrude -> "M83\nG1 E${fmt(command.mm)} F300\nM82"
+    PrinterCommand.MotorsOff -> "M18"
     else -> null
 }
 
