@@ -246,12 +246,17 @@ bool is_flush_config_modified()
     const auto   physical_indices = wxGetApp().preset_bundle->physical_filament_config_indices();
     const size_t full_n           = project_config.option<ConfigOptionStrings>("filament_colour")->values.size();
 
+    const bool has_filaments = wxGetApp().preset_bundle->printers.get_edited_preset().printer_technology() == ptFFF;
     bool has_modify = false;
     for (int i = 0; i < config_multiplier.size(); i++) {
         if (config_multiplier[i] != 1) {
             has_modify = true;
             break;
         }
+        // A resin printer has no default volumes to compare with: its full config lacks the filament
+        // options, such as filament_colour, that CalcFlushingVolumes() reads.
+        if (!has_filaments)
+            break;
         std::vector<std::vector<double>> default_matrix = WipingDialog::CalcFlushingVolumes(i);
         size_t p_len         = default_matrix.size();
         size_t nozzle_offset = i * full_n * full_n;
