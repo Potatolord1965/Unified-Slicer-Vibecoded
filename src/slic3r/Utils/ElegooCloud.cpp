@@ -49,6 +49,7 @@ namespace {
 
 constexpr const char* API_GLOBAL      = "https://matrix.elegoo.com";
 constexpr const char* API_CHINA       = "https://matrix.elegoo.com.cn";
+constexpr const char* ACCOUNT_PATH    = "/api/v1/account-center-server/account-info/account";
 constexpr const char* LOGIN_GLOBAL    = "https://www.nexprint.com/account/slicer-login";
 constexpr const char* AGORA_APP_ID    = "d035320941e34cd5bc4ec106eff05580"; // public, from elegoo-link
 // Pinned to one elegoo-link commit; each downloaded library is checked against its SHA-256 below.
@@ -933,9 +934,11 @@ bool ElegooCloud::accept_login_report(const json& params, std::string& error)
     return true;
 }
 
+void ElegooCloud::check_sign_in() { call("GET", ACCOUNT_PATH); }
+
 void ElegooCloud::load_profile()
 {
-    const json d = request("GET", "/api/v1/account-center-server/account-info/account", nullptr, true).value("data", json::object());
+    const json d = request("GET", ACCOUNT_PATH, nullptr, true).value("data", json::object());
     std::lock_guard<std::recursive_mutex> lock(m_mutex);
     auto set_if = [&](std::string& field, const char* key) {
         if (d.contains(key) && d[key].is_string() && !d[key].get<std::string>().empty())

@@ -5,8 +5,10 @@
 #include <chrono>
 #include <cstdint>
 #include <iomanip>
+#include <memory>
 #include <regex>
 #include <sstream>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -748,6 +750,7 @@ void ModelSiteView::on_webview_event(wxWebViewEvent& evt)
             WebView::OpenExternalLink(url);
         }
         // Anything else opens as a pop-up window of the app (wxEVT_WEBVIEW_NEWWINDOW_FEATURES).
+        BOOST_LOG_TRIVIAL(info) << "Model site " << m_site << ": page opens a new window (" << Http::https_host(url.utf8_string()) << ")";
     } else if (type == wxEVT_WEBVIEW_LOADED) {
         if (m_site == "unlayered" && unlayered_trusted(m_browser->GetCurrentURL()))
             unlayered_inject_bridge();
@@ -894,6 +897,35 @@ void ModelSiteView::nexprint_run(const wxString& script)
         run_script(script);
 }
 
+void ModelSiteView::nexprint_renew(const std::string& id, const std::string& method, bool ask)
+{
+    std::weak_ptr<bool> alive = m_alive;
+    std::thread([this, alive, id, method, ask] {
+        if (ElegooCloud::instance().signed_in()) {
+            try {
+                ElegooCloud::instance().check_sign_in();
+            } catch (const std::exception& e) {
+                BOOST_LOG_TRIVIAL(warning) << "Nexprint: Elegoo sign-in not renewed: " << e.what();
+            }
+        }
+        wxGetApp().CallAfter([this, alive, id, method, ask] {
+            auto is_alive = [&alive] {
+                const auto a = alive.lock();
+                return a && *a;
+            };
+            if (!is_alive())
+                return;
+            if (!ask || ElegooCloud::instance().signed_in()) {
+                nexprint_respond(id, method, 0, nexprint_user_info());
+                return;
+            }
+            nexprint_respond(id, method, -1, json::object(), "not logged in");
+            if (ElegooLoginDialog::sign_in(wxGetApp().mainframe) && is_alive())
+                nexprint_event("client.onUserInfoUpdated", nexprint_user_info());
+        });
+    }).detach();
+}
+
 void ModelSiteView::nexprint_message(const json& msg)
 {
     if (msg.value("type", "request") != "request")
@@ -902,21 +934,11 @@ void ModelSiteView::nexprint_message(const json& msg)
     const std::string id     = msg.contains("id") && msg["id"].is_string() ? msg["id"].get<std::string>() : "";
     const json        params = msg.contains("params") && msg["params"].is_object() ? msg["params"] : json::object();
 
-    if (method == "report.getClientUserInfo" || method == "report.refreshToken") {
-        // ElegooCloud refreshes its own tokens on use, so a refresh request gets the current ones.
+    if (method == "report.getClientUserInfo") {
         nexprint_respond(id, method, 0, nexprint_user_info());
-    } else if (method == "report.notLogged") {
-        if (ElegooCloud::instance().signed_in()) {
-            nexprint_respond(id, method, 0, nexprint_user_info());
-            return;
-        }
-        nexprint_respond(id, method, -1, json::object(), "not logged in");
-        std::weak_ptr<bool> alive = m_alive;
-        wxGetApp().CallAfter([this, alive] {
-            if (ElegooLoginDialog::sign_in(wxGetApp().mainframe))
-                if (auto a = alive.lock(); a && *a)
-                    nexprint_event("client.onUserInfoUpdated", nexprint_user_info());
-        });
+    } else if (method == "report.refreshToken" || method == "report.notLogged") {
+        // The page says the tokens it has don't work.
+        nexprint_renew(id, method, method == "report.notLogged");
     } else if (method == "report.ready") {
         nexprint_respond(id, method, 0, json::object());
         nexprint_event("client.setDeviceId", {{"deviceId", elegoo_device_id()}});
@@ -938,6 +960,7 @@ void ModelSiteView::nexprint_message(const json& msg)
     } else if (method == "isLoading") {
         nexprint_respond(id, method, 0, {{"isLoading", m_browser != nullptr && m_browser->IsBusy()}});
     } else {
+        BOOST_LOG_TRIVIAL(info) << "Nexprint: page request without an action here: " << method;
         nexprint_respond(id, method, 0, json::object());
     }
 }

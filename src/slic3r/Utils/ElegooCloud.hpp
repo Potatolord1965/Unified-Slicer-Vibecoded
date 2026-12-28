@@ -158,6 +158,9 @@ public:
 #endif
 
     // All throw ElegooCloudError. Blocking: call them off the UI thread.
+    // Asks the cloud whether it still accepts the sign-in: an expired access token is renewed, and a
+    // sign-in that can't be is signed out.
+    void                            check_sign_in();
     std::vector<ElegooCloudPrinter> printers();
     int                             printer_state(const std::string& serial);
     // Whether the printer is connected to the Elegoo cloud now: 1 online, 0 offline, -1 unknown.
