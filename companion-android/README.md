@@ -16,7 +16,7 @@ The protocols are the ones Unified Slicer's desktop code uses (`src/slic3r/Utils
 
 ## Sign in from the computer
 
-Accounts > **Scan computer code** (or the phone's camera app) reads the QR code Unified Slicer shows under Accounts > Sign in on phone, and signs in to the same Bambu Lab, Elegoo, Creality and Markforged accounts in one step. The computer serves them once over the local network, encrypted with a key that is only in the QR code. See `docs/HLSD/phone-sign-in.md`.
+Accounts > **Scan computer code** (or the phone's camera app) reads the QR code Unified Slicer shows under Accounts > Sync accounts, and syncs Bambu Lab, Elegoo, Creality and Markforged accounts in one step: the phone gets the ones it is missing and sends the computer the ones that is missing. They go once over the local network, encrypted with a key that is only in the QR code. See `docs/HLSD/phone-sign-in.md`.
 
 ## Controls and camera
 

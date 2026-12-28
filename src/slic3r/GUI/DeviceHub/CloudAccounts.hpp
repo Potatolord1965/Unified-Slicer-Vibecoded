@@ -70,6 +70,11 @@ public:
     // True while add() runs a sign-in: sign-in pages then start signed out (WebView::LoadUrlSignedOut),
     // so a web session the page remembers doesn't sign the account set aside straight back in.
     static bool                    adding();
+    // Saves an account signed in on another device (the phone app). One already saved here keeps its own
+    // sign-in, unless that is unknown or the service is signed out. The account becomes the active one
+    // when there is none.
+    enum class ImportResult { Added, AlreadyHere, Failed };
+    ImportResult                   import_account(const std::string& key, const std::string& label, const nlohmann::json& data);
     // Forgets an account. For the active one `sign_out` runs the service's own sign-out, then the next
     // saved account becomes active.
     void                           remove(const std::string& key, const std::function<void()>& sign_out);

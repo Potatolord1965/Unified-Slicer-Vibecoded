@@ -1,7 +1,7 @@
 import SwiftUI
 import UnifiedCore
 
-/// Signs in with the accounts Unified Slicer on a computer hands over (Accounts > Sign in on phone).
+/// Signs in with the accounts Unified Slicer on a computer hands over (Accounts > Sync accounts).
 /// `codeText` is the scanned QR code. Nothing is saved until the person confirms the list.
 ///
 /// `askFirst`: the code came in as a link, which any web page or app can open, so nothing is
@@ -62,7 +62,7 @@ struct ComputerSignInView: View {
 
     private func fetch() async {
         guard let code else {
-            error = "That isn't a Unified Slicer sign-in code. On the computer, open Accounts and click Sign in on phone."
+            error = "That isn't a Unified Slicer sign-in code. On the computer, open Accounts and click Sync accounts."
             return
         }
         guard confirmed, result == nil else { return }

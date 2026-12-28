@@ -223,7 +223,8 @@ Region region_from_string(const std::string& region) { return boost::iequals(reg
 
 nlohmann::json session_to_json(const Session& s)
 {
-    return {{"user_id", s.user_id}, {"token", s.token}, {"nickname", s.nickname}, {"avatar", s.avatar}, {"region", region_to_string(s.region)}};
+    return {{"user_id", s.user_id}, {"token", s.token}, {"nickname", s.nickname}, {"avatar", s.avatar}, {"region", region_to_string(s.region)},
+            {"device_uid", s.device_uid}};
 }
 
 Session session_from_json(const nlohmann::json& j)
@@ -236,6 +237,7 @@ Session session_from_json(const nlohmann::json& j)
     s.nickname = j.value("nickname", std::string());
     s.avatar   = j.value("avatar", std::string());
     s.region   = region_from_string(j.value("region", std::string()));
+    s.device_uid = j.value("device_uid", std::string());
     return s;
 }
 
@@ -277,6 +279,7 @@ void SessionStore::load_locked()
         s_session.avatar   = json_string(j, "avatar");
         s_session.region   = region_from_string(json_string(j, "region"));
         s_device_uid       = json_string(j, "device_uid");
+        s_session.device_uid = json_string(j, "session_device_uid");
     } catch (const std::exception& e) {
         BOOST_LOG_TRIVIAL(warning) << "CrealityCloud: could not read the saved session: " << e.what();
     }
@@ -290,7 +293,8 @@ void SessionStore::save_locked()
     j["nickname"]   = s_session.nickname;
     j["avatar"]     = s_session.avatar;
     j["region"]     = region_to_string(s_session.region);
-    j["device_uid"] = s_device_uid;
+    j["device_uid"] = s_device_uid; // this computer's; the session's own is below
+    j["session_device_uid"] = s_session.device_uid;
     try {
         // Owner-only from creation, so the session is never readable by others.
         SecretBox::write_private_file(session_file_locked(), protect_session(j.dump(4)));
@@ -833,7 +837,7 @@ int Client::post_json(const std::string& path, const json& body, std::string& re
         return CODE_NETWORK;
     }
     Http http = Http::post(api_base_url(m_session.region) + path);
-    apply_headers(http, base_headers(m_session, SessionStore::device_uid()));
+    apply_headers(http, base_headers(m_session, m_session.device_uid.empty() ? SessionStore::device_uid() : m_session.device_uid));
     http.set_post_body(body.dump());
     return perform(http, reply, error);
 }
@@ -845,7 +849,7 @@ int Client::get(const std::string& path, std::string& reply, std::string& error)
         return CODE_NETWORK;
     }
     Http http = Http::get(api_base_url(m_session.region) + path);
-    apply_headers(http, base_headers(m_session, SessionStore::device_uid()));
+    apply_headers(http, base_headers(m_session, m_session.device_uid.empty() ? SessionStore::device_uid() : m_session.device_uid));
     return perform(http, reply, error);
 }
 

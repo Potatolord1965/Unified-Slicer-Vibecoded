@@ -10,7 +10,7 @@ The iPhone and iPad version of the companion app in `../companion-android`: the 
 | Markforged | Eiger API keys |
 | Klipper, OctoPrint, PrusaLink | HTTP on the local network |
 
-Features match the Android app: live status, notifications when a print finishes, fails or pauses, Pause / Resume / Stop, temperatures, light and speed, filament slots, moves, files on the printer, print history, the camera of printers on the local network, sending sliced files (from the in-app MakerWorld / Nexprint / Creality Cloud browser, the Files app or the share sheet), and signing in from the computer by scanning the code under Accounts > Sign in on phone. The protocols and their limits are described in `../companion-android/README.md`.
+Features match the Android app: live status, notifications when a print finishes, fails or pauses, Pause / Resume / Stop, temperatures, light and speed, filament slots, moves, files on the printer, print history, the camera of printers on the local network, sending sliced files (from the in-app MakerWorld / Nexprint / Creality Cloud browser, the Files app or the share sheet), and signing in from the computer by scanning the code under Accounts > Sync accounts. The protocols and their limits are described in `../companion-android/README.md`.
 
 Differences from Android:
 

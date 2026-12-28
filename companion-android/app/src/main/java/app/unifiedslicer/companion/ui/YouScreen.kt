@@ -53,7 +53,7 @@ import app.unifiedslicer.companion.update.Updater
 import app.unifiedslicer.companion.ui.theme.LocalStudio
 import app.unifiedslicer.companion.ui.theme.color
 
-/** Quick sign-in from the computer, accounts and network printers, then settings. */
+/** Account sync with the computer, accounts and network printers, then settings. */
 @Composable
 fun YouScreen(
     accounts: List<Account>,
@@ -81,9 +81,9 @@ fun YouScreen(
                     ) { Icon(Icons.Filled.QrCodeScanner, null, Modifier.size(22.dp)) }
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text("Quick sign-in from your computer", style = MaterialTheme.typography.titleSmall)
+                        Text("Sync accounts with your computer", style = MaterialTheme.typography.titleSmall)
                         Text(
-                            "In Unified Slicer, open Accounts and click Sign in on phone, then scan the code.",
+                            "In Unified Slicer, open Accounts and click Sync accounts, then scan the code.",
                             style = MaterialTheme.typography.bodySmall, color = studio.muted,
                         )
                     }

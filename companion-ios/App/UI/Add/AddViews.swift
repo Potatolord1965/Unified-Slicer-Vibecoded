@@ -53,7 +53,7 @@ private struct AddChoices: View {
     var body: some View {
         FormScreen("Add") {
             SectionLabel("Quickest").padding(.top, -12).padding(.bottom, -8)
-            row("From Unified Slicer", "Scan the code under Accounts > Sign in on phone", .other) { path.append(.scan) }
+            row("From Unified Slicer", "Scan the code under Accounts > Sync accounts", .other) { path.append(.scan) }
             SectionLabel("Cloud accounts").padding(.bottom, -8)
             row("Bambu Lab", "Bambu Cloud account", .bambu) { path.append(.bambu(replace: nil)) }
             row("Elegoo", "Elegoo Cloud account (Centauri Carbon 2)", .elegoo) { path.append(.elegoo(replace: nil)) }

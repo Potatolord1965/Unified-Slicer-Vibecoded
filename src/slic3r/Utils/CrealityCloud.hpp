@@ -45,6 +45,9 @@ struct Session
     std::string nickname;
     std::string avatar;
     Region      region = Region::Global;
+    // The __CXY_DUID_ the sign-in was made with, when another device made it (phone sync); empty for
+    // this computer's own (SessionStore::device_uid()).
+    std::string device_uid;
 
     bool valid() const { return !user_id.empty() && !token.empty(); }
 };

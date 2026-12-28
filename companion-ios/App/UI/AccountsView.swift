@@ -19,7 +19,7 @@ struct AccountsView: View {
                 ForEach(lan) { row($0) }
                 OutlineButton(title: "Scan computer code") { model.sheet = .add(.scan) }
                     .padding(.top, 20)
-                Text("Signs in to every account Unified Slicer on your computer uses. Open Accounts there and click Sign in on phone.")
+                Text("Signs in to every account Unified Slicer on your computer uses. Open Accounts there and click Sync accounts.")
                     .font(.caption).foregroundColor(Studio.muted).padding(.top, 6)
                 OutlineButton(title: "Add printer or account") { model.sheet = .add(nil) }
                     .padding(.top, 12)

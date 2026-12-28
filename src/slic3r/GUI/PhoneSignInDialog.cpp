@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -24,6 +25,8 @@
 #include <nlohmann/json.hpp>
 #include <qrcodegen.hpp>
 
+#include "slic3r/GUI/DeviceHub/CloudAccounts.hpp"
+#include "slic3r/GUI/DeviceHub/CloudPrinterProvider.hpp"
 #include "slic3r/GUI/GUI.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/GUI_Utils.hpp"
@@ -32,11 +35,6 @@
 #include "slic3r/GUI/Widgets/Button.hpp"
 #include "slic3r/GUI/Widgets/Label.hpp"
 #include "slic3r/Utils/CloudProvider.hpp"
-#include "slic3r/Utils/CrealityCloud.hpp"
-#include "slic3r/Utils/ElegooCloud.hpp"
-#include "slic3r/Utils/ICloudServiceAgent.hpp"
-#include "slic3r/Utils/MarkforgedEiger.hpp"
-#include "slic3r/Utils/NetworkAgent.hpp"
 #include "slic3r/Utils/PhoneSignIn.hpp"
 #include "libslic3r/AppConfig.hpp"
 
@@ -56,63 +54,29 @@ struct Offer
     std::vector<wxString> missing;
 };
 
+wxString account_line(const CloudPrinterProvider& service, const wxString& account)
+{
+    return account.empty() ? service.display_name() : service.display_name() + " (" + account + ")";
+}
+
 // The printer-service sign-ins this computer has, in the shape the phone app reads (one object per
 // account, "service" naming it). Model sites sign in with cookies in their own pages, which stay here.
 Offer collect()
 {
     Offer o;
-
-    if (wxGetApp().getAgent() != nullptr && wxGetApp().is_user_login(BBL_CLOUD_PROVIDER)) {
-        std::string uid;
-        if (auto cloud = wxGetApp().getAgent()->get_cloud_agent(BBL_CLOUD_PROVIDER))
-            uid = cloud->get_user_id();
-        const PhoneSignIn::BambuSession s = PhoneSignIn::bambu_session();
-        if (!s.access_token.empty() && (uid.empty() || uid == s.user_id)) {
-            const bool china = wxGetApp().app_config != nullptr && wxGetApp().app_config->get_country_code() == "CN";
-            o.accounts.push_back({{"service", "bambu"},
-                                  {"label", s.name.empty() ? std::string("Bambu Lab") : s.name},
-                                  {"region", china ? "china" : "global"},
-                                  {"access_token", s.access_token},
-                                  {"refresh_token", s.refresh_token},
-                                  {"user_id", s.user_id}});
-            o.included.push_back("Bambu Lab");
-        } else {
-            // TRN Shown in the phone sign-in window for a Bambu Lab sign-in made before this feature existed.
-            o.missing.push_back(_L("Bambu Lab: sign out and back in on this computer once, then make a new code."));
-        }
-    }
-
-    ElegooCloud& elegoo = ElegooCloud::instance();
-    if (elegoo.signed_in()) {
-        const ElegooCloudAccount a = elegoo.account();
-        o.accounts.push_back({{"service", "elegoo"},
-                              {"label", elegoo.account_label()},
-                              {"region", a.region},
-                              {"access_token", a.access_token},
-                              {"refresh_token", a.refresh_token},
-                              {"access_expire_ms", a.access_expire_ms},
-                              {"user_id", a.user_id}});
-        o.included.push_back("Elegoo");
-    }
-
-    const CrealityCloud::Session creality = CrealityCloud::SessionStore::get();
-    if (creality.valid()) {
-        o.accounts.push_back({{"service", "creality"},
-                              {"label", creality.nickname.empty() ? std::string("Creality Cloud") : creality.nickname},
-                              {"region", creality.region == CrealityCloud::Region::China ? "china" : "global"},
-                              {"token", creality.token},
-                              {"user_id", creality.user_id},
-                              {"device_uid", CrealityCloud::SessionStore::device_uid()}});
-        o.included.push_back("Creality Cloud");
-    }
-
-    if (Eiger::has_keys()) {
-        const json        s      = Eiger::read_settings();
-        const std::string access = s.value("access_key", "");
-        const std::string secret = s.value("secret_key", "");
-        if (!access.empty() && !secret.empty()) {
-            o.accounts.push_back({{"service", "markforged"}, {"label", "Markforged Eiger"}, {"access_key", access}, {"secret_key", secret}});
-            o.included.push_back("Markforged Eiger");
+    for (const CloudPrinterProviderPtr& p : CloudPrinterProviders::all()) {
+        // Signed out, the accounts still saved hold sign-ins the service no longer takes.
+        if (!p->supports_multiple_accounts() || !p->is_logged_in())
+            continue;
+        for (const SavedCloudAccount& a : p->account_set()->accounts()) {
+            json account = PhoneSignIn::to_phone({p->id(), a.key, a.display_name(), a.data});
+            if (!account.is_null()) {
+                o.accounts.push_back(std::move(account));
+                o.included.push_back(account_line(*p, from_u8(a.display_name())));
+            } else if (p->id() == BBL_CLOUD_PROVIDER) {
+                // TRN Shown in the account sync window for a Bambu Lab sign-in made before this feature existed.
+                o.missing.push_back(_L("Bambu Lab: sign out and back in on this computer once, then make a new code."));
+            }
         }
     }
     return o;
@@ -129,14 +93,14 @@ wxString join_lines(const std::vector<wxString>& lines)
 } // namespace
 
 PhoneSignInDialog::PhoneSignInDialog(wxWindow* parent)
-    : DPIDialog(parent, wxID_ANY, _L("Sign in on your phone"), wxDefaultPosition, wxDefaultSize, wxCAPTION | wxCLOSE_BOX), m_timer(this)
+    : DPIDialog(parent, wxID_ANY, _L("Sync accounts with your phone"), wxDefaultPosition, wxDefaultSize, wxCAPTION | wxCLOSE_BOX), m_timer(this)
 {
     SetBackgroundColour(*wxWHITE);
     auto* sizer = new wxBoxSizer(wxVERTICAL);
     const int pad = FromDIP(20);
 
     auto* intro = new wxStaticText(this, wxID_ANY,
-                                   _L("In the Unified Monitor app, open Accounts and tap \"Scan computer code\". "
+                                   _L("Scan this code with the Unified Monitor app. This computer and your phone each get the accounts they don't have yet. "
                                       "Your phone must be on the same Wi-Fi as this computer."));
     intro->SetFont(Label::Body_13);
     intro->Wrap(FromDIP(360));
@@ -193,24 +157,22 @@ void PhoneSignInDialog::new_code()
 {
     m_server.stop();
     m_qr_text.clear();
-    Offer offer    = collect();
-    m_has_accounts = !offer.accounts.empty();
-    // TRN Heading of the list of accounts the phone will be signed in to.
-    m_included->SetLabel(offer.included.empty() ? _L("This computer isn't signed in to any printer service yet.") :
-                                                  _L("Signs your phone in to:") + "\n" + join_lines(offer.included));
-    m_missing->SetLabel(join_lines(offer.missing));
-    m_missing->Show(!offer.missing.empty());
+    Offer offer = collect();
+    // TRN Heading of a list of accounts, in the window that syncs accounts with a phone.
+    m_included->SetLabel(offer.included.empty() ? _L("This computer isn't signed in to any printer service yet. It gets the accounts on your phone.") :
+                                                  _L("On this computer:") + "\n" + join_lines(offer.included));
+    m_included->Wrap(FromDIP(360));
+    set_note(offer.missing);
 
-    if (!offer.accounts.empty()) {
-        json        payload = {{"v", 1}, {"computer", into_u8(wxGetHostName())}, {"accounts", std::move(offer.accounts)}};
-        std::string text    = payload.dump();
-        std::string error;
-        if (m_server.start(text, CODE_LIFETIME, error))
-            m_qr_text = m_server.qr_text();
-        else
-            BOOST_LOG_TRIVIAL(warning) << "PhoneSignIn: could not offer sign-ins: " << error;
-        std::fill(text.begin(), text.end(), '\0');
-    }
+    // "sync" tells the phone app that this computer takes accounts back.
+    json        payload = {{"v", 1}, {"sync", 1}, {"computer", into_u8(wxGetHostName())}, {"accounts", std::move(offer.accounts)}};
+    std::string text    = payload.dump();
+    std::string error;
+    if (m_server.start(text, CODE_LIFETIME, error))
+        m_qr_text = m_server.qr_text();
+    else
+        BOOST_LOG_TRIVIAL(warning) << "PhoneSignIn: could not offer sign-ins: " << error;
+    std::fill(text.begin(), text.end(), '\0');
     m_deadline = std::chrono::steady_clock::now() + CODE_LIFETIME;
     show_qr(m_qr_text);
     update_status();
@@ -218,6 +180,52 @@ void PhoneSignInDialog::new_code()
         m_timer.Start(500);
     Layout();
     Fit();
+}
+
+void PhoneSignInDialog::set_note(const std::vector<wxString>& lines)
+{
+    m_missing->SetLabel(join_lines(lines));
+    m_missing->Wrap(FromDIP(360));
+    m_missing->Show(!lines.empty());
+}
+
+// Saves the accounts the phone sent, which the person picked there. Accounts already here keep
+// their own sign-in.
+void PhoneSignInDialog::add_received()
+{
+    std::string                                   text     = m_server.take_received();
+    const std::vector<PhoneSignIn::SyncedAccount> accounts = PhoneSignIn::from_phone(text);
+    std::fill(text.begin(), text.end(), '\0');
+
+    std::vector<wxString>       added, problems;
+    std::map<std::string, bool> allowed; // by service: turned off ones take no sign-ins
+    const bool                  china = wxGetApp().app_config != nullptr && wxGetApp().app_config->get_country_code() == "CN";
+    for (const PhoneSignIn::SyncedAccount& a : accounts) {
+        const CloudPrinterProviderPtr p = CloudPrinterProviders::get(a.provider);
+        if (!p || !p->supports_multiple_accounts())
+            continue;
+        if (allowed.count(a.provider) == 0) {
+            allowed[a.provider] = p->is_available() && prepare_sign_in(this, a.provider);
+            if (!p->is_available())
+                problems.push_back(p->unavailable_reason());
+        }
+        if (!allowed[a.provider])
+            continue;
+        const wxString line = account_line(*p, from_u8(a.label));
+        // Bambu's plug-in signs in to the servers of the region the app is set to only.
+        const bool other_region = a.provider == BBL_CLOUD_PROVIDER && (a.data.value("region", std::string()) == "CN") != china;
+        const auto result = other_region ? CloudAccountSet::ImportResult::Failed : p->account_set()->import_account(a.key, a.label, a.data);
+        if (result == CloudAccountSet::ImportResult::Added)
+            added.push_back(line);
+        else if (result == CloudAccountSet::ImportResult::Failed)
+            // TRN %1% is a printer service and account, e.g. "Elegoo (me@example.com)".
+            problems.push_back(format_wxstr(_L("%1%: could not sign in on this computer. Sign in to it on the Accounts tab."), line));
+        CloudPrinterProviders::notify_changed(a.provider);
+    }
+    // TRN Heading of a list of accounts, after a phone sent them to this computer.
+    m_included->SetLabel(added.empty() ? _L("No new accounts for this computer.") : _L("Added to this computer:") + "\n" + join_lines(added));
+    m_included->Wrap(FromDIP(360));
+    set_note(problems);
 }
 
 void PhoneSignInDialog::update_status()
@@ -236,24 +244,34 @@ void PhoneSignInDialog::update_status()
     }
     case State::Delivered:
         // TRN %1% is the network address of the device that fetched the sign-ins, e.g. "192.168.1.23".
-        status = format_wxstr(_L("Sent to the device at %1%. Your phone is signing in."), m_server.delivered_to());
+        status = format_wxstr(_L("Connected to the device at %1%. Finish on your phone."), m_server.delivered_to());
+        done   = false;
+        break;
+    case State::Received:
+        // Before the accounts are added: that may open message windows, whose event loop runs this timer.
+        m_timer.Stop();
+        add_received();
+        status = _L("Accounts synced.");
         break;
     case State::Expired: status = _L("This code expired. Make a new one to try again."); break;
     case State::Failed: status = _L("This code stopped working. Make a new one."); break;
     case State::Idle:
-        if (m_has_accounts)
-            status = _L("Couldn't share on the network. Check that this computer is on Wi-Fi or Ethernet.");
+        status = _L("Couldn't share on the network. Check that this computer is on Wi-Fi or Ethernet.");
         break;
     }
-    if (done) {
+    if (done)
         m_timer.Stop();
-        if (state != State::Waiting && m_qr->GetBitmap().IsOk())
-            show_qr({});
+    if (state != State::Waiting && m_qr->IsShown()) {
+        show_qr({});
+        Layout();
+        Fit();
     }
-    m_new_code->Show(done && state != State::Delivered);
+    m_new_code->Show(done && state != State::Received);
     if (m_status->GetLabel() != status) {
         m_status->SetLabel(status);
         Layout();
+        if (state == State::Received)
+            Fit();
     }
 }
 

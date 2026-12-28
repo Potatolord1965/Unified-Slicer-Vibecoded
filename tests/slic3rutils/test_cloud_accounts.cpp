@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <map>
+#include <memory>
 #include <string>
 
 #include <boost/filesystem/operations.hpp>
@@ -260,4 +261,39 @@ TEST_CASE("Cloud accounts: own names and turning accounts off", "[CloudAccounts]
     set.remove("a", [&svc] { svc.active.clear(); });
     CHECK(svc.active == "b");
     CHECK(find("b").enabled);
+}
+
+TEST_CASE("Cloud accounts: accounts from the phone are added next to the ones here", "[CloudAccounts]")
+{
+    TempDataDir dir;
+    FakeService service;
+    service.tokens = {{"1", "a"}, {"2", "b"}};
+    auto       set = std::make_shared<CloudAccountSet>("test", service.hooks());
+    using Result   = CloudAccountSet::ImportResult;
+    auto data      = [](const char* user, const char* token) { return nlohmann::json{{"user", user}, {"token", token}}; };
+
+    // The first account of a signed-out service is the one in use.
+    CHECK(set->import_account("1", "One", data("1", "a")) == Result::Added);
+    CHECK(service.active == "1");
+    // Another one leaves it in use.
+    CHECK(set->import_account("2", "Two", data("2", "b")) == Result::Added);
+    CHECK(service.active == "1");
+    CHECK(service.detached == 0);
+    // One already here keeps its own sign-in.
+    CHECK(set->import_account("2", "Two", data("2", "other")) == Result::AlreadyHere);
+    REQUIRE(set->accounts().size() == 2);
+    CHECK(set->accounts()[1].label == "Two");
+    CHECK(set->accounts()[1].data["token"] == "b");
+
+    // Signed out by the service (an expired sign-in): the phone's sign-in replaces the saved one.
+    service.active.clear();
+    service.tokens["2"] = "new";
+    CHECK(set->import_account("2", "Two", data("2", "new")) == Result::Added);
+    CHECK(service.active == "2");
+    CHECK(set->accounts()[1].data["token"] == "new");
+
+    // One the service refuses is not saved.
+    service.active.clear();
+    CHECK(set->import_account("3", "Three", {{"token", "c"}}) == Result::Failed);
+    CHECK(set->saved().size() == 2);
 }

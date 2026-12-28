@@ -1,5 +1,8 @@
 #include "PhoneSignIn.hpp"
 
+#include "CloudProvider.hpp"
+#include "CrealityCloud.hpp"
+#include "ElegooCloud.hpp"
 #include "SecretBox.hpp"
 #include "libslic3r/Utils.hpp"
 
@@ -7,6 +10,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <exception>
 #include <ios>
 #include <istream>
@@ -21,12 +25,14 @@
 #include <utility>
 #include <vector>
 
+#include <boost/algorithm/string/predicate.hpp>
 #include <boost/asio/buffer.hpp>
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/ip/address.hpp>
 #include <boost/asio/ip/host_name.hpp>
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/ip/udp.hpp>
+#include <boost/asio/read.hpp>
 #include <boost/asio/read_until.hpp>
 #include <boost/asio/steady_timer.hpp>
 #include <boost/asio/streambuf.hpp>
@@ -51,6 +57,10 @@ namespace {
 
 constexpr size_t KEY_LEN = 32, NONCE_LEN = 12, TAG_LEN = 16, ID_LEN = 16;
 const char*      AAD_PREFIX = "unified-signin-v1:";
+// Ends the additional data of the phone's answer, so the computer's own payload can't be sent back as one.
+const char*      AAD_REPLY  = ":reply";
+// A few accounts take a few kilobytes; anything far bigger isn't an answer.
+constexpr size_t MAX_REPLY = 1 << 20;
 
 std::string random_bytes(size_t n)
 {
@@ -178,6 +188,147 @@ std::string seal(const std::string& key, const std::string& plain, const std::st
     return out;
 }
 
+std::string unseal(const std::string& key, const std::string& sealed, const std::string& aad)
+{
+    if (key.size() != KEY_LEN || sealed.size() < NONCE_LEN + TAG_LEN)
+        throw std::runtime_error("bad key or data");
+    const size_t size = sealed.size() - NONCE_LEN - TAG_LEN;
+    std::string  out(size, '\0');
+    std::string  tag = sealed.substr(NONCE_LEN + size);
+
+    std::unique_ptr<EVP_CIPHER_CTX, decltype(&EVP_CIPHER_CTX_free)> ctx(EVP_CIPHER_CTX_new(), EVP_CIPHER_CTX_free);
+    auto  u   = [](const std::string& s) { return reinterpret_cast<const unsigned char*>(s.data()); };
+    auto* dst = reinterpret_cast<unsigned char*>(&out[0]);
+    int   len = 0;
+    const bool ok = ctx && EVP_DecryptInit_ex(ctx.get(), EVP_aes_256_gcm(), nullptr, nullptr, nullptr) == 1 &&
+                    EVP_CIPHER_CTX_ctrl(ctx.get(), EVP_CTRL_GCM_SET_IVLEN, NONCE_LEN, nullptr) == 1 &&
+                    EVP_DecryptInit_ex(ctx.get(), nullptr, nullptr, u(key), u(sealed)) == 1 &&
+                    EVP_DecryptUpdate(ctx.get(), nullptr, &len, u(aad), static_cast<int>(aad.size())) == 1 &&
+                    EVP_DecryptUpdate(ctx.get(), dst, &len, u(sealed) + NONCE_LEN, static_cast<int>(size)) == 1 &&
+                    EVP_CIPHER_CTX_ctrl(ctx.get(), EVP_CTRL_GCM_SET_TAG, TAG_LEN, &tag[0]) == 1 &&
+                    EVP_DecryptFinal_ex(ctx.get(), dst + len, &len) == 1;
+    if (!ok)
+        throw std::runtime_error("decryption failed");
+    return out;
+}
+
+// ---- Accounts ------------------------------------------------------------------------------------
+
+json to_phone(const SyncedAccount& a)
+{
+    json out = {{"label", a.label}};
+    if (a.provider == BBL_CLOUD_PROVIDER) {
+        const std::string token = json_string(a.data, "access_token");
+        if (token.empty() || a.key.empty())
+            return nullptr;
+        out.update({{"service", "bambu"},
+                    {"region", json_string(a.data, "region") == "CN" ? "china" : "global"},
+                    {"access_token", token},
+                    {"refresh_token", json_string(a.data, "refresh_token")},
+                    {"user_id", a.key}});
+    } else if (a.provider == ELEGOO_CLOUD_PROVIDER) {
+        const ElegooCloudAccount e = ElegooCloud::account_from_json(a.data);
+        if (e.access_token.empty() || e.user_id.empty())
+            return nullptr;
+        out.update({{"service", "elegoo"},
+                    {"region", e.region},
+                    {"access_token", e.access_token},
+                    {"refresh_token", e.refresh_token},
+                    {"access_expire_ms", e.access_expire_ms},
+                    {"user_id", e.user_id}});
+    } else if (a.provider == "creality") {
+        const CrealityCloud::Session s = CrealityCloud::session_from_json(a.data);
+        if (!s.valid())
+            return nullptr;
+        out.update({{"service", "creality"},
+                    {"region", s.region == CrealityCloud::Region::China ? "china" : "global"},
+                    {"token", s.token},
+                    {"user_id", s.user_id},
+                    {"device_uid", s.device_uid.empty() ? CrealityCloud::SessionStore::device_uid() : s.device_uid}});
+    } else if (a.provider == "markforged") {
+        const std::string access = json_string(a.data, "access_key");
+        const std::string secret = json_string(a.data, "secret_key");
+        if (access.empty() || secret.empty())
+            return nullptr;
+        out.update({{"service", "markforged"}, {"access_key", access}, {"secret_key", secret}});
+    } else {
+        return nullptr;
+    }
+    return out;
+}
+
+std::vector<SyncedAccount> from_phone(const std::string& payload)
+{
+    std::vector<SyncedAccount> out;
+    const json                 root = json::parse(payload, nullptr, false);
+    if (!root.is_object() || !root.contains("accounts") || !root["accounts"].is_array())
+        return out;
+    for (const json& a : root["accounts"]) {
+        if (!a.is_object())
+            continue;
+        const std::string service = json_string(a, "service");
+        const std::string user_id = json_string(a, "user_id");
+        const std::string region  = json_string(a, "region");
+        SyncedAccount     acc;
+        acc.key   = user_id;
+        acc.label = json_string(a, "label");
+        if (service == "bambu") {
+            const std::string token   = json_string(a, "access_token");
+            const std::string refresh = json_string(a, "refresh_token");
+            if (token.empty())
+                continue;
+            // The message Bambu's sign-in page reports, which signs the plug-in in. The phone doesn't
+            // know how long the tokens last: Bambu issues them for 90 days, and refuses them after that.
+            const json message = {{"command", "user_login"},
+                                  {"data",
+                                   {{"token", token},
+                                    {"refresh_token", refresh},
+                                    {"expires_in", "7776000"},
+                                    {"refresh_expires_in", "7776000"},
+                                    {"user", {{"uid", user_id}, {"name", acc.label}, {"account", acc.label}, {"avatar", ""}}}}}};
+            acc.provider = BBL_CLOUD_PROVIDER;
+            acc.data     = {{"login_message", message.dump()},
+                            {"access_token", token},
+                            {"refresh_token", refresh},
+                            {"region", region == "china" ? "CN" : "global"}};
+        } else if (service == "elegoo") {
+            ElegooCloudAccount e;
+            e.region        = region == "CN" ? "CN" : "global";
+            e.access_token  = json_string(a, "access_token");
+            e.refresh_token = json_string(a, "refresh_token");
+            if (a.contains("access_expire_ms") && a["access_expire_ms"].is_number_integer())
+                e.access_expire_ms = a["access_expire_ms"].get<int64_t>();
+            e.user_id  = user_id;
+            e.nickname = acc.label;
+            if (e.access_token.empty())
+                continue;
+            acc.provider = ELEGOO_CLOUD_PROVIDER;
+            acc.data     = ElegooCloud::account_to_json(e);
+        } else if (service == "creality") {
+            CrealityCloud::Session s;
+            s.user_id    = user_id;
+            s.token      = json_string(a, "token");
+            s.nickname   = acc.label;
+            s.region     = CrealityCloud::region_from_string(region);
+            s.device_uid = json_string(a, "device_uid");
+            if (!s.valid())
+                continue;
+            acc.provider = "creality";
+            acc.data     = CrealityCloud::session_to_json(s);
+        } else if (service == "markforged") {
+            const std::string secret = json_string(a, "secret_key");
+            acc.key                  = json_string(a, "access_key");
+            if (secret.empty())
+                continue;
+            acc.provider = "markforged";
+            acc.data     = {{"access_key", acc.key}, {"secret_key", secret}};
+        }
+        if (!acc.provider.empty() && !acc.key.empty())
+            out.push_back(std::move(acc));
+    }
+    return out;
+}
+
 // ---- Bambu session -------------------------------------------------------------------------------
 
 void remember_bambu_login(const std::string& user_login_message)
@@ -255,28 +406,61 @@ struct Server::Impl
     std::thread        thread;
     std::atomic<State> state{State::Idle};
     std::string        id;
+    std::string        key;  // of the QR code; wiped with the body when the server closes
     std::string        body; // sealed payload; wiped once delivered or withdrawn
     std::string        qr;
+    std::chrono::seconds     lifetime{0};
     std::vector<std::string> hosts; // the addresses in the QR code
     mutable std::mutex       peer_mutex;
     std::string              delivered_to; // guarded by peer_mutex
+    std::string              received;     // the phone's answer, opened; guarded by peer_mutex
 
-    void finish(State end)
+    static void wipe(std::string& s)
     {
-        if (state != State::Waiting)
-            return;
-        state = end;
-        body.assign(body.size(), '\0');
-        body.clear();
+        s.assign(s.size(), '\0');
+        s.clear();
+    }
+
+    void close()
+    {
+        wipe(body);
+        wipe(key);
         boost::system::error_code ec;
         acceptor.close(ec);
         expiry.cancel();
     }
 
+    void start_expiry()
+    {
+        expiry.expires_after(lifetime);
+        expiry.async_wait([this](const boost::system::error_code& ec) {
+            if (ec)
+                return;
+            // Delivered without an answer stays Delivered: the phone has the sign-ins.
+            if (state == State::Waiting)
+                state = State::Expired;
+            close();
+        });
+    }
+
+    // The phone has the payload: it isn't served again, but the phone may still answer.
+    void delivered(const std::string& peer)
+    {
+        if (state != State::Waiting)
+            return;
+        {
+            std::lock_guard<std::mutex> lock(peer_mutex);
+            delivered_to = peer;
+        }
+        wipe(body);
+        state = State::Delivered;
+        start_expiry();
+    }
+
     void accept()
     {
         acceptor.async_accept([this](const boost::system::error_code& ec, tcp::socket socket) {
-            if (ec || state != State::Waiting)
+            if (ec || !acceptor.is_open())
                 return;
             // Only phones on the network the QR code names: the port listens on every interface.
             boost::system::error_code local_ec, remote_ec;
@@ -284,57 +468,110 @@ struct Server::Impl
             const tcp::endpoint       remote = socket.remote_endpoint(remote_ec);
             if (!local_ec && !remote_ec && is_local_network(remote.address()) &&
                 std::find(hosts.begin(), hosts.end(), local.address().to_string()) != hosts.end())
-                serve(std::make_shared<tcp::socket>(std::move(socket)), remote.address().to_string());
+                serve(std::make_shared<Connection>(io, std::move(socket), remote.address().to_string()));
             accept();
         });
     }
 
+    struct Connection
+    {
+        Connection(asio::io_context& io, tcp::socket s, std::string p) : socket(std::move(s)), deadline(io), peer(std::move(p)) {}
+        tcp::socket        socket;
+        asio::steady_timer deadline;
+        std::string        peer;
+        asio::streambuf    head{8192};
+        std::string        content; // of a POST
+    };
+    using ConnectionPtr = std::shared_ptr<Connection>;
+
     // Answers one request; a request for anything but the offer gets a 404 (a guess of the 128-bit
     // id never succeeds, so no number of them withdraws the offer).
-    void serve(std::shared_ptr<tcp::socket> socket, const std::string& peer)
+    void serve(const ConnectionPtr& c)
     {
-        auto buf      = std::make_shared<asio::streambuf>(8192);
-        auto deadline = std::make_shared<asio::steady_timer>(io, std::chrono::seconds(10));
-        deadline->async_wait([socket](const boost::system::error_code& ec) {
+        c->deadline.expires_after(std::chrono::seconds(10));
+        c->deadline.async_wait([c](const boost::system::error_code& ec) {
             if (!ec) {
                 boost::system::error_code ignored;
-                socket->close(ignored);
+                c->socket.close(ignored);
             }
         });
-        asio::async_read_until(*socket, *buf, "\r\n\r\n", [this, socket, buf, deadline, peer](const boost::system::error_code& ec, size_t) {
+        asio::async_read_until(c->socket, c->head, "\r\n\r\n", [this, c](const boost::system::error_code& ec, size_t) {
             if (ec) {
-                deadline->cancel();
+                c->deadline.cancel();
                 return;
             }
-            std::istream in(buf.get());
+            std::istream in(&c->head);
             std::string  request_line;
             std::getline(in, request_line);
-            const std::string wanted = "GET /signin/" + id + " HTTP/";
-            const bool        match  = state == State::Waiting && request_line.compare(0, wanted.size(), wanted) == 0;
-
-            std::ostringstream head;
-            if (match)
-                head << "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: " << body.size()
-                     << "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
+            const std::string path = " /signin/" + id + " HTTP/";
+            if (state == State::Waiting && boost::starts_with(request_line, "GET" + path))
+                respond(c, "200 OK", body, true);
+            else if (state == State::Delivered && boost::starts_with(request_line, "POST" + path))
+                read_answer(c, in);
             else
-                head << "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-            auto response = std::make_shared<std::string>(head.str() + (match ? body : std::string()));
-            asio::async_write(*socket, asio::buffer(*response),
-                              [this, socket, response, deadline, match, peer](const boost::system::error_code& ec, size_t) {
-                                  deadline->cancel();
-                                  response->assign(response->size(), '\0');
-                                  boost::system::error_code ignored;
-                                  socket->shutdown(tcp::socket::shutdown_both, ignored);
-                                  socket->close(ignored);
-                                  // A dropped connection leaves the offer up for the phone's retry.
-                                  if (match && !ec) {
-                                      {
-                                          std::lock_guard<std::mutex> lock(peer_mutex);
-                                          delivered_to = peer;
-                                      }
-                                      finish(State::Delivered);
-                                  }
-                              });
+                respond(c, "404 Not Found");
+        });
+    }
+
+    // Reads the phone's accounts, sealed like the payload it got. An answer that doesn't open was not
+    // made with this code: it changes nothing, and the phone can still send its own.
+    void read_answer(const ConnectionPtr& c, std::istream& in)
+    {
+        const std::string name = "content-length:";
+        size_t            size = 0;
+        for (std::string line; std::getline(in, line) && line != "\r";)
+            if (boost::istarts_with(line, name))
+                std::istringstream(line.substr(name.size())) >> size;
+        if (size == 0 || size > MAX_REPLY) {
+            respond(c, "400 Bad Request");
+            return;
+        }
+        c->content.resize(size);
+        in.read(&c->content[0], static_cast<std::streamsize>(std::min(size, c->head.size())));
+        const size_t have = static_cast<size_t>(in.gcount());
+        asio::async_read(c->socket, asio::buffer(&c->content[0] + have, size - have), [this, c](const boost::system::error_code& ec, size_t) {
+            if (ec) {
+                c->deadline.cancel();
+                return;
+            }
+            if (state != State::Delivered || key.empty()) {
+                respond(c, "404 Not Found");
+                return;
+            }
+            try {
+                std::string plain = unseal(key, c->content, AAD_PREFIX + id + AAD_REPLY);
+                std::lock_guard<std::mutex> lock(peer_mutex);
+                received = std::move(plain);
+            } catch (const std::exception& e) {
+                BOOST_LOG_TRIVIAL(warning) << "PhoneSignIn: the phone's answer could not be read: " << e.what();
+                respond(c, "400 Bad Request");
+                return;
+            }
+            state = State::Received;
+            close();
+            respond(c, "204 No Content");
+        });
+    }
+
+    void respond(const ConnectionPtr& c, const std::string& status, const std::string& content = {}, bool offer = false)
+    {
+        std::ostringstream head;
+        head << "HTTP/1.1 " << status << "\r\n";
+        if (offer)
+            head << "Content-Type: application/octet-stream\r\nCache-Control: no-store\r\n";
+        if (!boost::starts_with(status, "204")) // which has no content, so no length either
+            head << "Content-Length: " << content.size() << "\r\n";
+        head << "Connection: close\r\n\r\n";
+        auto response = std::make_shared<std::string>(head.str() + content);
+        asio::async_write(c->socket, asio::buffer(*response), [this, c, response, offer](const boost::system::error_code& ec, size_t) {
+            c->deadline.cancel();
+            wipe(*response);
+            boost::system::error_code ignored;
+            c->socket.shutdown(tcp::socket::shutdown_both, ignored);
+            c->socket.close(ignored);
+            // A dropped connection leaves the offer up for the phone's retry.
+            if (offer && !ec)
+                delivered(c->peer);
         });
     }
 };
@@ -353,10 +590,11 @@ bool Server::start(const std::string& payload, std::chrono::seconds lifetime, st
             m.reset();
             return false;
         }
-        const std::string key = random_bytes(KEY_LEN);
-        m->hosts              = hosts;
-        m->id                 = base64url(random_bytes(ID_LEN));
-        m->body               = seal(key, payload, AAD_PREFIX + m->id);
+        m->key      = random_bytes(KEY_LEN);
+        m->hosts    = hosts;
+        m->lifetime = lifetime;
+        m->id       = base64url(random_bytes(ID_LEN));
+        m->body     = seal(m->key, payload, AAD_PREFIX + m->id);
 
         m->acceptor.open(tcp::v4());
         m->acceptor.bind(tcp::endpoint(tcp::v4(), 0));
@@ -366,15 +604,11 @@ bool Server::start(const std::string& payload, std::chrono::seconds lifetime, st
         std::string h;
         for (const std::string& host : hosts)
             h += (h.empty() ? "" : ",") + host;
-        m->qr = "unifiedslicer://signin?v=1&h=" + h + "&p=" + std::to_string(port) + "&i=" + m->id + "&k=" + base64url(key);
+        m->qr = "unifiedslicer://signin?v=1&h=" + h + "&p=" + std::to_string(port) + "&i=" + m->id + "&k=" + base64url(m->key);
 
         m->state = State::Waiting;
-        m->expiry.expires_after(lifetime);
         Impl* impl = m.get();
-        m->expiry.async_wait([impl](const boost::system::error_code& ec) {
-            if (!ec)
-                impl->finish(State::Expired);
-        });
+        m->start_expiry();
         m->accept();
         m->thread = std::thread([impl] {
             try {
@@ -401,7 +635,8 @@ void Server::stop()
     impl->io.stop();
     if (impl->thread.joinable())
         impl->thread.join();
-    impl->body.assign(impl->body.size(), '\0');
+    for (std::string* secret : {&impl->body, &impl->key, &impl->received})
+        Impl::wipe(*secret);
     m.reset();
 }
 
@@ -415,6 +650,14 @@ std::string Server::delivered_to() const
         return {};
     std::lock_guard<std::mutex> lock(m->peer_mutex);
     return m->delivered_to;
+}
+
+std::string Server::take_received()
+{
+    if (!m)
+        return {};
+    std::lock_guard<std::mutex> lock(m->peer_mutex);
+    return std::exchange(m->received, {});
 }
 
 }} // namespace Slic3r::PhoneSignIn

@@ -133,8 +133,8 @@ AccountsPanel::AccountsPanel(wxWindow* parent)
     title->SetFont(Label::Head_18);
     header->Add(title, 0, wxALIGN_CENTER_VERTICAL);
     header->AddStretchSpacer();
-    // Signs the Unified Monitor phone app in to the same printer services with one QR scan.
-    m_phone_button = new Button(this, _L("Sign in on phone"));
+    // Syncs the printer-service accounts with the Unified Monitor phone app, with one QR scan.
+    m_phone_button = new Button(this, _L("Sync accounts"));
     m_phone_button->SetMinSize(wxSize(FromDIP(100), -1));
     m_phone_button->SetStyle(ButtonStyle::Regular, ButtonType::Window);
     m_phone_button->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
