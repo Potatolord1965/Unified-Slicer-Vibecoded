@@ -13,6 +13,7 @@
 #include <nlohmann/json.hpp>
 
 #include "slic3r/Utils/ElegooCC2LanPrinterAgent.hpp"
+#include "slic3r/Utils/ElegooCloud.hpp"
 #include "slic3r/Utils/FilamentTracker.hpp"
 #include "slic3r/Utils/MarkforgedEigerPrinterAgent.hpp"
 
@@ -53,6 +54,40 @@ TEST_CASE("Elegoo CC2 status maps to the Device tab states", "[ElegooCC2]")
     CHECK(p["fan_gear"] == 255);
     CHECK(p["home_flag"] == ((1 << 8) | 7));
     CHECK(p["lights_report"][0]["mode"] == "on");
+}
+
+TEST_CASE("Elegoo CC2 start request carries the chosen options", "[ElegooCC2]")
+{
+    ElegooCC2LanPrinterAgent::StartOptions options;
+    json                                   p = ElegooCC2LanPrinterAgent::start_params("cube.gcode", options);
+    CHECK(p["filename"] == "cube.gcode");
+    CHECK(p["storage_media"] == "local");
+    CHECK(p["config"]["print_layout"] == "A");
+    CHECK(p["config"]["printer_check"] == false);
+    CHECK(p["config"]["delay_video"] == false);
+
+    options.timelapse = options.bed_leveling = true;
+    options.plate_side = 'B';
+    p = ElegooCC2LanPrinterAgent::start_params("cube.gcode", options);
+    CHECK(p["config"]["print_layout"] == "B");
+    CHECK(p["config"]["printer_check"] == true);
+    CHECK(p["config"]["delay_video"] == true);
+}
+
+TEST_CASE("Elegoo cloud report gives the state and the running job's progress", "[ElegooCloud]")
+{
+    const auto report = [](const char* status, const char* progress) {
+        return ElegooCloud::parse_report({{"machine_status",
+                                           {{{"reportLinkKey", "status"}, {"reportValue", status}},
+                                            {{"reportLinkKey", "sub_status"}, {"reportValue", "0"}},
+                                            {{"reportLinkKey", "progress"}, {"reportValue", progress}}}}});
+    };
+    CHECK(report("2", "42").state == 2);
+    CHECK(report("2", "42").progress == 42);
+    CHECK(report("1", "100").state == 1);
+    CHECK(report("1", "100").progress == -1); // left over from the last job
+    CHECK(ElegooCloud::parse_report(json::object()).state == -1);
+    CHECK(ElegooCloud::parse_report(json::object()).progress == -1);
 }
 
 TEST_CASE("Eiger device state maps to the Device tab states", "[Markforged]")

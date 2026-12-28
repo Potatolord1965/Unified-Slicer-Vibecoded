@@ -90,6 +90,20 @@ public:
     static std::map<std::string, std::string> known_lan_serials();
     static void                               restore_lan_serials(const std::map<std::string, std::string>& serials);
 
+    struct StartOptions
+    {
+        bool timelapse{false};
+        bool bed_leveling{false};
+        char plate_side{'A'}; // 'A' or 'B'
+    };
+    // Starts printing a file already uploaded to the CC2 at `host` (a print_host value), over a
+    // connection of its own. False with `error` when the printer is busy, unreachable or refuses.
+    // Blocking.
+    static bool start_uploaded_file(const std::string& host, const std::string& access_code, const std::string& filename,
+                                    const StartOptions& options, std::string& error);
+    // The start request's parameters.
+    static nlohmann::json start_params(const std::string& filename, const StartOptions& options);
+
     // The address of the printer a preset is set up for; empty when that is not an Elegoo FDM printer.
     static std::string host_of_preset(const DynamicPrintConfig& config);
 

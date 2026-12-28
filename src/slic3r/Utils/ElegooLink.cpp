@@ -38,6 +38,7 @@
 #include <wx/progdlg.h>
 #include <wx/string.h>
 
+#include "ElegooCC2LanPrinterAgent.hpp"
 #include "OctoPrint.hpp"
 #include "PrintHost.hpp"
 #include "SdcpV1.hpp"
@@ -1125,8 +1126,19 @@ namespace Slic3r {
                 break;
         }
 
-        if (res && upload_data.post_action == PrintHostPostUploadAction::StartPrint)
-            BOOST_LOG_TRIVIAL(info) << get_name() << ": CC2 upload completed; start print is not supported.";
+        if (res && upload_data.post_action == PrintHostPostUploadAction::StartPrint) {
+            ElegooCC2LanPrinterAgent::StartOptions options;
+            options.timelapse    = upload_data.extended("timeLapse") == "1";
+            options.bed_leveling = upload_data.extended("heatedBedLeveling") == "1";
+            options.plate_side   = upload_data.extended("bedType") == std::to_string(int(btPC)) ? 'B' : 'A';
+            std::string error;
+            // By the address of `url`, which is the resolved one where the name had to be looked up.
+            if (!ElegooCC2LanPrinterAgent::start_uploaded_file(url, token, upload_filename, options, error)) {
+                // TRN %1% is the reason, a full sentence.
+                error_fn(GUI::format_wxstr(_L("The file was uploaded, but the print did not start. %1%"), GUI::from_u8(error)));
+                return false;
+            }
+        }
 
         (void) info_fn;
         return res;

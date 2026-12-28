@@ -225,7 +225,7 @@ public:
                 sp.account = others.empty() ? wxString() : label;
                 // The state is the last one reported, also after the printer went offline.
                 sp.online = cloud.printer_online(p.serial) != 0;
-                const int state = sp.online ? cloud.printer_state(p.serial) : -1;
+                const int state = sp.online ? cloud.printer_report(p.serial).state : -1;
                 sp.busy   = state == 2;
                 sp.status = !sp.online ? _L("Offline") : state == 1 ? _L("Idle") : state == 2 ? _L("Printing") : _L("Status unknown");
                 out.push_back(std::move(sp));

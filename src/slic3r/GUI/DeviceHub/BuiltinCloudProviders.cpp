@@ -920,8 +920,9 @@ std::vector<CloudPrinter> elegoo_printers(ElegooCloud& cloud, const std::string&
     for (const ElegooCloudPrinter& p : cloud.printers()) {
         // The device list carries no status. The report data does (1 idle, 2 printing), but it
         // keeps the last state after the printer goes offline, so ask for the online state first.
-        const int    online = cloud.printer_online(p.serial);
-        const int    state  = online == 0 ? -1 : cloud.printer_state(p.serial);
+        const int                 online = cloud.printer_online(p.serial);
+        const ElegooPrinterReport report = online == 0 ? ElegooPrinterReport() : cloud.printer_report(p.serial);
+        const int                 state  = report.state;
         CloudPrinter cp;
         cp.provider_id = provider;
         cp.id          = p.serial;
@@ -929,6 +930,7 @@ std::vector<CloudPrinter> elegoo_printers(ElegooCloud& cloud, const std::string&
         cp.model       = wxString::FromUTF8(p.model);
         cp.online      = online != 0 && state >= 0;
         cp.status      = online == 0 ? _L("Offline") : state == 2 ? _L("Printing") : state == 1 ? _L("Idle") : _L("Unknown");
+        cp.progress    = report.progress;
         out.push_back(std::move(cp));
     }
     return out;
