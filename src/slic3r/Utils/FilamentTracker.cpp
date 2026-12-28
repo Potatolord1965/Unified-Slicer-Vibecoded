@@ -68,6 +68,9 @@ json default_db()
     return {{"version", 1},
             {"spools", json::array()},
             {"slots", json::object()},
+            // The preset each slot's choice was made for: a slot keeps its spool, or its explicit
+            // "no spool" (""), only while the project's filament in that slot is still that preset.
+            {"slot_presets", json::object()},
             {"jobs", json::array()},
             {"options", {{"auto_deduct_on_upload", false}, {"low_stock_g", 50}}}};
 }
@@ -371,10 +374,40 @@ json& duplicate_spool(json& db, const std::string& spool_id)
 }
 
 namespace {
+// db["slot_presets"], made an object first: databases from older versions, or built by hand, lack it.
+json& slot_presets_of(json& db)
+{
+    json& slot_presets = db["slot_presets"];
+    if (!slot_presets.is_object())
+        slot_presets = json::object();
+    return slot_presets;
+}
+
 void drop_from_slots(json& db, const std::string& spool_id)
 {
-    for (auto it = db["slots"].begin(); it != db["slots"].end();)
-        it = it.value() == spool_id ? db["slots"].erase(it) : std::next(it);
+    for (auto it = db["slots"].begin(); it != db["slots"].end();) {
+        if (it.value() != spool_id) {
+            ++it;
+            continue;
+        }
+        slot_presets_of(db).erase(it.key());
+        it = db["slots"].erase(it);
+    }
+}
+
+bool links_preset(const json& spool, const std::string& preset)
+{
+    const std::vector<std::string> linked = presets_of(spool);
+    return std::find(linked.begin(), linked.end(), preset) != linked.end();
+}
+
+// The spool a job's filament `index` came from: the one its slot had when the job was captured,
+// else (jobs captured before that was recorded) the slot's spool now.
+std::string job_spool(const json& db, const json& job, size_t index)
+{
+    if (job.contains("spools") && job["spools"].is_array() && index < job["spools"].size() && job["spools"][index].is_string())
+        return job["spools"][index].get<std::string>();
+    return slot_spool(db, int(index) + 1);
 }
 } // namespace
 
@@ -411,22 +444,60 @@ void link_preset(json& db, const std::string& spool_id, const std::string& prese
 
 void auto_assign_slots(json& db, const std::vector<std::string>& presets)
 {
+    json& slots        = db["slots"];
+    json& slot_presets = slot_presets_of(db);
     for (size_t i = 0; i < presets.size(); ++i) {
-        const int slot = int(i) + 1;
-        if (presets[i].empty() || !slot_spool(db, slot).empty())
+        const std::string key = std::to_string(i + 1);
+        if (presets[i].empty())
             continue;
+        if (slots.contains(key)) {
+            const std::string chosen = slots[key].is_string() ? slots[key].get<std::string>() : std::string();
+            const json*       spool  = chosen.empty() ? nullptr : find_spool(static_cast<const json&>(db), chosen);
+            bool              keep;
+            if (slot_presets.contains(key))
+                keep = slot_presets[key] == presets[i]; // chosen for this preset: a spool or an explicit "no spool"
+            else
+                keep = spool != nullptr && links_preset(*spool, presets[i]); // a choice from before presets were recorded
+            if (keep && !chosen.empty() && (spool == nullptr || spool->value("archived", false)))
+                keep = false;
+            if (keep) {
+                slot_presets[key] = presets[i];
+                continue;
+            }
+            slots.erase(key);
+        }
+        slot_presets.erase(key);
         const json* best = nullptr;
         for (const json& s : db["spools"]) {
-            if (s.value("archived", false) || field(s, "remaining_g") <= 0)
-                continue;
-            if (const std::vector<std::string> linked = presets_of(s); std::find(linked.begin(), linked.end(), presets[i]) == linked.end())
+            if (s.value("archived", false) || field(s, "remaining_g") <= 0 || !links_preset(s, presets[i]))
                 continue;
             if (best == nullptr || field(s, "remaining_g") < field(*best, "remaining_g")) // use up the emptiest first
                 best = &s;
         }
-        if (best != nullptr)
-            db["slots"][std::to_string(slot)] = text(*best, "id");
+        if (best != nullptr) {
+            slots[key]        = text(*best, "id");
+            slot_presets[key] = presets[i];
+        }
     }
+}
+
+void assign_slot(json& db, int slot, const std::string& spool_id, const std::string& preset)
+{
+    const std::string key = std::to_string(slot);
+    db["slots"][key]      = spool_id; // "" is an explicit "no spool"
+    json&             slot_presets = slot_presets_of(db);
+    if (preset.empty())
+        slot_presets.erase(key);
+    else
+        slot_presets[key] = preset;
+    if (!spool_id.empty() && !preset.empty())
+        link_preset(db, spool_id, preset);
+    // Waiting prints of this slot's filament now come off the chosen spool.
+    const size_t index = size_t(slot - 1);
+    for (json& job : db["jobs"])
+        if (text(job, "status") == "pending" && job.contains("spools") && job["spools"].is_array() && index < job["spools"].size() &&
+            job.contains("presets") && job["presets"].is_array() && index < job["presets"].size() && job["presets"][index] == preset)
+            job["spools"][index] = spool_id;
 }
 
 json* add_job(json& db, const json& usage, const std::string& name, const std::string& host, const std::string& md5)
@@ -437,8 +508,12 @@ json* add_job(json& db, const json& usage, const std::string& name, const std::s
     for (const json& job : db["jobs"])
         if (text(job, "md5") == md5 && text(job, "status") == "pending")
             return nullptr; // the same file captured twice (export, then upload)
-    auto_assign_slots(db, usage["presets"].get<std::vector<std::string>>());
-    json job{{"id", new_id()},          {"time", now_s()},           {"name", name},
+    const std::vector<std::string> presets = usage["presets"].get<std::vector<std::string>>();
+    auto_assign_slots(db, presets);
+    json spools = json::array();
+    for (size_t i = 0; i < grams.size(); ++i)
+        spools.push_back(slot_spool(db, int(i) + 1));
+    json job{{"spools", spools}, {"id", new_id()},          {"time", now_s()},           {"name", name},
              {"host", host},            {"md5", md5},                {"grams", grams},
              {"presets", usage["presets"]}, {"types", usage["types"]}, {"colours", usage["colours"]},
              {"status", "pending"},     {"deducted", json::object()}};
@@ -454,7 +529,7 @@ std::vector<LowStock> low_stock(const json& db, const json& job)
     const json&           grams = job["grams"];
     for (size_t i = 0; i < grams.size(); ++i) {
         const double g     = num(grams[i]);
-        const json*  spool = find_spool(db, slot_spool(db, int(i) + 1));
+        const json*  spool = find_spool(db, job_spool(db, job, i));
         if (g > 0 && spool != nullptr && field(*spool, "remaining_g") < g)
             out.push_back({int(i) + 1, text(*spool, "name"), field(*spool, "remaining_g"), g});
     }
@@ -474,11 +549,13 @@ double complete_job(json& db, const std::string& job_id, double fraction)
     double      total    = 0;
     const json& grams    = (*job)["grams"];
     for (size_t i = 0; i < grams.size(); ++i) {
-        json* spool = find_spool(db, slot_spool(db, int(i) + 1));
+        json* spool = find_spool(db, job_spool(db, *job, i));
         if (spool == nullptr || num(grams[i]) <= 0)
             continue;
-        const double used          = round2(num(grams[i]) * fraction);
-        (*spool)["remaining_g"]    = round2(std::max(0.0, field(*spool, "remaining_g") - used));
+        // What actually came off the spool, which Undo gives back: never more than it had.
+        const double before        = field(*spool, "remaining_g");
+        (*spool)["remaining_g"]    = round2(std::max(0.0, before - round2(num(grams[i]) * fraction)));
+        const double used          = round2(before - field(*spool, "remaining_g"));
         const std::string id       = text(*spool, "id");
         deducted[id]               = round2(field(deducted, id.c_str()) + used);
         total += used;
@@ -529,14 +606,27 @@ std::vector<LowStock> capture(const std::string& gcode_path, const std::string& 
         const json usage = parse_gcode_usage(gcode_path);
         {
             std::lock_guard<std::recursive_mutex> lock(db_mutex());
-            json        db   = load();
-            const std::string name = fs::path(output_name.empty() ? gcode_path : output_name).filename().string();
-            json*       job  = add_job(db, usage, name, host.empty() ? "File" : host, file_md5(gcode_path));
-            if (job == nullptr)
-                return warnings;
-            warnings = low_stock(db, *job);
-            if (host != "File" && db["options"].value("auto_deduct_on_upload", false))
-                complete_job(db, text(*job, "id"), 1.0);
+            json              db         = load();
+            const std::string name       = fs::path(output_name.empty() ? gcode_path : output_name).filename().string();
+            const std::string md5        = file_md5(gcode_path);
+            const bool        sent       = !host.empty() && host != "File";
+            const bool        auto_count = sent && db["options"].value("auto_deduct_on_upload", false);
+            if (json* job = add_job(db, usage, name, host.empty() ? "File" : host, md5)) {
+                warnings = low_stock(db, *job);
+                if (auto_count)
+                    complete_job(db, text(*job, "id"), 1.0);
+            } else {
+                // The same file again: exported first and now sent, its pending job is this print.
+                json* pending = nullptr;
+                for (json& j : db["jobs"])
+                    if (text(j, "md5") == md5 && text(j, "status") == "pending")
+                        pending = &j;
+                if (pending == nullptr || !sent)
+                    return warnings;
+                (*pending)["host"] = host;
+                if (auto_count)
+                    complete_job(db, text(*pending, "id"), 1.0);
+            }
             save(db);
         }
         std::function<void(const std::vector<LowStock>&)> fn;

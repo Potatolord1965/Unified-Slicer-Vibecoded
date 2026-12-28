@@ -109,8 +109,8 @@ TEST_CASE("Filament Tracker reads usage, captures jobs and subtracts them", "[Fi
     REQUIRE(low.size() == 1);
     CHECK(low[0].slot == 1);
 
-    db["slots"]["1"]       = full;
     const std::string id   = (*job)["id"];
+    FT::assign_slot(db, 1, full, "Generic PLA");
     CHECK(FT::complete_job(db, id, 0.5) == Catch::Approx(15.0));
     CHECK(db["spools"][0]["remaining_g"].get<double>() == Catch::Approx(785.0));
     CHECK(db["jobs"][0]["status"] == "failed");
@@ -179,4 +179,38 @@ TEST_CASE("Filaments tab: one spool linked to several presets", "[FilamentTracke
     FT::upsert_spool(db, {{"id", id}, {"presets", json::array()}});
     CHECK(db["spools"][0]["presets"].empty());
     CHECK(db["spools"][0]["preset"] == "");
+}
+
+TEST_CASE("Filament tab: slots follow the project's presets, Undo gives back what came off", "[FilamentTracker]")
+{
+    json db = {{"version", 1}, {"spools", json::array()}, {"slots", json::object()}, {"jobs", json::array()},
+               {"options", {{"auto_deduct_on_upload", false}, {"low_stock_g", 50}}}};
+    const std::string pla  = FT::upsert_spool(db, {{"material", "PLA"}, {"presets", json::array({"Generic PLA"})}, {"remaining_g", 20}})["id"];
+    const std::string petg = FT::upsert_spool(db, {{"material", "PETG"}, {"presets", json::array({"Generic PETG"})}, {"remaining_g", 900}})["id"];
+
+    FT::auto_assign_slots(db, {"Generic PLA"});
+    CHECK(db["slots"]["1"] == pla);
+    // Slot 1 switched to PETG: the PLA spool no longer fits, the PETG one does.
+    FT::auto_assign_slots(db, {"Generic PETG"});
+    CHECK(db["slots"]["1"] == petg);
+
+    // "No spool" holds for the same preset and is dropped when the preset changes.
+    FT::assign_slot(db, 1, "", "Generic PETG");
+    FT::auto_assign_slots(db, {"Generic PETG"});
+    CHECK(db["slots"]["1"] == "");
+    FT::auto_assign_slots(db, {"Generic PLA"});
+    CHECK(db["slots"]["1"] == pla);
+
+    // A print takes 30 g from a spool with 20 g: Undo gives back 20 g, not 30 g.
+    const json usage = {{"grams", json::array({30.0})}, {"mm", json::array({0.0})}, {"presets", json::array({"Generic PLA"})}, {"types", json::array({"PLA"})}, {"colours", json::array({"#FF0000"})}};
+    json*      job   = FT::add_job(db, usage, "a.gcode", "File", "m1");
+    REQUIRE(job != nullptr);
+    CHECK((*job)["spools"][0] == pla);
+    const std::string id = (*job)["id"];
+    // Changing the project afterwards doesn't move a captured print to another spool.
+    FT::auto_assign_slots(db, {"Generic PETG"});
+    CHECK(FT::complete_job(db, id, 1.0) == Catch::Approx(20.0));
+    FT::undo_job(db, id);
+    CHECK(db["spools"][0]["remaining_g"].get<double>() == Catch::Approx(20.0));
+    CHECK(db["spools"][1]["remaining_g"].get<double>() == Catch::Approx(900.0));
 }

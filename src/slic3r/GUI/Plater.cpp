@@ -1,4 +1,5 @@
 #include "Plater.hpp"
+#include "slic3r/Utils/FilamentTracker.hpp"
 #include "slic3r/GUI/AccentColor.hpp"
 #include "../Utils/NetworkAgent.hpp"
 #include "IPrinterAgent.hpp"
@@ -20142,6 +20143,18 @@ void Plater::send_to_printer(bool isall)
 }
 
 //BBS export gcode 3mf to file
+// Filament Tab: a sliced plate leaving as a .gcode.3mf (exported, or sent to a printer) is a print
+// job, captured from the plate's own G-code.
+static void capture_plate_usage(PartPlateList& plates, int plate_idx, const std::string& name, const std::string& host)
+{
+    for (int i = 0; i < plates.get_plate_count(); ++i) {
+        PartPlate* plate = plates.get_plate(i);
+        if (plate == nullptr || (plate_idx != PLATE_ALL_IDX && i != plate_idx) || !plate->is_slice_result_valid())
+            continue;
+        FilamentTracker::capture(plate->get_tmp_gcode_path(), name, host);
+    }
+}
+
 void Plater::export_gcode_3mf(bool export_all)
 {
     if (p->model.objects.empty())
@@ -20214,6 +20227,9 @@ void Plater::export_gcode_3mf(bool export_all)
             p->exporting_status = ExportingStatus::NOT_EXPORTING;
             return;
         }
+
+        capture_plate_usage(p->partplate_list, export_all ? PLATE_ALL_IDX : get_partplate_list().get_curr_plate_index(),
+                            output_path.string(), "File");
 
         RemovableDriveManager& removable_drive_manager = *wxGetApp().removable_drive_manager();
 
@@ -22314,6 +22330,10 @@ int Plater::send_gcode(int plate_idx, Export3mfProgressFn proFn)
 #endif
 
     result = export_3mf(p->m_print_job_data._3mf_path, strategy, plate_idx, proFn);
+    // Print plate, Send to printer and use_3mf uploads all send this file.
+    if (result >= 0)
+        capture_plate_usage(p->partplate_list, plate_idx == PLATE_CURRENT_IDX ? p->partplate_list.get_curr_plate_index() : plate_idx,
+                            into_u8(get_project_name()) + ".gcode.3mf", "Printer");
 
     return result;
 }

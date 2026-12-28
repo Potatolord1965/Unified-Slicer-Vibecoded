@@ -186,7 +186,10 @@ var view = { project: false, group: false, collapsed: {} };
 var COMMON_MATERIALS = ["PLA", "PLA+", "PLA Matte", "PLA Silk", "PETG", "ABS", "ASA", "TPU", "PA", "PC", "PVA", "HIPS"];
 
 function $(id) { return document.getElementById(id); }
-function esc(v) { var s = document.createElement("span"); s.textContent = v == null ? "" : String(v); return s.innerHTML; }
+// Safe in text and in quoted attributes.
+function esc(v) {
+  return (v == null ? "" : String(v)).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
 function send(cmd, extra) {
   var m = extra || {}; m.command = cmd;
   if (window.wx && typeof window.wx.postMessage === "function") window.wx.postMessage(JSON.stringify(m));
@@ -315,7 +318,7 @@ function slotsBySpool() {
 function spoolCard(s, slotOf) {
   var total = s.total_g > 0 ? s.total_g : 0, pct = total ? Math.max(0, Math.min(100, 100 * s.remaining_g / total)) : 0;
   // Red under 15 % of the spool, or under the low-stock weight for spools with no total.
-  var low = !s.archived && ((total && pct < 15) || s.remaining_g < lowLimit());
+  var low = !s.archived && (total ? pct < 15 : s.remaining_g < lowLimit());
   var cap = esc(T("remain_of", "%s / %s g", grams(s.remaining_g), grams(total)));
   if (slotOf[s.id]) cap += " · " + esc(T("slot", "Slot %s", slotOf[s.id]));
   if (s.archived) cap += " · " + esc(T("used_up", "Used up"));
@@ -420,10 +423,11 @@ function options(list, selected) {
 }
 function defaultBase() {
   if (editPresets.length) return editPresets[0];
-  var mat = $("e_material").value.trim().toLowerCase(), printer = $("np_printer").value || state.printer || "";
+  // Presets the chosen printer can use: known for the selected printer only.
+  var mat = $("e_material").value.trim().toLowerCase();
+  var usable = ($("np_printer").value || state.printer) === state.printer && (state.compatible || []).length ? state.compatible : state.presets;
   var match = function (p) { return mat && p.toLowerCase().indexOf(mat) >= 0; };
-  return state.presets.filter(function (p) { return match(p) && p.indexOf("@" + printer) >= 0; })[0] ||
-         state.presets.filter(match)[0] || state.presets[0] || "";
+  return usable.filter(match)[0] || state.presets.filter(match)[0] || usable[0] || state.presets[0] || "";
 }
 function openNewPreset() {
   $("np_name").value = [$("e_brand").value, $("e_material").value, $("e_color").value].map(function (v) { return v.trim(); }).filter(Boolean).join(" ");
@@ -433,6 +437,7 @@ function openNewPreset() {
   $("np_box").classList.add("open");
   $("np_name").focus();
 }
+$("np_printer").onchange = function () { if (!editPresets.length) $("np_base").value = defaultBase(); };
 $("np_toggle").onclick = function () { if ($("np_box").classList.contains("open")) $("np_box").classList.remove("open"); else openNewPreset(); };
 $("np_create").onclick = function () {
   creatingPreset = true;
