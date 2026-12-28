@@ -192,6 +192,16 @@ fun CompanionNav(
                             onAlerts = { nav.navigate("alerts") },
                             onAccounts = { tabIndex = Tab.YOU.ordinal },
                             onSignIn = { nav.navigate(editRoute(it)) },
+                            pinnedActions = { p ->
+                                val account = accounts.firstOrNull { it.id == p.accountId }
+                                PinnedCardActions(
+                                    controls = account?.let(::controlsFor).orEmpty(),
+                                    camera = if (account != null && hasCamera(account) && p.state != PrinterState.OFFLINE) {
+                                        { CameraPanel(app.printers, p, p.brand.color()) }
+                                    } else null,
+                                    onCommand = { app.printers.control(p, it) },
+                                )
+                            },
                         )
                     }
                     Tab.JOBS -> {
