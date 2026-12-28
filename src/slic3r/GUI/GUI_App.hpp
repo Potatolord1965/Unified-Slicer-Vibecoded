@@ -878,6 +878,8 @@ public:
 
     // extend is stl/3mf/gcode/step etc 
     void            associate_files(std::wstring extend);
+    // Claims again the model file types ticked in Preferences and the orcaslicer:// link.
+    void            refresh_model_associations();
     void            disassociate_files(std::wstring extend);
     bool            check_url_association(std::wstring url_prefix, std::wstring& reg_bin);
     void            associate_url(std::wstring url_prefix);

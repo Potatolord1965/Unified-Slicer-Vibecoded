@@ -49,6 +49,7 @@
 #include "libslic3r_version.h"
 #include "slic3r/Utils/BBLNetworkPlugin.hpp"
 #include "slic3r/Utils/CloudProvider.hpp"
+#include "slic3r/Utils/DataDirScope.hpp"
 #include "slic3r/Utils/ElegooCloud.hpp"
 #include "slic3r/Utils/Http.hpp"
 #include "slic3r/Utils/NetworkAgent.hpp"
@@ -302,6 +303,11 @@ std::vector<std::string> risky_gcode_lines(const json& preset)
 constexpr const char* UNLAYERED_PROVIDER     = "https://unlayered3d.com";
 constexpr const char* UNLAYERED_SECRET_STORE = "UnifiedSlicer/UnlayeredAccount";
 
+wxString unlayered_secret_service()
+{
+    return wxString::FromUTF8(DataDirScope::secret_service(UNLAYERED_SECRET_STORE, data_dir()));
+}
+
 // The device token Unlayered's provider issued to this installation, kept in the OS credential
 // store (Windows Credential Manager, Keychain, Secret Service) and cached for the session. Without
 // a credential store it lives in memory for the session only.
@@ -314,7 +320,7 @@ std::string& unlayered_token_cache()
         wxSecretStore store = wxSecretStore::GetDefault();
         wxString      user;
         wxSecretValue secret;
-        if (store.IsOk() && store.Load(UNLAYERED_SECRET_STORE, user, secret) && secret.IsOk())
+        if (store.IsOk() && store.Load(unlayered_secret_service(), user, secret) && secret.IsOk())
             token.assign(static_cast<const char*>(secret.GetData()), secret.GetSize());
     }
     return token;
@@ -329,9 +335,9 @@ void unlayered_set_token(const std::string& token)
     if (!store.IsOk())
         return;
     if (token.empty())
-        store.Delete(UNLAYERED_SECRET_STORE);
+        store.Delete(unlayered_secret_service());
     else
-        store.Save(UNLAYERED_SECRET_STORE, "device", wxSecretValue(wxString::FromUTF8(token)));
+        store.Save(unlayered_secret_service(), "device", wxSecretValue(wxString::FromUTF8(token)));
 }
 
 // One blocking JSON POST to the provider (worker threads only). Returns the HTTP status (0 when no

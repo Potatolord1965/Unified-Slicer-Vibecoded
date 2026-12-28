@@ -107,6 +107,21 @@ void WKWebView_evaluateJavaScript(void * web, wxString const & script, void (*ca
     }];
 }
     
+void WKWebViewConfiguration_setDataStore(void * configuration, const std::string & uuid)
+{
+    WKWebViewConfiguration * config = (WKWebViewConfiguration*)configuration;
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 140000
+    if (@available(macOS 14.0, *)) {
+        NSUUID * identifier = [[NSUUID alloc] initWithUUIDString:[NSString stringWithUTF8String:uuid.c_str()]];
+        config.websiteDataStore = [WKWebsiteDataStore dataStoreForIdentifier:identifier];
+        [identifier release];
+        return;
+    }
+#endif
+    static WKWebsiteDataStore * in_memory = [[WKWebsiteDataStore nonPersistentDataStore] retain];
+    config.websiteDataStore = in_memory;
+}
+
 void WKWebView_setTransparentBackground(void * web)
 {
     WKWebView * webView = (WKWebView*)web;

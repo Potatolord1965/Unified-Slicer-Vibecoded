@@ -1,6 +1,8 @@
 #ifndef slic3r_MacDarkMode_hpp_
 #define slic3r_MacDarkMode_hpp_
 
+#include <string>
+
 #include <wx/event.h>
 
 namespace Slic3r {
@@ -13,6 +15,9 @@ extern void set_miniaturizable(void * window);
 void WKWebView_evaluateJavaScript(void * web, wxString const & script, void (*callback)(wxString const &));
 void WKWebView_setTransparentBackground(void * web);
 void WKWebView_force_display(void * web);
+// Gives a WKWebViewConfiguration its own cookies and page storage, kept under `uuid`. Before macOS 14
+// an app has only the one persistent store, so they stay in memory instead and end with the page.
+void WKWebViewConfiguration_setDataStore(void * configuration, const std::string & uuid);
 void set_tag_when_enter_full_screen(bool isfullscreen);
 void set_title_colour_after_set_title(void * window);
 // Keeps a top-level window (by its GetHandle()) above `parent` while `keep` holds, as a Cocoa child

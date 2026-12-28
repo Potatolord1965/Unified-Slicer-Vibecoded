@@ -1,7 +1,9 @@
 #include "WebView.hpp"
 #include "slic3r/GUI/Widgets/StateColor.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
+#include "slic3r/Utils/DataDirScope.hpp"
 #include "slic3r/Utils/MacDarkMode.hpp"
+#include "libslic3r/Utils.hpp"
 
 #include <algorithm>
 #include <boost/log/trivial.hpp>
@@ -87,6 +89,20 @@ webkit_get_minor_version                     (void);
 }
 #endif
 
+// A copy of the app with its own data folder keeps its web sign-ins (cookies, page storage) there.
+static wxWebViewConfiguration web_view_configuration(const wxString &backend)
+{
+    wxWebViewConfiguration configuration = wxWebView::NewConfiguration(backend);
+#ifdef __WXMAC__
+    if (const std::string scope = Slic3r::DataDirScope::id(Slic3r::data_dir()); !scope.empty())
+        Slic3r::GUI::WKWebViewConfiguration_setDataStore(configuration.GetNativeConfiguration(), scope);
+#else
+    if (const std::string dir = Slic3r::DataDirScope::web_view_dir(Slic3r::data_dir()); !dir.empty())
+        configuration.SetDataPath(wxString::FromUTF8(dir));
+#endif
+    return configuration;
+}
+
 #ifdef __WIN32__
 // Run Download and Install in another thread so we don't block the UI thread
 DWORD DownloadAndInstallWV2RT() {
@@ -150,6 +166,8 @@ DWORD DownloadAndInstallWV2RT() {
 class WebViewEdge : public wxWebViewEdge
 {
 public:
+    WebViewEdge() : wxWebViewEdge(web_view_configuration(wxWebViewBackendEdge)) {}
+
     bool SetUserAgent(const wxString &userAgent) override
     {
         bool dark = userAgent.Contains("dark");
@@ -224,7 +242,7 @@ class WebViewWebKit : public wxWebViewWebKit
 {
 public:
     WebViewWebKit()
-        : wxWebViewWebKit(wxWebView::NewConfiguration(wxWebViewBackendWebKit))
+        : wxWebViewWebKit(web_view_configuration(wxWebViewBackendWebKit))
     {
     }
 
@@ -341,7 +359,7 @@ wxWebView* WebView::CreateWebView(wxWindow * parent, wxString const & url)
 #elif defined(__WXOSX__)
     wxWebView* webView = new WebViewWebKit;
 #else
-    auto webView = wxWebView::New();
+    auto webView = wxWebView::New(web_view_configuration(wxWebViewBackendWebKit));
 #endif
     if (webView) {
         webView->SetBackgroundColour(StateColor::darkModeColorFor(*wxWHITE));

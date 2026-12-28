@@ -25,6 +25,7 @@
 
 #include "libslic3r/Utils.hpp"
 #include "libslic3r/Config.hpp"
+#include "slic3r/Utils/DataDirScope.hpp"
 
 #include "boost/nowide/convert.hpp"
 #include <boost/log/trivial.hpp>
@@ -351,6 +352,10 @@ bool instance_check(int argc, char** argv, bool app_config_single_instance)
 		}
 	}
 #endif // _WIN32
+
+	// The same executable with another data folder is another copy, not a second instance of this one.
+	if (const std::string scope = DataDirScope::id(data_dir()); !scope.empty())
+		hashed_path = std::hash<std::string>{}(std::to_string(hashed_path) + scope);
 
 	std::string lock_name 	= std::to_string(hashed_path);
 	GUI::wxGetApp().set_instance_hash(hashed_path);

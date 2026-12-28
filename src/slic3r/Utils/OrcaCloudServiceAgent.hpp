@@ -19,6 +19,7 @@
 #include <utility>
 #include <vector>
 #include <nlohmann/json.hpp>
+#include <wx/string.h>
 
 class wxSecretStore;
 
@@ -361,6 +362,8 @@ public:
     const PkceBundle& pkce();
     void regenerate_pkce();
 
+    // The credential store entry this agent's data folder keeps its sign-in under.
+    wxString secret_store_service() const;
     void persist_user_secret(const std::string& secret);
     bool load_user_secret(std::string& out_secret);
     void clear_user_secret(bool all_backends = false);
