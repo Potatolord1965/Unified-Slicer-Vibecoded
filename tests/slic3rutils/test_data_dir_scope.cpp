@@ -52,7 +52,12 @@ TEST_CASE("A data folder keeps its id however its path is written", "[DataDirSco
     REQUIRE_FALSE(id.empty());
     CHECK(DataDirScope::id(copy.path().string() + "/", installed_dir) == id);
     CHECK(DataDirScope::id((copy.path() / "." / "sub" / "..").string(), installed_dir) == id);
-    CHECK(DataDirScope::id(fs::relative(copy.path()).string(), installed_dir) == id);
+    // Relative to the folder's own parent: on Windows the working directory may be on another drive.
+    const fs::path working_dir = fs::current_path();
+    fs::current_path(copy.path().parent_path());
+    const std::string relative_id = DataDirScope::id(copy.path().filename().string(), installed_dir);
+    fs::current_path(working_dir);
+    CHECK(relative_id == id);
 #ifdef _WIN32
     CHECK(DataDirScope::id(boost::algorithm::to_upper_copy(copy.path().string()), installed_dir) == id);
 #endif
