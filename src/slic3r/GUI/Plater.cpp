@@ -7170,6 +7170,9 @@ void Sidebar::auto_calc_flushing_volumes(const int filament_idx, const int extru
 void Sidebar::auto_calc_flushing_volumes_internal(const int modify_id, const int extruder_id)
 {
     auto& preset_bundle = wxGetApp().preset_bundle;
+    // A resin printer flushes nothing, and its config holds one minimum volume, not one per filament.
+    if (preset_bundle->printers.get_edited_preset().printer_technology() != ptFFF)
+        return;
     // A mixed-colour slot is virtual and is never flushed to or from: leave its row and column
     // alone (the flushing dialog hides them and only compares physical slots).
     if (modify_id >= 0 && preset_bundle->is_mixed_filament((size_t)modify_id))

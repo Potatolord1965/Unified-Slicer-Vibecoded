@@ -1270,8 +1270,9 @@ float GLVolumeCollection::get_selection_support_normal_z() const
         // Match support generation: explicit threshold angles are treated as inclusive.
         const int effective_support_threshold_angle = std::min(support_threshold_angle + 1, 89);
         angle_rad = Geometry::deg2rad(static_cast<double>(effective_support_threshold_angle));
-    } else if (is_tree(support_type)) {
-        angle_rad = Geometry::deg2rad(30.0); // fallback value for tree supports
+    } else if (is_tree(support_type) || GUI::wxGetApp().preset_bundle->printers.get_edited_preset().printer_technology() != ptFFF) {
+        // Fallback value for tree supports, and for resin printers, whose config has no wall settings.
+        angle_rad = Geometry::deg2rad(30.0);
     } else { // For normal supports, if the angle is set to 0, calculate normal_z from overlap.
         const double layer_height        = full_cfg.opt_float("layer_height");
         const auto*  nozzle_diameter_opt = full_cfg.option<ConfigOptionFloats>("nozzle_diameter");
