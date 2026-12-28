@@ -374,6 +374,15 @@ json& duplicate_spool(json& db, const std::string& spool_id)
 }
 
 namespace {
+// db["slot_presets"], made an object first: databases from older versions, or built by hand, lack it.
+json& slot_presets_of(json& db)
+{
+    json& slot_presets = db["slot_presets"];
+    if (!slot_presets.is_object())
+        slot_presets = json::object();
+    return slot_presets;
+}
+
 void drop_from_slots(json& db, const std::string& spool_id)
 {
     for (auto it = db["slots"].begin(); it != db["slots"].end();) {
@@ -381,8 +390,7 @@ void drop_from_slots(json& db, const std::string& spool_id)
             ++it;
             continue;
         }
-        if (db.contains("slot_presets"))
-            db["slot_presets"].erase(it.key());
+        slot_presets_of(db).erase(it.key());
         it = db["slots"].erase(it);
     }
 }
@@ -437,7 +445,7 @@ void link_preset(json& db, const std::string& spool_id, const std::string& prese
 void auto_assign_slots(json& db, const std::vector<std::string>& presets)
 {
     json& slots        = db["slots"];
-    json& slot_presets = db["slot_presets"];
+    json& slot_presets = slot_presets_of(db);
     for (size_t i = 0; i < presets.size(); ++i) {
         const std::string key = std::to_string(i + 1);
         if (presets[i].empty())
@@ -477,10 +485,11 @@ void assign_slot(json& db, int slot, const std::string& spool_id, const std::str
 {
     const std::string key = std::to_string(slot);
     db["slots"][key]      = spool_id; // "" is an explicit "no spool"
+    json&             slot_presets = slot_presets_of(db);
     if (preset.empty())
-        db["slot_presets"].erase(key);
+        slot_presets.erase(key);
     else
-        db["slot_presets"][key] = preset;
+        slot_presets[key] = preset;
     if (!spool_id.empty() && !preset.empty())
         link_preset(db, spool_id, preset);
     // Waiting prints of this slot's filament now come off the chosen spool.
