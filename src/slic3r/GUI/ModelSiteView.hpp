@@ -82,6 +82,9 @@ private:
     // Runs a protocol script only while the page is still a Nexprint page.
     void nexprint_run(const wxString& script);
     nlohmann::json nexprint_user_info() const;
+    // Checks the app's Elegoo sign-in with the cloud, renewing it if needed, then answers with it.
+    // Opens the Elegoo sign-in when there is none and `ask` is set.
+    void nexprint_renew(const std::string& id, const std::string& method, bool ask);
 
     // Unlayered Universe: the web-app bridge subset.
     bool unlayered_trusted(const wxString& url) const;

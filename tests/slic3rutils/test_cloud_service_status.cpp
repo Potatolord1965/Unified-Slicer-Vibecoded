@@ -26,13 +26,6 @@ TEST_CASE("An answer that is not a status file changes nothing", "[CloudServiceS
         CHECK_FALSE(CloudServiceStatus::parse(body, "1.5.2").has_value());
 }
 
-TEST_CASE("The list survives the app config", "[CloudServiceStatus]")
-{
-    const Services services{"creality", "snapmaker"};
-    CHECK(CloudServiceStatus::from_config(CloudServiceStatus::to_config(services)) == services);
-    CHECK(CloudServiceStatus::from_config("").empty());
-}
-
 TEST_CASE("A service that is off sends no request", "[CloudServiceStatus]")
 {
     CloudServiceStatus::set_off({"creality"});

@@ -1366,9 +1366,9 @@ void GUI_App::post_init()
             // Unified Slicer's own releases; an available update shows in the top bar, not as a popup.
             if (!app_config->get_stealth_mode()) {
                 UnifiedUpdater::instance().check();
-                CloudServiceStatus::fetch(UnifiedUpdater::current_version(), [this](std::set<std::string> services) {
-                    CloudServiceStatus::set_off(services);
-                    CallAfter([this, services] { app_config->set(CloudServiceStatus::CONFIG_KEY, CloudServiceStatus::to_config(services)); });
+                CloudServiceStatus::fetch([this](std::string file) {
+                    CloudServiceStatus::set_off(CloudServiceStatus::parse(file, UnifiedUpdater::current_version()).value_or(std::set<std::string>()));
+                    CallAfter([this, file] { app_config->set(CloudServiceStatus::CONFIG_KEY, file); });
                 });
             }
             if (!cw_showed)
@@ -3926,7 +3926,8 @@ bool GUI_App::on_init_inner()
     m_action_registry->init();
 
     copy_network_if_available();
-    CloudServiceStatus::set_off(CloudServiceStatus::from_config(app_config->get(CloudServiceStatus::CONFIG_KEY)));
+    CloudServiceStatus::set_off(CloudServiceStatus::parse(app_config->get(CloudServiceStatus::CONFIG_KEY), UnifiedUpdater::current_version())
+                                    .value_or(std::set<std::string>()));
     on_init_network();
 
     if (m_agent)
