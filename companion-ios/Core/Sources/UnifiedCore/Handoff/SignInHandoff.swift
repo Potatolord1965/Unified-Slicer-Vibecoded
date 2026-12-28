@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-/// The QR code Unified Slicer shows under Accounts > Sync accounts:
+/// The QR code Unified Slicer shows under Accounts > Sign in on phone:
 /// `unifiedslicer://signin?v=1&h=<IPv4,...>&p=<port>&i=<offer id>&k=<AES-256 key>` (base64url).
 /// The computer serves its sign-ins once at `http://<h>:<p>/signin/<i>`, sealed with AES-GCM under
 /// the key, which only travels in the QR code. See docs/HLSD/phone-sign-in.md in the repository.

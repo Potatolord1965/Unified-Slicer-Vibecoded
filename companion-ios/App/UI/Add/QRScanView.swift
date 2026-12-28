@@ -20,7 +20,7 @@ struct QRScanView: View {
                         onCode(code)
                     }
                     .ignoresSafeArea()
-                    Text("Scan the code on your computer (Accounts > Sync accounts)")
+                    Text("Scan the code on your computer (Accounts > Sign in on phone)")
                         .font(.subheadline)
                         .foregroundColor(.white)
                         .multilineTextAlignment(.center)
