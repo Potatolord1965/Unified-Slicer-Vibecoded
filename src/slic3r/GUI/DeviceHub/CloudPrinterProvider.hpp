@@ -34,6 +34,8 @@ struct CloudPrinter
     // The account it belongs to, for a service signed in to several (CloudAccountSet key); empty otherwise.
     std::string account_key;
     wxString    account_label;
+    // The address of an Elegoo FDM printer another service lists by it, for PrinterMarks.hpp.
+    std::string elegoo_host;
 };
 
 // One account of a service signed in to several, for the Accounts tab and the Device tab's menu.

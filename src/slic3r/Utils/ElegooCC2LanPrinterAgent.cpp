@@ -136,7 +136,6 @@ struct PresetHost
     std::string host;
     std::string code;
     std::string model;
-    bool        elegoo_fdm{false}; // set up as an Elegoo FDM printer, not another print host
 };
 
 // The selected printer preset's host, access code and model. UI thread only.
@@ -148,13 +147,11 @@ PresetHost read_preset_host()
         return out;
     const DynamicPrintConfig& cfg = GUI::wxGetApp().preset_bundle->printers.get_edited_preset().config;
     auto str = [&cfg](const char* key) { return cfg.has(key) ? trim_quotes(cfg.opt_string(key)) : std::string(); };
-    out.host = str("print_host");
+    // Only an Elegoo FDM printer's address: any other print host is not this agent's.
+    out.host = ElegooCC2LanPrinterAgent::host_of_preset(cfg);
     out.code = str("printhost_apikey");
     if (std::string model = str("printer_model"); !model.empty())
         out.model = model;
-    const auto* host_type = cfg.option<ConfigOptionEnum<PrintHostType>>("host_type");
-    out.elegoo_fdm        = str("printer_agent") == ElegooCC2LanPrinterAgent::AGENT_ID ||
-                     (host_type != nullptr && host_type->value == htElegooLink && Preset::printer_technology(cfg) == ptFFF);
     return out;
 }
 
@@ -793,7 +790,7 @@ bool ElegooCC2LanPrinterAgent::start_discovery(bool start, bool /*sending*/)
         std::lock_guard<std::recursive_mutex> lock(m_state->mutex);
         ssdp = m_state->on_ssdp;
     }
-    if (preset.host.empty() || !preset.elegoo_fdm)
+    if (preset.host.empty())
         return true;
     const std::string dev = dev_id_for(preset.host);
     if (ssdp) {
@@ -875,6 +872,18 @@ void ElegooCC2LanPrinterAgent::restore_lan_serials(const std::map<std::string, s
         if (!host.empty() && !serial.empty())
             s_lan_serials.emplace(host, LanSerial{serial, now});
 }
+
+std::string ElegooCC2LanPrinterAgent::host_of_preset(const DynamicPrintConfig& config)
+{
+    const auto  str       = [&config](const char* key) { return config.has(key) ? config.opt_string(key) : std::string(); };
+    const auto* host_type = config.option<ConfigOptionEnum<PrintHostType>>("host_type");
+    if (str("printer_agent") != AGENT_ID &&
+        (host_type == nullptr || host_type->value != htElegooLink || Preset::printer_technology(config) != ptFFF))
+        return {};
+    return host_only(str("print_host"));
+}
+
+std::string ElegooCC2LanPrinterAgent::dev_id_of_host(const std::string& host) { return dev_id_for(host); }
 
 std::string ElegooCC2LanPrinterAgent::host_of_dev_id(const std::string& dev_id)
 {

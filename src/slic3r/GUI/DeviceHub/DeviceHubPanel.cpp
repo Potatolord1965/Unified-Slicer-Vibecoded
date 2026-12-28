@@ -58,6 +58,7 @@ constexpr int CARD_WIDTH          = 340; // at least; cards widen to fill their 
 constexpr int CARD_GAP            = 16;
 constexpr int CARD_IMAGE          = 96;
 
+const char* RAIL_COLOUR  = "#F4F4F4"; // light theme
 const char* VIEW_SETTING = "device_hub_view";
 
 bool card_view_setting() { return wxGetApp().app_config->get(VIEW_SETTING) == "cards"; }
@@ -281,12 +282,12 @@ void apply_hub_page_colours(wxWindow* window)
     window->SetForegroundColour(StateColor::darkModeColorFor(wxColour("#262E30")));
 }
 
-void paint_hub_background(wxWindow* window)
+void paint_hub_background(wxWindow* window, const wxColour& light)
 {
     window->SetBackgroundStyle(wxBG_STYLE_PAINT);
-    window->Bind(wxEVT_PAINT, [window](wxPaintEvent&) {
+    window->Bind(wxEVT_PAINT, [window, light](wxPaintEvent&) {
         wxPaintDC dc(window);
-        dc.SetBackground(wxBrush(StateColor::darkModeColorFor(wxColour("#FFFFFF"))));
+        dc.SetBackground(wxBrush(StateColor::darkModeColorFor(light)));
         dc.Clear();
     });
 }
@@ -393,6 +394,7 @@ CloudProviderPage::CloudProviderPage(wxWindow* parent, CloudPrinterProviderPtr p
 
     m_cards = new wxScrolledWindow(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL);
     m_cards->SetBackgroundColour(GetBackgroundColour());
+    paint_hub_background(m_cards);
     m_cards->SetScrollRate(0, FromDIP(20));
     m_cards->SetSizer(new wxFlexGridSizer(1, FromDIP(CARD_GAP), FromDIP(CARD_GAP)));
     m_cards->Bind(wxEVT_SIZE, [this](wxSizeEvent& evt) {
@@ -839,6 +841,7 @@ DeviceHubPanel::DeviceHubPanel(wxWindow* parent) : wxPanel(parent, wxID_ANY)
     apply_colours();
     paint_hub_background(this);
     paint_hub_background(m_book);
+    paint_hub_background(m_rail, RAIL_COLOUR);
 
     m_listener = CloudPrinterProviders::listen([this](const std::string& provider_id) { on_providers_changed(provider_id); });
     rebuild_entries();
@@ -1088,7 +1091,7 @@ void DeviceHubPanel::apply_colours()
     for (wxWindow* page : {m_native_page, m_web_page})
         if (page != nullptr)
             page->SetBackgroundColour(GetBackgroundColour());
-    m_rail->SetBackgroundColour(StateColor::darkModeColorFor(wxColour("#F4F4F4")));
+    m_rail->SetBackgroundColour(StateColor::darkModeColorFor(wxColour(RAIL_COLOUR)));
 }
 
 void DeviceHubPanel::on_sys_color_changed()

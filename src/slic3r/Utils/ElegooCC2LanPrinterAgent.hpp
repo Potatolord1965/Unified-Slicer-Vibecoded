@@ -2,6 +2,7 @@
 
 #include "IPrinterAgent.hpp"
 #include "bambu_networking.hpp"
+#include "libslic3r/PrintConfig.hpp"
 
 #include <map>
 #include <memory>
@@ -89,8 +90,12 @@ public:
     static std::map<std::string, std::string> known_lan_serials();
     static void                               restore_lan_serials(const std::map<std::string, std::string>& serials);
 
+    // The address of the printer a preset is set up for; empty when that is not an Elegoo FDM printer.
+    static std::string host_of_preset(const DynamicPrintConfig& config);
+
     // The host in this agent's printer id ("cc2-<host>"); empty for any other id.
     static std::string host_of_dev_id(const std::string& dev_id);
+    static std::string dev_id_of_host(const std::string& host);
 
     // Shared with the worker threads, which may outlive the agent.
     struct State;

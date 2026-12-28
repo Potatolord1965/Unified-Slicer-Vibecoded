@@ -60,8 +60,8 @@ On All printers, the "…" button of a card, or a right-click on a card or row, 
 top or hides it. While any printer is hidden, a header button says how many and shows them (last,
 marked as hidden) so they can be brought back. A service's own page always lists all its printers.
 The choice is kept in the app config section `device_hub_printers`, by service and printer id; an
-Elegoo printer listed by address is kept by serial number once that is known, so its mark holds
-whether the account or the local network lists it (`PrinterMarks.hpp`).
+Elegoo printer is kept by serial number once that is known, and by address before, so its mark holds
+whether an account, the local network or a preset on USB & LAN lists it (`PrinterMarks.hpp`).
 
 ### Page background
 
@@ -163,13 +163,16 @@ the address (the LAN agent's `cc2-<host>`, a preset's `print_host`) and the acco
 forgotten when another device answers at its address. `ElegooCloudProvider` records the serials of every
 signed-in account's printers (`account_serials()`) and tells `local` when they change. With those:
 
-- the Elegoo page drops a LAN entry whose serial an account lists (the account entry stays);
+- the Elegoo page drops a LAN entry whose serial any signed-in account lists (the account entry
+  stays), and lists a printer known at two addresses once, at the selected preset's
+  (`list_once()`); addresses no preset has any more are left out;
 - USB & LAN leaves out an Elegoo FDM preset whose printer is on an account, as its header says
   ("not on a cloud account"); it asks the Elegoo provider for the accounts first if nothing has;
 - USB & LAN also leaves out the printer the Elegoo page lists by its address (`lan_hosts()`), so a
   signed-out or not yet bound printer shows once too;
 - the Elegoo send dialog lists that printer once, under the account, with a "Send over" choice
-  (Elegoo cloud or Local network) in place of a separate LAN entry.
+  (Elegoo cloud or Local network) in place of a separate LAN entry. It is marked offline, and can't
+  be sent to, only when the cloud says so and it does not answer on the local network.
 
 The LAN agent announces the selected preset's address without contacting it, and only for a preset set
 up as an Elegoo FDM printer. The Online or Offline of that entry comes from the provider's own TCP

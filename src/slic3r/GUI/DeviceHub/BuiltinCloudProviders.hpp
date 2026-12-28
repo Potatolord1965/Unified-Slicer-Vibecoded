@@ -168,6 +168,9 @@ public:
     // Addresses of the printers this service lists from the local network (including those merged
     // into an account's entry). Any thread.
     static std::set<std::string> lan_hosts();
+    // Each printer once: a local network entry ("cc2-<address>") is dropped when an account's entry,
+    // or an earlier local network entry, has the serial number known for its address.
+    static std::vector<CloudPrinter> list_once(std::vector<CloudPrinter> printers);
 
 private:
     std::shared_ptr<OtherAccountPrinters> m_others;
