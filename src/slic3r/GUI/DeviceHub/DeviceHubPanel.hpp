@@ -34,10 +34,11 @@ void style_primary(Button* button, ButtonType type, const wxColour& brand);
 // system default take wxWidgets' own dark grey, which is darker than the theme's.
 void apply_hub_page_colours(wxWindow* window);
 
-// Has a Device tab container fill itself with the theme's page background, looked up at each paint.
+// Has a Device tab container fill itself with the theme's version of `light` (the page background by
+// default), looked up at each paint.
 // Without this Windows can fill it with wxWidgets' own dark window colour (#202020), whatever
 // background colour is set, and the page then shows two colours around its children. Call once.
-void paint_hub_background(wxWindow* window);
+void paint_hub_background(wxWindow* window, const wxColour& light = wxColour("#FFFFFF"));
 
 // Account header and printers of one cloud service, or of all of them when built without a
 // provider (the "All printers" page). The printers show as a list or as cards; the choice is the

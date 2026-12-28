@@ -7,6 +7,7 @@
 
 #include "libslic3r/AppConfig.hpp"
 #include "slic3r/GUI/DeviceHub/CloudPrinterProvider.hpp"
+#include "slic3r/Utils/CloudProvider.hpp"
 #include "slic3r/Utils/ElegooCC2LanPrinterAgent.hpp"
 
 namespace Slic3r { namespace GUI {
@@ -17,21 +18,38 @@ constexpr const char* SECTION = "device_hub_printers";
 constexpr const char* PINNED  = "pinned";
 constexpr const char* HIDDEN  = "hidden";
 
-std::string listed_key(const CloudPrinter& p) { return p.provider_id + ":" + p.id; }
-
-// Differs from listed_key() for an Elegoo printer listed by address whose serial number is known.
-std::string lasting_key(const CloudPrinter& p)
+// The keys a printer's mark may be under, the one to save it under first. An Elegoo printer has the
+// same ones whichever service lists it: its serial number once known, then its addresses.
+std::vector<std::string> keys_of(const CloudPrinter& p)
 {
-    const std::string host   = ElegooCC2LanPrinterAgent::host_of_dev_id(p.id);
-    const std::string serial = host.empty() ? std::string() : ElegooCC2LanPrinterAgent::cached_lan_serial(host);
-    return serial.empty() ? listed_key(p) : p.provider_id + ":" + serial;
+    std::vector<std::string> keys;
+    const std::string        prefix = std::string(ELEGOO_CLOUD_PROVIDER) + ":";
+    std::string              host   = p.elegoo_host;
+    std::string              serial;
+    if (p.provider_id == ELEGOO_CLOUD_PROVIDER) {
+        host = ElegooCC2LanPrinterAgent::host_of_dev_id(p.id);
+        if (host.empty())
+            serial = p.id;
+    }
+    if (!host.empty())
+        serial = ElegooCC2LanPrinterAgent::cached_lan_serial(host);
+    if (!serial.empty())
+        keys.push_back(prefix + serial);
+    if (!host.empty())
+        keys.push_back(prefix + ElegooCC2LanPrinterAgent::dev_id_of_host(host));
+    if (!serial.empty())
+        for (const auto& [other_host, other_serial] : ElegooCC2LanPrinterAgent::known_lan_serials())
+            if (other_serial == serial && other_host != host)
+                keys.push_back(prefix + ElegooCC2LanPrinterAgent::dev_id_of_host(other_host));
+    keys.push_back(p.provider_id + ":" + p.id);
+    return keys;
 }
 
 } // namespace
 
 PrinterMark printer_mark(const AppConfig& config, const CloudPrinter& printer)
 {
-    for (const std::string& key : {lasting_key(printer), listed_key(printer)}) {
+    for (const std::string& key : keys_of(printer)) {
         const std::string value = config.get(SECTION, key);
         if (value == PINNED)
             return PrinterMark::Pinned;
@@ -43,10 +61,11 @@ PrinterMark printer_mark(const AppConfig& config, const CloudPrinter& printer)
 
 void set_printer_mark(AppConfig& config, const CloudPrinter& printer, PrinterMark mark)
 {
-    config.erase(SECTION, listed_key(printer));
-    config.erase(SECTION, lasting_key(printer));
+    const std::vector<std::string> keys = keys_of(printer);
+    for (const std::string& key : keys)
+        config.erase(SECTION, key);
     if (mark != PrinterMark::None)
-        config.set(SECTION, lasting_key(printer), mark == PrinterMark::Pinned ? PINNED : HIDDEN);
+        config.set(SECTION, keys.front(), mark == PrinterMark::Pinned ? PINNED : HIDDEN);
 }
 
 std::vector<CloudPrinter> arrange_printers(std::vector<CloudPrinter>                               printers,

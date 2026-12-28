@@ -7,6 +7,9 @@
 #include <vector>
 
 #include "libslic3r/AppConfig.hpp"
+#include "libslic3r/Config.hpp"
+#include "libslic3r/PrintConfig.hpp"
+#include "slic3r/GUI/DeviceHub/BuiltinCloudProviders.hpp"
 #include "slic3r/GUI/DeviceHub/CloudPrinterProvider.hpp"
 #include "slic3r/GUI/DeviceHub/PrinterMarks.hpp"
 #include "slic3r/Utils/ElegooCC2LanPrinterAgent.hpp"
@@ -76,6 +79,59 @@ TEST_CASE("An Elegoo printer keeps its mark when its serial number becomes known
     CHECK(printer_mark(config, by_serial) == PrinterMark::Hidden);
     set_printer_mark(config, by_serial, PrinterMark::None);
     CHECK(printer_mark(config, by_address) == PrinterMark::None);
+}
+
+TEST_CASE("An Elegoo printer has one mark on USB & LAN and on the Elegoo page", "[DeviceHub][ElegooCC2]")
+{
+    AppConfig          config;
+    CloudPrinter       by_preset  = printer("local", "preset:My CC2");
+    const CloudPrinter by_address = printer("elegoo", "cc2-192.0.2.17");
+    const CloudPrinter by_serial  = printer("elegoo", "SERIAL17");
+    by_preset.elegoo_host         = "192.0.2.17";
+
+    // Marked before the serial number is known.
+    set_printer_mark(config, by_preset, PrinterMark::Hidden);
+    CHECK(printer_mark(config, by_preset) == PrinterMark::Hidden);
+    CHECK(printer_mark(config, by_address) == PrinterMark::Hidden);
+
+    ElegooCC2LanPrinterAgent::restore_lan_serials({{"192.0.2.17", "SERIAL17"}});
+    CHECK(printer_mark(config, by_preset) == PrinterMark::Hidden);
+    CHECK(printer_mark(config, by_serial) == PrinterMark::Hidden);
+
+    set_printer_mark(config, by_serial, PrinterMark::Pinned);
+    CHECK(printer_mark(config, by_preset) == PrinterMark::Pinned);
+    CHECK(printer_mark(config, by_address) == PrinterMark::Pinned);
+    set_printer_mark(config, by_preset, PrinterMark::None);
+    CHECK(printer_mark(config, by_serial) == PrinterMark::None);
+}
+
+TEST_CASE("A printer on any account or at two addresses is listed once", "[DeviceHub][ElegooCC2]")
+{
+    ElegooCC2LanPrinterAgent::restore_lan_serials({{"192.0.2.21", "SERIAL21"}, {"192.0.2.22", "SERIAL21"}});
+    const CloudPrinter new_address = printer("elegoo", "cc2-192.0.2.22");
+    const CloudPrinter old_address = printer("elegoo", "cc2-192.0.2.21");
+    const CloudPrinter unknown     = printer("elegoo", "cc2-192.0.2.23");
+    CloudPrinter       on_account  = printer("elegoo", "SERIAL21");
+    on_account.account_key         = "other";
+
+    CHECK(ids(ElegooCloudProvider::list_once({new_address, old_address, unknown})) ==
+          std::vector<std::string>{"cc2-192.0.2.22", "cc2-192.0.2.23"});
+    // The other accounts' printers come after the local ones.
+    CHECK(ids(ElegooCloudProvider::list_once({new_address, unknown, on_account})) == std::vector<std::string>{"cc2-192.0.2.23", "SERIAL21"});
+}
+
+TEST_CASE("Only an Elegoo FDM preset has a CC2 address", "[ElegooCC2]")
+{
+    DynamicPrintConfig config;
+    config.set_key_value("print_host", new ConfigOptionString("http://192.0.2.30/"));
+    config.set_key_value("host_type", new ConfigOptionEnum<PrintHostType>(htElegooLink));
+    config.set_key_value("printer_technology", new ConfigOptionEnum<PrinterTechnology>(ptFFF));
+    CHECK(ElegooCC2LanPrinterAgent::host_of_preset(config) == "192.0.2.30");
+    config.set_key_value("host_type", new ConfigOptionEnum<PrintHostType>(htOctoPrint));
+    CHECK(ElegooCC2LanPrinterAgent::host_of_preset(config).empty());
+    config.set_key_value("host_type", new ConfigOptionEnum<PrintHostType>(htElegooLink));
+    config.set_key_value("printer_technology", new ConfigOptionEnum<PrinterTechnology>(ptSLA));
+    CHECK(ElegooCC2LanPrinterAgent::host_of_preset(config).empty());
 }
 
 TEST_CASE("Saved Elegoo serial numbers answer without asking the printer", "[ElegooCC2]")

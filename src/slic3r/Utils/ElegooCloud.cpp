@@ -1205,22 +1205,35 @@ int ElegooCloud::printer_online(const std::string& serial)
     return -1;
 }
 
-int ElegooCloud::printer_state(const std::string& serial)
+ElegooPrinterReport ElegooCloud::parse_report(const json& data)
+{
+    ElegooPrinterReport out;
+    if (!data.is_object() || !data.contains("machine_status") || !data["machine_status"].is_array())
+        return out;
+    for (const json& item : data["machine_status"]) {
+        if (!item.is_object() || !item.contains("reportLinkKey") || !item["reportLinkKey"].is_string() || !item.contains("reportValue"))
+            continue;
+        const std::string key   = item["reportLinkKey"].get<std::string>();
+        const int         value = static_cast<int>(json_int(&item["reportValue"]));
+        if (key == "status")
+            out.state = value;
+        else if (key == "progress")
+            out.progress = std::max(0, std::min(100, value));
+    }
+    if (out.state != 2)
+        out.progress = -1; // left over from the last job
+    return out;
+}
+
+ElegooPrinterReport ElegooCloud::printer_report(const std::string& serial)
 {
     try {
         const json j = call("GET", "/api/v1/device-management-server/device/report-data/list?deviceCode=" + Http::url_encode(serial));
-        const json data = j.value("data", json::object());
-        if (!data.contains("machine_status") || !data["machine_status"].is_array())
-            return -1;
-        for (const json& item : data["machine_status"])
-            if (item.value("reportLinkKey", "") == "status") {
-                const json& v = item["reportValue"];
-                return static_cast<int>(json_int(&v));
-            }
+        return parse_report(j.value("data", json::object()));
     } catch (const ElegooCloudError& e) {
         BOOST_LOG_TRIVIAL(info) << "ElegooCloud: status of " << mask(serial) << " unavailable: " << e.what();
     }
-    return -1;
+    return {};
 }
 
 json ElegooCloud::file_detail(const std::string& serial, const std::string& filename)
@@ -1534,7 +1547,7 @@ void ElegooCloud::send(const fs::path& file, const std::string& display_name, co
     ensure_token();
     if (printer_online(serial) == 0)
         throw ElegooCloudError(printer_offline_text());
-    if (opt.start_print && printer_state(serial) == 2)
+    if (opt.start_print && printer_report(serial).state == 2)
         throw ElegooCloudError(_u8L("The printer reports it is printing. Wait for it to finish, or send without printing."));
 
     const std::string md5_raw = file_md5_raw(file);

@@ -47,6 +47,7 @@
 #include <boost/asio/write.hpp>
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
+#include <boost/format.hpp>
 #include <boost/log/trivial.hpp>
 #include <boost/nowide/fstream.hpp>
 #include <boost/system/error_code.hpp>
@@ -136,7 +137,6 @@ struct PresetHost
     std::string host;
     std::string code;
     std::string model;
-    bool        elegoo_fdm{false}; // set up as an Elegoo FDM printer, not another print host
 };
 
 // The selected printer preset's host, access code and model. UI thread only.
@@ -148,13 +148,11 @@ PresetHost read_preset_host()
         return out;
     const DynamicPrintConfig& cfg = GUI::wxGetApp().preset_bundle->printers.get_edited_preset().config;
     auto str = [&cfg](const char* key) { return cfg.has(key) ? trim_quotes(cfg.opt_string(key)) : std::string(); };
-    out.host = str("print_host");
+    // Only an Elegoo FDM printer's address: any other print host is not this agent's.
+    out.host = ElegooCC2LanPrinterAgent::host_of_preset(cfg);
     out.code = str("printhost_apikey");
     if (std::string model = str("printer_model"); !model.empty())
         out.model = model;
-    const auto* host_type = cfg.option<ConfigOptionEnum<PrintHostType>>("host_type");
-    out.elegoo_fdm        = str("printer_agent") == ElegooCC2LanPrinterAgent::AGENT_ID ||
-                     (host_type != nullptr && host_type->value == htElegooLink && Preset::printer_technology(cfg) == ptFFF);
     return out;
 }
 
@@ -793,7 +791,7 @@ bool ElegooCC2LanPrinterAgent::start_discovery(bool start, bool /*sending*/)
         std::lock_guard<std::recursive_mutex> lock(m_state->mutex);
         ssdp = m_state->on_ssdp;
     }
-    if (preset.host.empty() || !preset.elegoo_fdm)
+    if (preset.host.empty())
         return true;
     const std::string dev = dev_id_for(preset.host);
     if (ssdp) {
@@ -875,6 +873,18 @@ void ElegooCC2LanPrinterAgent::restore_lan_serials(const std::map<std::string, s
         if (!host.empty() && !serial.empty())
             s_lan_serials.emplace(host, LanSerial{serial, now});
 }
+
+std::string ElegooCC2LanPrinterAgent::host_of_preset(const DynamicPrintConfig& config)
+{
+    const auto  str       = [&config](const char* key) { return config.has(key) ? config.opt_string(key) : std::string(); };
+    const auto* host_type = config.option<ConfigOptionEnum<PrintHostType>>("host_type");
+    if (str("printer_agent") != AGENT_ID &&
+        (host_type == nullptr || host_type->value != htElegooLink || Preset::printer_technology(config) != ptFFF))
+        return {};
+    return host_only(str("print_host"));
+}
+
+std::string ElegooCC2LanPrinterAgent::dev_id_of_host(const std::string& host) { return dev_id_for(host); }
 
 std::string ElegooCC2LanPrinterAgent::host_of_dev_id(const std::string& dev_id)
 {
@@ -1070,6 +1080,58 @@ int ElegooCC2LanPrinterAgent::command_set_nozzle(std::string, int temp, int, boo
 
 // --- Printing -----------------------------------------------------------------------------------
 
+json ElegooCC2LanPrinterAgent::start_params(const std::string& filename, const StartOptions& options)
+{
+    return {{"storage_media", "local"},
+            {"filename", filename},
+            {"config",
+             {{"delay_video", options.timelapse},
+              {"printer_check", options.bed_leveling},
+              {"print_layout", options.plate_side == 'B' ? "B" : "A"},
+              {"bedlevel_force", false},
+              {"slot_map", json::array()}}}};
+}
+
+// Asks the printer to start an uploaded file: its error code, 0 once started, -1 without an answer.
+static int request_start(Cc2Session& session, const std::string& filename, const ElegooCC2LanPrinterAgent::StartOptions& options)
+{
+    constexpr int NO_BED_MESH = 1026; // none saved yet: level first, when the user asked for leveling
+    json          params      = ElegooCC2LanPrinterAgent::start_params(filename, options);
+    const auto    send        = [&session, &params]() {
+        const std::optional<json> res = session.request(M_START, params, std::chrono::seconds(10));
+        const int code = !res ? -1 : res->is_object() && res->contains("error_code") && (*res)["error_code"].is_number() ? (*res)["error_code"].get<int>() : 0;
+        if (code != 0)
+            BOOST_LOG_TRIVIAL(error) << "Elegoo CC2: start print refused: " << (res ? res->dump() : std::string("no reply"));
+        return code;
+    };
+    int code = send();
+    if (code == NO_BED_MESH && options.bed_leveling) {
+        params["config"]["bedlevel_force"] = true;
+        code                               = send();
+    }
+    return code;
+}
+
+bool ElegooCC2LanPrinterAgent::start_uploaded_file(const std::string& host, const std::string& access_code, const std::string& filename,
+                                                   const StartOptions& options, std::string& error)
+{
+    Cc2Session session(host, trim_quotes(access_code), nullptr, nullptr);
+    if (!session.connect(error))
+        return false;
+    const json  status = session.status();
+    const json& ms     = child(status, "machine_status");
+    if (ms.contains("status") && ms["status"].is_number_integer() && ms["status"].get<int>() == 2) {
+        error = _u8L("The printer reports it is printing.");
+        return false;
+    }
+    const int code = request_start(session, filename, options);
+    if (code == 0)
+        return true;
+    // TRN %1% is an error number from the printer.
+    error = code < 0 ? _u8L("The printer did not answer.") : (boost::format(_u8L("The printer refused to start the print (error %1%).")) % code).str();
+    return false;
+}
+
 int ElegooCC2LanPrinterAgent::upload_and_print(const PrintParams& params, bool start, OnUpdateStatusFn update_fn, WasCancelledFn cancel_fn)
 {
     auto update = [&](int stage, int code, const std::string& msg) {
@@ -1167,18 +1229,12 @@ int ElegooCC2LanPrinterAgent::upload_and_print(const PrintParams& params, bool s
     }
 
     update(PrintingStageSending, 0, _u8L("Starting print..."));
-    const std::string layout = params.task_bed_type.find('B') != std::string::npos ? "B" : "A";
-    const json        config{{"delay_video", params.task_record_timelapse},
-                             {"printer_check", params.task_bed_leveling},
-                             {"print_layout", layout},
-                             {"bedlevel_force", false},
-                             {"slot_map", json::array()}};
-    const std::optional<json> res = s->request(M_START, {{"storage_media", "local"}, {"filename", name}, {"config", config}}, std::chrono::seconds(10));
-    const int code = !res ? -1 : res->is_object() && res->contains("error_code") && (*res)["error_code"].is_number() ? (*res)["error_code"].get<int>() : 0;
-    if (code != 0) {
-        BOOST_LOG_TRIVIAL(error) << "Elegoo CC2: start print refused: " << (res ? res->dump() : std::string("no reply"));
+    StartOptions options;
+    options.timelapse    = params.task_record_timelapse;
+    options.bed_leveling = params.task_bed_leveling;
+    options.plate_side   = params.task_bed_type.find('B') != std::string::npos ? 'B' : 'A';
+    if (request_start(*s, name, options) != 0)
         return BAMBU_NETWORK_ERR_PRINT_LP_PUBLISH_MSG_FAILED;
-    }
     update(PrintingStageFinished, 100, _u8L("Print started"));
     return BAMBU_NETWORK_SUCCESS;
 }

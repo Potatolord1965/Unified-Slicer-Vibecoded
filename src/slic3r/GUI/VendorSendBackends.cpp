@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <chrono>
 #include <ctime>
 #include <stdexcept>
 #include <system_error>
@@ -26,6 +27,7 @@
 #include "CrealityLoginDialog.hpp"
 #include "DeviceHub/CloudAccounts.hpp"
 #include "DeviceHub/CloudPrinterProvider.hpp"
+#include "DeviceHub/LocalPrintersProvider.hpp"
 #include "ElegooLoginDialog.hpp"
 #include "I18N.hpp"
 #include "UltimakerSendBackend.hpp"
@@ -221,9 +223,11 @@ public:
                 sp.model  = p.model;
                 sp.group  = _L("Cloud");
                 sp.account = others.empty() ? wxString() : label;
-                const int state = cloud.printer_state(p.serial);
+                // The state is the last one reported, also after the printer went offline.
+                sp.online = cloud.printer_online(p.serial) != 0;
+                const int state = sp.online ? cloud.printer_report(p.serial).state : -1;
                 sp.busy   = state == 2;
-                sp.status = state == 1 ? _L("Idle") : state == 2 ? _L("Printing") : _L("Status unknown");
+                sp.status = !sp.online ? _L("Offline") : state == 1 ? _L("Idle") : state == 2 ? _L("Printing") : _L("Status unknown");
                 out.push_back(std::move(sp));
             }
         };
@@ -247,6 +251,7 @@ public:
             lan_serial = ElegooCC2LanPrinterAgent::lan_serial(print_host_of(m_config), m_config.has("printhost_apikey") ?
                                                                                            m_config.opt_string("printhost_apikey") :
                                                                                            std::string());
+        const bool lan_online     = m_has_lan && lan_answers();
         const bool lan_on_account = !lan_serial.empty() && account_of.count("cloud:" + lan_serial) > 0;
         {
             std::lock_guard<std::mutex> lock(m_mutex);
@@ -255,16 +260,22 @@ public:
         }
         if (lan_on_account) {
             for (SendPrinter& sp : out)
-                if (sp.id == "cloud:" + lan_serial)
+                if (sp.id == "cloud:" + lan_serial) {
+                    if (!sp.online && lan_online) {
+                        sp.online = true; // "Send over" still offers the local network
+                        sp.status = _L("Offline in the Elegoo cloud");
+                    }
                     // TRN %1% is the printer's serial number, %2% its address on the local network.
                     sp.detail = format_wxstr(_L("SN: %1%, LAN: %2%"), wxString::FromUTF8(lan_serial), wxString::FromUTF8(print_host_of(m_config)));
+                }
         } else if (m_has_lan) {
             SendPrinter sp;
             sp.id     = LAN_ID;
             sp.name   = m_config.has("printer_model") ? wxString::FromUTF8(m_config.opt_string("printer_model")) : _L("LAN printer");
             sp.detail = wxString::FromUTF8(print_host_of(m_config));
             sp.group  = _L("LAN");
-            sp.status = _L("Local network");
+            sp.online = lan_online;
+            sp.status = lan_online ? _L("Local network") : _L("Offline");
             out.push_back(std::move(sp));
         }
         if (out.empty() && !cloud_error.empty())
@@ -403,6 +414,14 @@ private:
     }
 
     // Whether the listed cloud printer is also the preset's LAN printer.
+    // Whether the printer set in the preset answers on its web port, or on the one its status comes over.
+    bool lan_answers() const
+    {
+        constexpr std::chrono::milliseconds timeout{2000};
+        const std::string                   url  = print_host_of(m_config);
+        const std::string                   host = ElegooCC2LanPrinterAgent::host_of_dev_id(ElegooCC2LanPrinterAgent::dev_id_of_host(url));
+        return print_host_reachable(url, timeout) || lan_reachable(host, "3030", timeout);
+    }
     bool is_lan_too(const std::string& printer_id) const
     {
         std::lock_guard<std::mutex> lock(m_mutex);

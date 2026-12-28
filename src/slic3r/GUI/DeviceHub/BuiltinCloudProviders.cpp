@@ -5,6 +5,7 @@
 #include "LocalPrintersProvider.hpp"
 #include "slic3r/GUI/BusyWork.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <functional>
 #include <map>
@@ -920,8 +921,9 @@ std::vector<CloudPrinter> elegoo_printers(ElegooCloud& cloud, const std::string&
     for (const ElegooCloudPrinter& p : cloud.printers()) {
         // The device list carries no status. The report data does (1 idle, 2 printing), but it
         // keeps the last state after the printer goes offline, so ask for the online state first.
-        const int    online = cloud.printer_online(p.serial);
-        const int    state  = online == 0 ? -1 : cloud.printer_state(p.serial);
+        const int                 online = cloud.printer_online(p.serial);
+        const ElegooPrinterReport report = online == 0 ? ElegooPrinterReport() : cloud.printer_report(p.serial);
+        const int                 state  = report.state;
         CloudPrinter cp;
         cp.provider_id = provider;
         cp.id          = p.serial;
@@ -929,6 +931,7 @@ std::vector<CloudPrinter> elegoo_printers(ElegooCloud& cloud, const std::string&
         cp.model       = wxString::FromUTF8(p.model);
         cp.online      = online != 0 && state >= 0;
         cp.status      = online == 0 ? _L("Offline") : state == 2 ? _L("Printing") : state == 1 ? _L("Idle") : _L("Unknown");
+        cp.progress    = report.progress;
         out.push_back(std::move(cp));
     }
     return out;
@@ -1097,28 +1100,35 @@ static void set_account_serials(const std::vector<CloudPrinter>& printers, const
     CloudPrinterProviders::notify_changed("local");
 }
 
-static std::vector<CloudPrinter> merge_lan(std::vector<CloudPrinter> out, const std::vector<CloudPrinter>& lan)
+std::vector<CloudPrinter> ElegooCloudProvider::list_once(std::vector<CloudPrinter> printers)
 {
-    // A LAN printer the account also lists shows once: the cloud entry, keyed by serial. The LAN
-    // entry is keyed by address, so it is matched by the serial the printer gave at that address.
-    for (const CloudPrinter& p : lan) {
-        std::string serial = p.id;
-        if (const std::string host = ElegooCC2LanPrinterAgent::host_of_dev_id(p.id); !host.empty())
-            if (std::string sn = ElegooCC2LanPrinterAgent::cached_lan_serial(host); !sn.empty())
-                serial = std::move(sn);
-        bool dup = false;
-        for (const CloudPrinter& c : out)
-            if (c.id == p.id || c.id == serial) { dup = true; break; }
-        if (!dup)
-            out.push_back(p);
-    }
-    return out;
+    std::set<std::string> serials;
+    for (const CloudPrinter& p : printers)
+        if (!is_lan_id(p.id))
+            serials.insert(p.id);
+    printers.erase(std::remove_if(printers.begin(), printers.end(),
+                                  [&serials](const CloudPrinter& p) {
+                                      if (!is_lan_id(p.id))
+                                          return false;
+                                      const std::string serial = ElegooCC2LanPrinterAgent::cached_lan_serial(
+                                          ElegooCC2LanPrinterAgent::host_of_dev_id(p.id));
+                                      return !serial.empty() && !serials.insert(serial).second;
+                                  }),
+                   printers.end());
+    return printers;
+}
+
+static std::vector<CloudPrinter> with_lan(std::vector<CloudPrinter> account_printers, const std::vector<CloudPrinter>& lan)
+{
+    account_printers.insert(account_printers.end(), lan.begin(), lan.end());
+    return account_printers;
 }
 
 void ElegooCloudProvider::refresh_printers(PrintersCallback done)
 {
     done = [done, others = m_others, set = m_account_set, provider = id()](std::vector<CloudPrinter> printers, wxString error) {
-        printers = others->merge(std::move(printers), set, error);
+        // After every account's printers are in: a local one may be on an account that is not active.
+        printers = list_once(others->merge(std::move(printers), set, error));
         set_account_serials(printers, provider);
         done(std::move(printers), error);
     };
@@ -1128,9 +1138,19 @@ void ElegooCloudProvider::refresh_printers(PrintersCallback done)
     // The access code the LAN agent uses, to ask its printer for the serial number.
     std::string lan_code;
     if (const PresetBundle* bundle = wxGetApp().preset_bundle; bundle != nullptr) {
-        const DynamicPrintConfig& cfg = bundle->printers.get_edited_preset().config;
-        if (cfg.has("printhost_apikey"))
-            lan_code = cfg.opt_string("printhost_apikey");
+        const Preset& selected = bundle->printers.get_edited_preset();
+        if (selected.config.has("printhost_apikey"))
+            lan_code = selected.config.opt_string("printhost_apikey");
+        // The agent keeps every address it announced. Those no preset has any more are left out, and
+        // the selected preset's comes first, so it is the one kept of two addresses of one printer.
+        const std::string     selected_host = ElegooCC2LanPrinterAgent::host_of_preset(selected.config);
+        std::set<std::string> hosts{selected_host};
+        for (const Preset& preset : bundle->printers)
+            if (preset.is_visible && preset.name != selected.name)
+                hosts.insert(ElegooCC2LanPrinterAgent::host_of_preset(preset.config));
+        const auto host_of = [](const CloudPrinter& p) { return ElegooCC2LanPrinterAgent::host_of_dev_id(p.id); };
+        lan.erase(std::remove_if(lan.begin(), lan.end(), [&](const CloudPrinter& p) { return hosts.count(host_of(p)) == 0; }), lan.end());
+        std::stable_partition(lan.begin(), lan.end(), [&](const CloudPrinter& p) { return host_of(p) == selected_host; });
     }
     sync_lan_serials();
     bool lan_changed = false;
@@ -1155,7 +1175,7 @@ void ElegooCloudProvider::refresh_printers(PrintersCallback done)
     // up to a connect timeout per request when the internet is slow or down.
     {
         std::lock_guard<std::mutex> lock(s_elegoo_cloud_mutex);
-        done(merge_lan(s_elegoo_cloud_printers, lan), {});
+        done(with_lan(s_elegoo_cloud_printers, lan), {});
     }
     if (s_elegoo_cloud_fetching.exchange(true))
         return; // the fetch in flight answers with fresh data
@@ -1192,7 +1212,7 @@ void ElegooCloudProvider::refresh_printers(PrintersCallback done)
         s_elegoo_cloud_fetching = false;
         std::vector<CloudPrinter> lan_now = lan;
         apply_lan_status(lan_now); // probed while the account was asked
-        done(merge_lan(std::move(out), lan_now), error);
+        done(with_lan(std::move(out), lan_now), error);
     }).detach();
 }
 }} // namespace Slic3r::GUI

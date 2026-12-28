@@ -2,6 +2,7 @@
 
 #include "IPrinterAgent.hpp"
 #include "bambu_networking.hpp"
+#include "libslic3r/PrintConfig.hpp"
 
 #include <map>
 #include <memory>
@@ -89,8 +90,26 @@ public:
     static std::map<std::string, std::string> known_lan_serials();
     static void                               restore_lan_serials(const std::map<std::string, std::string>& serials);
 
+    struct StartOptions
+    {
+        bool timelapse{false};
+        bool bed_leveling{false};
+        char plate_side{'A'}; // 'A' or 'B'
+    };
+    // Starts printing a file already uploaded to the CC2 at `host` (a print_host value), over a
+    // connection of its own. False with `error` when the printer is busy, unreachable or refuses.
+    // Blocking.
+    static bool start_uploaded_file(const std::string& host, const std::string& access_code, const std::string& filename,
+                                    const StartOptions& options, std::string& error);
+    // The start request's parameters.
+    static nlohmann::json start_params(const std::string& filename, const StartOptions& options);
+
+    // The address of the printer a preset is set up for; empty when that is not an Elegoo FDM printer.
+    static std::string host_of_preset(const DynamicPrintConfig& config);
+
     // The host in this agent's printer id ("cc2-<host>"); empty for any other id.
     static std::string host_of_dev_id(const std::string& dev_id);
+    static std::string dev_id_of_host(const std::string& host);
 
     // Shared with the worker threads, which may outlive the agent.
     struct State;

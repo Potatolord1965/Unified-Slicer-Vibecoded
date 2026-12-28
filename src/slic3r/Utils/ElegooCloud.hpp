@@ -61,6 +61,13 @@ struct ElegooCloudPrinter
     int         state{-1}; // machine_status.status from the cloud report: 1 idle, 2 printing, -1 unknown
 };
 
+// What a printer last reported to the cloud, which keeps it after the printer went offline.
+struct ElegooPrinterReport
+{
+    int state{-1};    // machine_status.status: 1 idle, 2 printing, -1 unknown
+    int progress{-1}; // percent of the running job, -1 without one
+};
+
 struct ElegooCanvasTray
 {
     int         canvas_id{0};
@@ -162,7 +169,9 @@ public:
     // sign-in that can't be is signed out.
     void                            check_sign_in();
     std::vector<ElegooCloudPrinter> printers();
-    int                             printer_state(const std::string& serial);
+    ElegooPrinterReport             printer_report(const std::string& serial);
+    // The reply data of the report-data list: {"machine_status": [{"reportLinkKey", "reportValue"}, ...], ...}
+    static ElegooPrinterReport      parse_report(const nlohmann::json& data);
     // Whether the printer is connected to the Elegoo cloud now: 1 online, 0 offline, -1 unknown.
     int                             printer_online(const std::string& serial);
     ElegooCanvasInfo                canvas_info(const std::string& serial);
