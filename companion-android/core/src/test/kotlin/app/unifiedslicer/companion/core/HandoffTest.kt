@@ -1,6 +1,5 @@
 package app.unifiedslicer.companion.core
 
-import app.unifiedslicer.companion.core.handoff.HandedOver
 import app.unifiedslicer.companion.core.handoff.HandoffException
 import app.unifiedslicer.companion.core.handoff.SignInCode
 import app.unifiedslicer.companion.core.handoff.SignInHandoff
@@ -132,7 +131,7 @@ class HandoffTest {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setResponseCode(204))
             server.start()
-            SignInHandoff(OkHttpClient()).send(served(listOf("127.0.0.1"), server.port), HandedOver("PC", emptyList()), mine)
+            SignInHandoff(OkHttpClient()).send(served(listOf("127.0.0.1"), server.port), mine)
             val got = server.takeRequest()
             assertEquals("POST /signin/$id", "${got.method} ${got.path}")
             val body = got.body.readByteArray()
@@ -141,20 +140,6 @@ class HandoffTest {
             val back = SignInHandoff.read(opened(body, "unified-signin-v1:$id:reply")).accounts
             assertEquals(mine, mergeAccounts(mine, back)) // the ids are new, everything else survives
         }
-    }
-
-    @Test fun aLateAnswerSaysTheCodeExpired() = runTest {
-        val port = MockWebServer().use { it.start(); it.port } // closed again, as the computer does
-        suspend fun failure(answerUntil: Long): String {
-            try {
-                SignInHandoff(OkHttpClient()).send(served(listOf("127.0.0.1"), port), HandedOver("PC", emptyList(), true, answerUntil), emptyList())
-            } catch (e: HandoffException) {
-                return e.message!!
-            }
-            throw AssertionError("nothing listens there")
-        }
-        assertTrue(failure(System.currentTimeMillis() - 1).contains("expired"))
-        assertTrue(failure(System.currentTimeMillis() + 60_000).contains("Couldn't reach"))
     }
 
     private fun opened(sealed: ByteArray, aad: String): String {

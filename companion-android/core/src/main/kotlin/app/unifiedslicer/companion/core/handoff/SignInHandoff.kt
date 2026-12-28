@@ -78,18 +78,9 @@ fun isLocalNetwork(ip: String): Boolean {
 
 /**
  * What the computer handed over. [accounts] carry new ids; see [mergeAccounts]. [takesAccounts]: it
- * also takes this phone's accounts (Unified Slicer before account sync doesn't), until [answerUntil]
- * (epoch milliseconds).
+ * also takes this phone's accounts (Unified Slicer before account sync doesn't).
  */
-class HandedOver(
-    val computer: String,
-    val accounts: List<Account>,
-    val takesAccounts: Boolean = false,
-    val answerUntil: Long = System.currentTimeMillis() + ANSWER_TIME_MS,
-)
-
-/** How long the computer waits for this phone's answer (CODE_LIFETIME in PhoneSignInDialog.cpp). */
-const val ANSWER_TIME_MS = 180_000L
+class HandedOver(val computer: String, val accounts: List<Account>, val takesAccounts: Boolean = false)
 
 class SignInHandoff(http: OkHttpClient) {
     // Same network only: an address that doesn't answer fast is the wrong one, so try the next.
@@ -102,16 +93,8 @@ class SignInHandoff(http: OkHttpClient) {
     /** Fetches and opens the offer, trying each of the computer's addresses. */
     suspend fun fetch(code: SignInCode): HandedOver = request(code, null) { open(code, readCapped(it.body!!)) }
 
-    /** Sends [accounts] to the computer [offer] was fetched from. An empty list tells it there are none. */
-    suspend fun send(code: SignInCode, offer: HandedOver, accounts: List<Account>) {
-        try {
-            request(code, seal(code, write(accounts))) { }
-        } catch (e: HandoffException) {
-            // The computer stopped listening, which looks like one that can't be reached.
-            if (System.currentTimeMillis() < offer.answerUntil) throw e
-            throw HandoffException("This code has expired. Make a new one on the computer and scan it.", e)
-        }
-    }
+    /** Sends [accounts] to the computer the offer was fetched from. An empty list tells it there are none. */
+    suspend fun send(code: SignInCode, accounts: List<Account>): Unit = request(code, seal(code, write(accounts))) { }
 
     /** GETs the offer, or POSTs [body] to it, at the first of the computer's addresses that answers. */
     private suspend fun <T> request(code: SignInCode, body: ByteArray?, read: (Response) -> T): T = withContext(Dispatchers.IO) {
