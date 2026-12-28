@@ -59,7 +59,9 @@ row keep that width.
 On All printers, the "…" button of a card, or a right-click on a card or row, pins a printer to the
 top or hides it. While any printer is hidden, a header button says how many and shows them (last,
 marked as hidden) so they can be brought back. A service's own page always lists all its printers.
-The choice is kept in the app config section `device_hub_printers`, by service and printer id; an
+A pinned
+printer's card is two columns wide with a bigger picture and text, and the other cards fill the
+places left beside it (`place_cards()`). The choice is kept in the app config section `device_hub_printers`, by service and printer id; an
 Elegoo printer is kept by serial number once that is known, and by address before, so its mark holds
 whether an account, the local network or a preset on USB & LAN lists it (`PrinterMarks.hpp`).
 
