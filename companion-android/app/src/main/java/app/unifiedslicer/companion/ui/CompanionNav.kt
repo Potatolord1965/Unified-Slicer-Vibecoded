@@ -295,6 +295,8 @@ fun CompanionNav(
                 onImport = { incoming ->
                     mergeAccounts(app.accounts.accounts.value, incoming).forEach { app.accounts.add(it) }
                     app.printers.refreshAsync()
+                },
+                onDone = {
                     tabIndex = Tab.PRINTERS.ordinal
                     nav.popBackStack("home", inclusive = false)
                 },

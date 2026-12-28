@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -22,6 +23,7 @@ struct SavedCloudAccount
     std::string    nickname; // the user's own name for it ("Work"), UTF-8; empty when none
     bool           enabled{true}; // off: kept signed in, but its printers are not listed or used
     nlohmann::json data;     // what the service needs to use this account again (tokens, keys); null when unknown
+    bool           expired{false}; // the service refused `data`: the user has to sign in again
 
     // The nickname, else the service's name, else the key.
     std::string display_name() const { return !nickname.empty() ? nickname : !label.empty() ? label : key; }
@@ -44,6 +46,8 @@ public:
         std::function<nlohmann::json()>            capture;      // the active account's sign-in; null when unknown
         std::function<bool(const nlohmann::json&)> apply;        // makes a saved account the active one
         std::function<void()>                      detach;       // local sign-out that leaves the session valid
+        // Optional: the service refused the active account's sign-in but still holds it as signed in.
+        std::function<bool()>                      active_expired;
         // Optional: the saved accounts changed (added, removed, renamed, turned on or off, new
         // tokens). May run on any thread, never with the set's lock held.
         std::function<void()>                      changed;
@@ -71,8 +75,8 @@ public:
     // so a web session the page remembers doesn't sign the account set aside straight back in.
     static bool                    adding();
     // Saves an account signed in on another device (the phone app). One already saved here keeps its own
-    // sign-in, unless that is unknown or the service is signed out. The account becomes the active one
-    // when there is none.
+    // sign-in, unless that is unknown or expired, or the service is
+    // signed out. The account becomes the active one when there is none.
     enum class ImportResult { Added, AlreadyHere, Failed };
     ImportResult                   import_account(const std::string& key, const std::string& label, const nlohmann::json& data);
     // Forgets an account. For the active one `sign_out` runs the service's own sign-out, then the next
@@ -87,6 +91,8 @@ public:
     // Written only while the saved data is still `before`, what the fetch started from: a sign-in
     // saved in the meantime (the user signed in again, or switched to the account) is newer.
     void                           update(const std::string& key, const nlohmann::json& before, const nlohmann::json& data);
+    // Whether the service refused a saved account that is not active, asked with `data`.
+    void                           set_expired(const std::string& key, const nlohmann::json& data, bool expired);
 
 private:
     // The saved accounts merged into m_accounts (an account already there keeps its entry).
@@ -112,13 +118,21 @@ private:
     std::atomic<bool>              m_changed{false}; // saved since the last notify_changed()
 };
 
+// Thrown by a printer fetch when the service no longer takes the account's sign-in.
+class AccountExpired : public std::runtime_error
+{
+public:
+    using std::runtime_error::runtime_error;
+};
+
 // The printers of a service's saved accounts besides the active one (those turned on), each listed
 // with its own sign-in on a worker thread, at most every 30 s.
 class OtherAccountPrinters : public std::enable_shared_from_this<OtherAccountPrinters>
 {
 public:
     // Lists one account's printers. May change `data` (refreshed tokens), which is then saved.
-    // Blocking; throws std::exception with a message for the user.
+    // Blocking; throws std::exception with a message for the user, AccountExpired when the user has
+    // to sign in again.
     using Fetch = std::function<std::vector<CloudPrinter>(nlohmann::json& data)>;
 
     OtherAccountPrinters(std::string provider_id, Fetch fetch);

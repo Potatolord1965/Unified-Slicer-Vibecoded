@@ -64,6 +64,11 @@ public:
     static Session     get();
     static void        set(const Session& session);
     static void        clear();
+    // The service refused `token` (CODE_TOKEN_INVALID), or took it again. The session stays, so the
+    // user sees which account to sign in to again.
+    static void        set_rejected(const std::string& token, bool rejected);
+    // True when the current session's token was refused.
+    static bool        rejected();
     // A random id the API asks every client to send (__CXY_DUID_), created once and kept with the session.
     static std::string device_uid();
     // Where the session is kept. Defaults to <data_dir>/creality_cloud.json; tests point it elsewhere.
