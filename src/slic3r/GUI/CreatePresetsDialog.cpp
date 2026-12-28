@@ -616,6 +616,13 @@ static std::string get_filament_id(std::string vendor_typr_serial, const PresetB
     return user_filament_id;
 }
 
+std::string new_user_filament_id(const std::string &filament_name)
+{
+    PresetBundle filament_id_sources;
+    load_filament_id_sources(filament_id_sources);
+    return get_filament_id(filament_name, filament_id_sources);
+}
+
 static json get_config_json(const Preset* preset) {
     json j;
     // record the headers

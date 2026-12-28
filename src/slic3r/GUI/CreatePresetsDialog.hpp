@@ -30,6 +30,10 @@
 namespace Slic3r {
 namespace GUI {
 
+// A filament_id for a new user filament named `filament_name` ("Vendor Type Serial", no " @printer"):
+// the id the same name already has, else a new one that no system or user filament uses.
+std::string new_user_filament_id(const std::string &filament_name);
+
 class CreateFilamentPresetDialog : public DPIDialog
 {
 public:

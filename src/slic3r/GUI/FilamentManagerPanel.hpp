@@ -41,7 +41,12 @@ private:
     std::string handle(const nlohmann::json& message);
     void        push_state(const std::string& status = std::string());
 
+    // Creates a user filament preset from a spool's details; returns its name.
+    std::string create_preset(const nlohmann::json& message);
+
     wxWebView*                         m_browser{nullptr};
+    // A preset made by the last create_preset command, handed to the page with the next state.
+    std::string                        m_created_preset;
     bool                               m_reset_on_show{false};
     std::shared_ptr<std::atomic<bool>> m_alive = std::make_shared<std::atomic<bool>>(true);
 };

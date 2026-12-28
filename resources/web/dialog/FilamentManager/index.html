@@ -80,6 +80,8 @@
   .pick .card { border: 2px solid var(--orca-border); border-radius: 6px; padding: 8px; cursor: pointer; }
   .pick .card.sel { border-color: var(--orca-accent); }
   .hist td { padding: 6px; }
+  .newpreset { display: none; border: 1px solid var(--orca-border); border-radius: 6px; padding: 10px; margin-top: 6px; }
+  .newpreset.open { display: block; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
   .chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--orca-border); border-radius: 12px; padding: 2px 4px 2px 10px; }
   .chip button { border: 0; background: transparent; color: var(--orca-muted); padding: 0 4px; }
@@ -128,7 +130,17 @@
     <div class="full"><label data-i18n="linked_presets">Linked filament presets</label>
       <div id="e_presets" class="chips"></div>
       <div class="row"><input id="e_presetInput" class="grow" list="presetList" data-i18n-placeholder="add_preset" placeholder="Add a preset"><button class="quiet" id="e_presetAdd">+</button></div>
-      <div class="muted" style="margin-top:3px" data-i18n="linked_presets_hint">A print with any of these presets uses this spool. Link one per printer if you like.</div></div>
+      <div class="muted" style="margin-top:3px" data-i18n="linked_presets_hint">A print with any of these presets uses this spool. Link one per printer if you like.</div>
+      <button class="link" id="np_toggle" style="padding-left:0">+ <span data-i18n="new_preset">Make a preset for this filament</span></button>
+      <div id="np_box" class="newpreset">
+        <div class="grid">
+          <div class="full"><label data-i18n="np_name">Preset name</label><input id="np_name" maxlength="120"></div>
+          <div><label data-i18n="np_base">Start from</label><select id="np_base"></select></div>
+          <div><label data-i18n="np_printer">For printer</label><select id="np_printer"></select></div>
+        </div>
+        <div class="muted" style="margin-top:4px" data-i18n="np_hint">Copies the settings of the preset you start from, with this filament's brand, colour and cost, and links the new preset here.</div>
+        <div class="row" style="margin-top:6px"><button id="np_create" data-i18n="np_create">Create preset</button><span id="np_msg" class="muted grow"></span></div>
+      </div></div>
     <div><label data-i18n="current_weight">Current net weight (g)</label><input id="e_remaining" type="number" min="0"></div>
     <div><label data-i18n="total_weight">Total net weight (g)</label><input id="e_total" type="number" min="0"></div>
     <div><label data-i18n="tare">Empty spool weight (g)</label><input id="e_tare" type="number" min="0"></div>
@@ -378,6 +390,7 @@ function openEdit(s) {
   $("presetList").innerHTML = state.presets.map(function (p) { return "<option>" + esc(p) + "</option>"; }).join("");
   $("e_presetInput").value = "";
   renderEditPresets();
+  $("np_box").classList.remove("open"); $("np_msg").textContent = "";
   openModal("editModal");
   $("e_brand").focus();
 }
@@ -400,6 +413,34 @@ function addEditPreset() {
 $("e_presetAdd").onclick = addEditPreset;
 $("e_presetInput").onchange = addEditPreset;
 $("e_presetInput").onkeydown = function (e) { if (e.key === "Enter") addEditPreset(); };
+// --- Make a preset for this filament (Bambu 2.9: create a custom filament from the manager) ---------
+var creatingPreset = false;
+function options(list, selected) {
+  return list.map(function (v) { return "<option" + (v === selected ? " selected" : "") + ">" + esc(v) + "</option>"; }).join("");
+}
+function defaultBase() {
+  if (editPresets.length) return editPresets[0];
+  var mat = $("e_material").value.trim().toLowerCase(), printer = $("np_printer").value || state.printer || "";
+  var match = function (p) { return mat && p.toLowerCase().indexOf(mat) >= 0; };
+  return state.presets.filter(function (p) { return match(p) && p.indexOf("@" + printer) >= 0; })[0] ||
+         state.presets.filter(match)[0] || state.presets[0] || "";
+}
+function openNewPreset() {
+  $("np_name").value = [$("e_brand").value, $("e_material").value, $("e_color").value].map(function (v) { return v.trim(); }).filter(Boolean).join(" ");
+  $("np_printer").innerHTML = options(state.printers || [], state.printer);
+  $("np_base").innerHTML = options(state.presets, defaultBase());
+  $("np_msg").textContent = "";
+  $("np_box").classList.add("open");
+  $("np_name").focus();
+}
+$("np_toggle").onclick = function () { if ($("np_box").classList.contains("open")) $("np_box").classList.remove("open"); else openNewPreset(); };
+$("np_create").onclick = function () {
+  creatingPreset = true;
+  $("np_msg").textContent = "…";
+  send("create_preset", { id: $("e_id").value, name: $("np_name").value, base: $("np_base").value, printer: $("np_printer").value,
+    brand: $("e_brand").value, hex: $("e_hex").value, cost_per_kg: $("e_cost").value });
+};
+
 $("e_hex").oninput = function () { $("e_hexText").value = $("e_hex").value; };
 $("e_hexText").oninput = function () { if (hex7($("e_hexText").value)) $("e_hex").value = hex7($("e_hexText").value); };
 $("e_gross").oninput = function () {
@@ -484,6 +525,17 @@ function HandleStudio(m) {
   $("stats").textContent = st.value ? T("stats", "Spools: %s · %s g left · value %s", st.spools, grams(st.remaining_g), st.value.toFixed(2))
                                     : T("stats_no_value", "Spools: %s · %s g left", st.spools, grams(st.remaining_g));
   $("status").textContent = m.status || "";
+  if (creatingPreset) {
+    creatingPreset = false;
+    if (m.created_preset) {
+      if (editPresets.indexOf(m.created_preset) < 0) editPresets.push(m.created_preset);
+      $("presetList").innerHTML = state.presets.map(function (p) { return "<option>" + esc(p) + "</option>"; }).join("");
+      renderEditPresets();
+      $("np_box").classList.remove("open");
+    } else {
+      $("np_msg").textContent = m.status || "";
+    }
+  }
   render();
 }
 
