@@ -32,9 +32,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        openPrinter = intent?.getStringExtra(EXTRA_PRINTER)
-        openSignIn = signInCode(intent)
-        if (intent?.getBooleanExtra(EXTRA_UPDATE, false) == true) installUpdate()
+        // A recreated activity still has the intent it already acted on.
+        if (savedInstanceState == null) {
+            openPrinter = intent?.getStringExtra(EXTRA_PRINTER)
+            openSignIn = signInCode(intent)
+            if (intent?.getBooleanExtra(EXTRA_UPDATE, false) == true) app.updater.checkAndInstall()
+        }
 
         if (Build.VERSION.SDK_INT >= 33 && app.settings.notifications.value &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -85,12 +88,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         intent.getStringExtra(EXTRA_PRINTER)?.let { openPrinter = it }
         signInCode(intent)?.let { openSignIn = it }
-        if (intent.getBooleanExtra(EXTRA_UPDATE, false)) installUpdate()
-    }
-
-    /** From the "Update ready" notification. */
-    private fun installUpdate() {
-        lifecycleScope.launch { app.updater.check()?.let { app.updater.install(it) } }
+        if (intent.getBooleanExtra(EXTRA_UPDATE, false)) app.updater.checkAndInstall()
     }
 
     /** A Unified Slicer sign-in code opened from the camera app (unifiedslicer://signin?…). */

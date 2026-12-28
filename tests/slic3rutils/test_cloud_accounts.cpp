@@ -3,6 +3,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
@@ -10,6 +11,7 @@
 
 #include "libslic3r/Utils.hpp"
 #include "slic3r/GUI/DeviceHub/CloudAccounts.hpp"
+#include "slic3r/Utils/CrealityCloud.hpp"
 #include "slic3r/Utils/ElegooCloud.hpp"
 
 using Slic3r::GUI::CloudAccountSet;
@@ -296,4 +298,69 @@ TEST_CASE("Cloud accounts: accounts from the phone are added next to the ones he
     service.active.clear();
     CHECK(set->import_account("3", "Three", {{"token", "c"}}) == Result::Failed);
     CHECK(set->saved().size() == 2);
+}
+
+TEST_CASE("Cloud accounts: the phone's sign-in replaces an expired one", "[CloudAccounts]")
+{
+    TempDataDir dir;
+    FakeService service;
+    service.active       = "1";
+    service.tokens       = {{"1", "a"}, {"2", "b"}};
+    bool active_expired  = false;
+    auto hooks           = service.hooks();
+    hooks.active_expired = [&active_expired] { return active_expired; };
+    CloudAccountSet set("test", hooks);
+    using Result = CloudAccountSet::ImportResult;
+    auto data    = [](const char* user, const char* token) { return nlohmann::json{{"user", user}, {"token", token}}; };
+    REQUIRE(set.import_account("2", "Two", data("2", "b")) == Result::Added);
+
+    SECTION("of an account not in use, which stays so")
+    {
+        // The answer to an older sign-in says nothing about the saved one.
+        set.set_expired("2", data("2", "older"), true);
+        CHECK_FALSE(set.accounts()[1].expired);
+        set.set_expired("2", data("2", "b"), true);
+        CHECK(CloudAccountSet("test", hooks).accounts()[1].expired); // survives a restart
+        CHECK(set.import_account("2", "Two", data("2", "new")) == Result::Added);
+        CHECK(set.accounts()[1].data["token"] == "new");
+        CHECK_FALSE(set.accounts()[1].expired);
+        CHECK(service.active == "1");
+        CHECK(set.import_account("2", "Two", data("2", "newer")) == Result::AlreadyHere);
+    }
+    SECTION("of the account in use, which the service is signed in with again")
+    {
+        active_expired = true;
+        CHECK(set.accounts()[0].expired);
+        int applied = 0;
+        hooks.apply = [&](const nlohmann::json& d) {
+            ++applied;
+            service.tokens["1"] = d.value("token", std::string());
+            active_expired      = false;
+            return true;
+        };
+        CloudAccountSet again("test", hooks);
+        CHECK(again.import_account("1", "One", data("1", "new")) == Result::Added);
+        CHECK(applied == 1);
+        CHECK(again.accounts()[0].data["token"] == "new");
+        CHECK_FALSE(again.accounts()[0].expired);
+    }
+}
+
+TEST_CASE("Cloud accounts: a refused Creality token marks only its own session", "[CloudAccounts]")
+{
+    TempDataDir dir;
+    namespace CC = Slic3r::CrealityCloud;
+    CC::SessionStore::set_file((boost::filesystem::path(Slic3r::data_dir()) / "creality.json").string());
+    CC::Session s;
+    s.user_id = "9";
+    s.token   = "old";
+    CC::SessionStore::set(s);
+    CC::SessionStore::set_rejected("other", true);
+    CHECK_FALSE(CC::SessionStore::rejected());
+    CC::SessionStore::set_rejected("old", true);
+    CHECK(CC::SessionStore::rejected());
+    s.token = "new";
+    CC::SessionStore::set(s);
+    CHECK_FALSE(CC::SessionStore::rejected());
+    CC::SessionStore::clear();
 }

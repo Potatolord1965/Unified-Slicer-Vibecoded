@@ -157,6 +157,7 @@ public:
             m_preset_host = cfg.opt_string("print_host");
     }
 
+    std::string provider_id() const override { return "ultimaker"; }
     bool     needs_sign_in() const override { return true; }
     bool     signed_in() const override { return UM::SessionStore::get().valid(); }
     bool     sign_in(wxWindow* parent) override { return ask_ultimaker_token(parent); }

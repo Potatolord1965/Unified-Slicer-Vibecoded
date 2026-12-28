@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.unifiedslicer.companion.ui.theme.LocalStudio
 
@@ -97,11 +99,11 @@ fun PrimaryButton(text: String, busy: Boolean, enabled: Boolean = true, accent: 
     Button(
         onClick = onClick,
         enabled = enabled && !busy,
-        modifier = Modifier.fillMaxWidth().height(50.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
         colors = if (accent != null) androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White)
         else androidx.compose.material3.ButtonDefaults.buttonColors(),
     ) {
         if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-        else Text(text)
+        else Text(text, textAlign = TextAlign.Center)
     }
 }

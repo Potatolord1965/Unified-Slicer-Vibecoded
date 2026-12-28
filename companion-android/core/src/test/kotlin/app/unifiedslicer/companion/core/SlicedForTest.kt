@@ -4,7 +4,9 @@ import app.unifiedslicer.companion.core.model.Brand
 import app.unifiedslicer.companion.core.model.SlicedFor
 import app.unifiedslicer.companion.core.model.SlicedMatch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.util.zip.ZipEntry
@@ -30,6 +32,17 @@ class SlicedForTest {
             zip.closeEntry()
         }
         assertEquals("Creality K1 Max", SlicedFor.read(f))
+    }
+
+    @Test
+    fun tellsSliced3mfFromProject() {
+        fun threeMf(vararg entries: String) = File.createTempFile("plate", ".3mf").apply {
+            deleteOnExit()
+            ZipOutputStream(outputStream()).use { zip -> entries.forEach { zip.putNextEntry(ZipEntry(it)); zip.closeEntry() } }
+        }
+        assertTrue(SlicedFor.isSliced3mf(threeMf("3D/3dmodel.model", "Metadata/plate_1.gcode", "Metadata/plate_1.gcode.md5")))
+        assertFalse(SlicedFor.isSliced3mf(threeMf("3D/3dmodel.model", "Metadata/project_settings.config")))
+        assertFalse(SlicedFor.isSliced3mf(File.createTempFile("broken", ".3mf").apply { deleteOnExit(); writeText("not a zip") }))
     }
 
     @Test

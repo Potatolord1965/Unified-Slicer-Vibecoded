@@ -50,8 +50,9 @@ std::string base64url(const std::string& bytes);
 class Server
 {
 public:
-    // Delivered: the phone has the payload and may still answer. Received: it answered.
-    enum class State { Idle, Waiting, Delivered, Received, Expired, Failed };
+    // Delivered: the phone has the payload and may still answer. Received: it answered. Unanswered: it
+    // didn't in time.
+    enum class State { Idle, Waiting, Delivered, Received, Unanswered, Expired, Failed };
 
     Server();
     ~Server();

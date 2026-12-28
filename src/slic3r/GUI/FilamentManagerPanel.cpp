@@ -18,17 +18,19 @@
 #include "Widgets/WebViewHostDialog.hpp"
 
 #include <algorithm>
-#include <cstdlib>
 #include <cstddef>
 #include <exception>
 #include <stdexcept>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include <boost/algorithm/string/trim.hpp>
+#include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
+#include <boost/system/error_code.hpp>
 #include <wx/app.h>
 #include <wx/event.h>
 #include <wx/panel.h>
@@ -111,6 +113,17 @@ std::vector<std::string> printer_preset_names()
             if (p.is_visible && !p.is_default)
                 names.insert(p.name);
     return {names.begin(), names.end()};
+}
+
+// The filament presets the selected printer can use.
+std::vector<std::string> compatible_filament_presets()
+{
+    std::vector<std::string> names;
+    if (const PresetBundle* bundle = wxGetApp().preset_bundle)
+        for (const Preset& p : bundle->filaments)
+            if (p.is_visible && p.is_compatible && !p.is_default)
+                names.push_back(p.name);
+    return names;
 }
 
 std::string current_printer()
@@ -326,7 +339,8 @@ std::string FilamentManagerPanel::handle(const json& m)
     std::string status;
     if (cmd == "save_spools") {
         // One or more spools from the add/edit or from-project dialogs, each optionally given to a slot.
-        int saved = 0;
+        int                            saved   = 0;
+        const std::vector<std::string> current = current_filaments();
         for (const json& item : m.contains("spools") && m["spools"].is_array() ? m["spools"] : json::array()) {
             const int rolls = std::clamp(int(num(item, "count", 1)), 1, 50);
             for (int i = 0; i < rolls; ++i) {
@@ -336,8 +350,8 @@ std::string FilamentManagerPanel::handle(const json& m)
                 if (i > 0)
                     data.erase("id");
                 const json& spool = FT::upsert_spool(db, data);
-                if (const int slot = int(num(item, "slot", 0)); slot > 0 && i == 0)
-                    db["slots"][std::to_string(slot)] = str(spool, "id");
+                if (const int slot = int(num(item, "slot", 0)); slot > 0 && size_t(slot) <= current.size() && i == 0)
+                    FT::assign_slot(db, slot, str(spool, "id"), current[size_t(slot) - 1]);
                 ++saved;
             }
         }
@@ -355,18 +369,12 @@ std::string FilamentManagerPanel::handle(const json& m)
     } else if (cmd == "delete") {
         FT::delete_spool(db, str(m, "id"));
     } else if (cmd == "assign") {
-        const std::string slot  = m.contains("slot") ? (m["slot"].is_string() ? m["slot"].get<std::string>() : m["slot"].dump()) : "";
-        const std::string spool = str(m, "spool");
-        if (spool.empty()) {
-            db["slots"].erase(slot);
-        } else {
-            db["slots"][slot] = spool;
-            // A spool picked for a slot is linked to that slot's preset, so later prints with it find the spool.
-            const std::vector<std::string> current = current_filaments();
-            const int                      index   = std::atoi(slot.c_str());
-            if (index >= 1 && size_t(index) <= current.size())
-                FT::link_preset(db, spool, current[size_t(index) - 1]);
-        }
+        // A spool picked for a slot is linked to the slot's preset, so later prints with it find the
+        // spool; "No spool" stays until the slot's preset changes.
+        const int                      slot    = int(num(m, "slot", 0));
+        const std::vector<std::string> current = current_filaments();
+        if (slot >= 1 && size_t(slot) <= current.size())
+            FT::assign_slot(db, slot, str(m, "spool"), current[size_t(slot) - 1]);
     } else if (cmd == "complete") {
         const double grams = FT::complete_job(db, str(m, "id"), num(m, "fraction", 1.0));
         status             = format(_u8L("Subtracted %1% g."), int(grams + 0.5));
@@ -399,11 +407,15 @@ std::string FilamentManagerPanel::create_preset(const json& m)
     const std::string printer = str(m, "printer");
     if (bundle->printers.find_preset(printer) == nullptr)
         throw std::runtime_error(_u8L("Pick a printer for the preset."));
-    // '@' and ';' are reserved in preset names, as in the Create filament dialog.
+    // Making the preset reselects the current filament preset, which would drop unsaved edits to it.
+    if (bundle->filaments.current_is_dirty())
+        throw std::runtime_error(_u8L("Save or discard your changes to the current filament preset first."));
+    // '@' and ';' are reserved in preset names (as in the Create filament dialog), and the name is a file
+    // name: a path separator or a character Windows forbids would save it where it isn't loaded again.
     std::string name;
     for (const char c : str(m, "name"))
-        if (c != '@' && c != ';' && c != '\n' && c != '\r' && c != '\t')
-            name += c;
+        if (std::string_view("@;\n\r\t").find(c) == std::string_view::npos)
+            name += std::string_view("/\\:*?\"<>|").find(c) == std::string_view::npos ? c : '-';
     boost::algorithm::trim(name);
     if (name.empty())
         throw std::runtime_error(_u8L("Give the preset a name."));
@@ -423,12 +435,16 @@ std::string FilamentManagerPanel::create_preset(const json& m)
         if (!vendor.empty())
             preset.config.option<ConfigOptionStrings>("filament_vendor", true)->values = {vendor};
         if (colour.size() == 7 && colour[0] == '#')
-            preset.config.option<ConfigOptionStrings>("filament_colour", true)->values = {colour};
+            preset.config.option<ConfigOptionStrings>("default_filament_colour", true)->values = {colour};
         if (cost > 0)
             preset.config.option<ConfigOptionFloats>("filament_cost", true)->values = {cost};
     });
     if (!created)
         throw std::runtime_error(format(_u8L("A preset named %1% already exists."), full_name));
+    const Preset*             made = bundle->filaments.find_preset(full_name);
+    boost::system::error_code ec;
+    if (made == nullptr || !boost::filesystem::exists(made->file, ec))
+        throw std::runtime_error(format(_u8L("The preset %1% couldn't be saved."), full_name));
     bundle->update_compatible(PresetSelectCompatibleType::Always);
     if (MainFrame* frame = wxGetApp().mainframe)
         frame->update_side_preset_ui();
@@ -459,6 +475,7 @@ void FilamentManagerPanel::push_state(const std::string& status)
                           {"project", project_filaments()},
                           {"printers", printer_preset_names()},
                           {"printer", current_printer()},
+                          {"compatible", compatible_filament_presets()},
                           {"created_preset", std::exchange(m_created_preset, std::string())},
                           {"status", status}};
     const wxString script = "HandleStudio(" +

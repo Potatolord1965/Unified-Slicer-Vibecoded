@@ -188,7 +188,8 @@ Keys are provider ids (`elegoo`, `creality`, `snapmaker`, `ultimaker`, `markforg
 service off in every version, a version in the versions before it. The file can only turn services off.
 
 `CloudServiceStatus` (`src/slic3r/Utils/`) reads it once per start (not in stealth mode) and keeps the
-last list in the app config (`cloud_services_off`), so a failed check changes nothing. While a service
+file in the app config (`cloud_services_off`), so a failed check changes nothing and an update that
+turns a service on again takes effect at once. While a service
 is off, its client answers every cloud request with a message instead of sending it, and signing in
 shows the same message. Saved sign-ins stay, and printing over the local network still works.
 A messaging session opened before the check ended lasts until the app closes.

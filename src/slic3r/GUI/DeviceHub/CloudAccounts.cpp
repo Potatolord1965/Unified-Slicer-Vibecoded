@@ -66,6 +66,7 @@ bool CloudAccountSet::read_locked()
         acc.nickname = a.contains("nickname") && a["nickname"].is_string() ? a["nickname"].get<std::string>() : std::string();
         acc.enabled  = !a.contains("enabled") || !a["enabled"].is_boolean() || a["enabled"].get<bool>();
         acc.data     = a.contains("data") ? a["data"] : nlohmann::json();
+        acc.expired  = a.contains("expired") && a["expired"].is_boolean() && a["expired"].get<bool>();
         m_accounts.push_back(std::move(acc));
     }
     return true;
@@ -91,7 +92,7 @@ void CloudAccountSet::save_locked()
     }
     nlohmann::json j = nlohmann::json::array();
     for (const SavedCloudAccount& a : m_accounts)
-        j.push_back({{"key", a.key}, {"label", a.label}, {"nickname", a.nickname}, {"enabled", a.enabled}, {"data", a.data}});
+        j.push_back({{"key", a.key}, {"label", a.label}, {"nickname", a.nickname}, {"enabled", a.enabled}, {"data", a.data}, {"expired", a.expired}});
     try {
         SecretBox::write_private_file(accounts_file(m_provider).string(), SecretBox::seal(j.dump(), purpose(m_provider)));
     } catch (const std::exception& e) {
@@ -119,6 +120,7 @@ void CloudAccountSet::sync_active()
         return;
     const std::string    label = m_hooks.active_label();
     const nlohmann::json data  = m_hooks.capture();
+    const bool           expired = m_hooks.active_expired && m_hooks.active_expired();
 
     std::lock_guard<std::mutex> lock(m_mutex);
     load_locked();
@@ -128,6 +130,7 @@ void CloudAccountSet::sync_active()
         acc.key   = key;
         acc.label = label;
         acc.data  = data;
+        acc.expired = expired;
         m_accounts.push_back(std::move(acc));
         save_locked();
         return;
@@ -141,6 +144,10 @@ void CloudAccountSet::sync_active()
     if (!data.is_null() && it->data != data) {
         it->data = data;
         changed  = true;
+    }
+    if (it->expired != expired) {
+        it->expired = expired;
+        changed     = true;
     }
     if (changed)
         save_locked();
@@ -239,18 +246,20 @@ CloudAccountSet::ImportResult CloudAccountSet::import_account(const std::string&
     if (key.empty() || data.is_null())
         return ImportResult::Failed;
     sync_active();
-    const bool signed_out = m_hooks.active_key().empty();
-    auto       find       = [this, &key] {
+    const std::string active = m_hooks.active_key();
+    // Else the account is saved next to the active one, which stays in use.
+    const bool        activate = active.empty() || active == key;
+    auto              find     = [this, &key] {
         return std::find_if(m_accounts.begin(), m_accounts.end(), [&key](const SavedCloudAccount& a) { return a.key == key; });
     };
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         load_locked();
-        if (auto it = find(); it != m_accounts.end() && !it->data.is_null() && !signed_out)
+        if (auto it = find(); it != m_accounts.end() && !it->data.is_null() && !it->expired && !active.empty())
             return ImportResult::AlreadyHere;
     }
     // Before saving, so an account the service refuses isn't left in the list.
-    if (signed_out && !(m_hooks.apply(data) && m_hooks.active_key() == key)) {
+    if (activate && !(m_hooks.apply(data) && m_hooks.active_key() == key)) {
         notify_changed();
         return ImportResult::Failed;
     }
@@ -262,9 +271,10 @@ CloudAccountSet::ImportResult CloudAccountSet::import_account(const std::string&
             it->key   = key;
             it->label = label;
         }
-        it->data = data;
+        it->data    = data;
+        it->expired = false;
         // The service's own code uses the active account, so that one is on.
-        if (signed_out)
+        if (activate)
             it->enabled = true;
         save_locked();
     }
@@ -359,7 +369,24 @@ void CloudAccountSet::update(const std::string& key, const nlohmann::json& befor
         load_locked();
         for (SavedCloudAccount& a : m_accounts)
             if (a.key == key && a.data == before && a.data != data) {
-                a.data = data;
+                a.data    = data;
+                a.expired = false;
+                save_locked();
+                break;
+            }
+    }
+    notify_changed();
+}
+
+void CloudAccountSet::set_expired(const std::string& key, const nlohmann::json& data, bool expired)
+{
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        load_locked();
+        for (SavedCloudAccount& a : m_accounts)
+            // Not a sign-in saved while the service was asked.
+            if (a.key == key && a.data == data && a.expired != expired) {
+                a.expired = expired;
                 save_locked();
                 break;
             }
@@ -409,6 +436,7 @@ std::vector<CloudPrinter> OtherAccountPrinters::merge(std::vector<CloudPrinter> 
             for (const SavedCloudAccount& a : others) {
                 const wxString label = wxString::FromUTF8(a.display_name());
                 nlohmann::json data  = a.data;
+                bool           asked = false, expired = false;
                 try {
                     for (CloudPrinter p : self->m_fetch(data)) {
                         p.provider_id   = self->m_provider;
@@ -416,11 +444,17 @@ std::vector<CloudPrinter> OtherAccountPrinters::merge(std::vector<CloudPrinter> 
                         p.account_label = label;
                         found.push_back(std::move(p));
                     }
+                    asked = true;
+                } catch (const AccountExpired& e) {
+                    asked = expired = true;
+                    errors += (errors.empty() ? "" : "\n") + label + ": " + wxString::FromUTF8(e.what());
                 } catch (const std::exception& e) {
                     errors += (errors.empty() ? "" : "\n") + label + ": " + wxString::FromUTF8(e.what());
                 }
                 if (data != a.data)
                     set->update(a.key, a.data, data);
+                if (asked)
+                    set->set_expired(a.key, data, expired);
             }
             {
                 std::lock_guard<std::mutex> lock(self->m_mutex);

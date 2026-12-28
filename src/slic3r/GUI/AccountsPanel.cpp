@@ -176,6 +176,10 @@ bool AccountsPanel::Show(bool show)
     const bool changed = wxScrolledWindow::Show(show);
     // Sign-ins finish in their own windows, so the list follows them while it is in view.
     if (show) {
+        // Asks the services for their printers, which finds expired sign-ins before a phone sync hands them over.
+        for (const CloudPrinterProviderPtr& p : CloudPrinterProviders::all())
+            if (p->supports_multiple_accounts() && p->is_logged_in())
+                p->refresh_printers([](std::vector<CloudPrinter>, wxString) {});
         update_rows();
         m_timer.Start(REFRESH_INTERVAL_MS);
     } else {

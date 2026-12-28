@@ -187,7 +187,7 @@ TEST_CASE("Phone sync: the phone takes the accounts once, then answers once", "[
     CHECK(post(code, answer).empty()); // closed
 }
 
-TEST_CASE("Phone sync: a code nobody scans expires, one without an answer stays delivered", "[PhoneSignIn]")
+TEST_CASE("Phone sync: a code nobody scans expires, one without an answer says so", "[PhoneSignIn]")
 {
     PhoneSignIn::Server server;
     std::string         error;
@@ -198,6 +198,6 @@ TEST_CASE("Phone sync: a code nobody scans expires, one without an answer stays 
     if (scanned)
         ask(code, "GET /signin/" + code.id + " HTTP/1.1\r\n\r\n");
     std::this_thread::sleep_for(std::chrono::milliseconds(1500));
-    CHECK(server.state() == (scanned ? State::Delivered : State::Expired));
+    CHECK(server.state() == (scanned ? State::Unanswered : State::Expired));
     CHECK(post(code, "x").empty());
 }

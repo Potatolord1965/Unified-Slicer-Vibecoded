@@ -2,6 +2,7 @@ package app.unifiedslicer.companion.core
 
 import app.unifiedslicer.companion.core.model.LanKind
 import app.unifiedslicer.companion.core.model.LanPrinter
+import app.unifiedslicer.companion.core.model.MarkforgedAccount
 import app.unifiedslicer.companion.core.model.PrinterState
 import app.unifiedslicer.companion.core.net.defaultHttpClient
 import app.unifiedslicer.companion.core.net.mergeJson
@@ -44,6 +45,37 @@ class ParsersTest {
         val s = BambuReport.toStatus("a", "SN", "P1S", "", "LAN", merged, 1L)
         assertEquals(11, s.progress)
         assertEquals(200.0, s.nozzle!!.current, 0.0)
+    }
+
+    private fun bambu(json: String) = BambuReport.toStatus("a", "SN", "P1S", "", "LAN", obj(json), 1L)
+
+    @Test fun bambuHeaterOffHasNoTarget() {
+        val s = bambu("""{"gcode_state":"IDLE","nozzle_temper":27,"nozzle_target_temper":0,"bed_temper":25,"bed_target_temper":"0"}""")
+        assertEquals(27.0, s.nozzle!!.current, 0.0)
+        assertNull(s.nozzle!!.target)
+        assertNull(s.bed!!.target)
+    }
+
+    @Test fun bambuFullReportReplaces() {
+        val old = obj("""{"command":"push_status","msg":0,"gcode_state":"RUNNING","mc_percent":10}""")
+        fun merged(new: String) = BambuReport.merge(old, obj(new)).keys
+        assertEquals(setOf("command", "msg", "gcode_state"), merged("""{"command":"push_status","msg":0,"gcode_state":"IDLE"}"""))
+        assertTrue("mc_percent" in merged("""{"command":"push_status","msg":1,"gcode_state":"PAUSE"}"""))
+        assertTrue("mc_percent" in merged("""{"command":"push_status","gcode_state":"PAUSE"}"""))
+        assertTrue("mc_percent" in merged("""{"command":"pause","msg":0}"""))
+    }
+
+    @Test fun bambuCancelledPrintIsNoAlert() {
+        assertNull(bambu("""{"gcode_state":"FAILED","print_error":${0x0300400C}}""").alert)
+        assertNull(bambu("""{"gcode_state":"FAILED","print_error":${0x0500400E}}""").alert)
+        assertEquals("Error 03008004", bambu("""{"gcode_state":"PAUSE","print_error":${0x03008004}}""").alert)
+    }
+
+    @Test fun bambuStages() {
+        assertEquals("Paused: filament ran out", bambu("""{"gcode_state":"PAUSE","stg_cur":6}""").stage)
+        assertEquals("Calibrating nozzle clumping detection", bambu("""{"gcode_state":"PREPARE","stg_cur":65}""").stage)
+        assertNull(bambu("""{"gcode_state":"PAUSE","stg_cur":0}""").stage)
+        assertNull(bambu("""{"gcode_state":"IDLE","stg_cur":6}""").stage)
     }
 
     @Test fun elegooCloudReport() {
@@ -104,6 +136,15 @@ class ParsersTest {
         assertEquals(PrinterState.IDLE, EigerSource.state("Ready", null))
         assertEquals(PrinterState.OFFLINE, EigerSource.state("Disabled", null))
         assertEquals(PrinterState.UNKNOWN, EigerSource.state("Some new state", null))
+    }
+
+    @Test fun eigerSaysWhatItNeeds() {
+        val src = EigerSource(MarkforgedAccount("m", "Eiger", "a", "b"), ctx)
+        fun stage(state: String) = src.toStatus("d", obj("""{"state":"$state"}""")).stage
+        assertEquals("Out of Material", stage("Out of Material"))
+        assertEquals("Some new state", stage("Some new state"))
+        assertNull(stage("Printing"))
+        assertNull(stage("Ready"))
     }
 
     @Test fun moonraker() {

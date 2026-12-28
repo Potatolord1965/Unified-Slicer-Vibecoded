@@ -25,7 +25,8 @@ class AccountStore(context: Context) {
     private val file = File(context.filesDir, "accounts.bin")
     private val serializer = ListSerializer(Account.serializer())
     /** The saved file exists but couldn't be read; see [save]. Declared before [load] runs. */
-    private var unreadable = false
+    var unreadable = false
+        private set
     private val _accounts = MutableStateFlow(load())
     val accounts: StateFlow<List<Account>> = _accounts.asStateFlow()
 

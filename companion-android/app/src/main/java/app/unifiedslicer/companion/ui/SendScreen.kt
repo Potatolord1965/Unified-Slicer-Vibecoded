@@ -58,6 +58,8 @@ fun SendScreen(
     onCancel: () -> Unit,
     onClose: () -> Unit,
 ) {
+    // Kept outside the send, so that trying again after a failure doesn't forget the picked printer.
+    var selected by rememberSaveable(job?.file?.path) { mutableStateOf<String?>(null) }
     FormScaffold("Send to printer", onClose) {
         if (send != null) {
             SendProgress(send, onCancel, onClose)
@@ -83,9 +85,8 @@ fun SendScreen(
         val printers = snapshot?.printers.orEmpty()
         val able = printers.filter { p -> byId[p.accountId]?.let { printableBy(it, job.name) } == true }
         val match = able.associate { it.key to SlicedFor.match(slicedFor, it.brand, it.model) }
-        var selected by rememberSaveable { mutableStateOf<String?>(null) }
         val ready = able.filter { it.state.ready && match[it.key] != SlicedMatch.MISMATCH }
-        val choice = ready.firstOrNull { it.key == selected } ?: ready.singleOrNull()
+        val choice = if (selected == null) ready.singleOrNull() else ready.firstOrNull { it.key == selected }
         var confirm by remember { mutableStateOf<PrinterStatus?>(null) }
 
         if (able.isEmpty()) {

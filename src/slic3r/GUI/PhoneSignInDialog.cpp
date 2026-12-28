@@ -69,11 +69,20 @@ Offer collect()
         if (!p->supports_multiple_accounts() || !p->is_logged_in())
             continue;
         for (const SavedCloudAccount& a : p->account_set()->accounts()) {
-            json account = PhoneSignIn::to_phone({p->id(), a.key, a.display_name(), a.data});
+            json account = a.expired ? json() : PhoneSignIn::to_phone({p->id(), a.key, a.display_name(), a.data});
+            // An expired sign-in is left out, so the phone sends its own to this account if it has one.
+            // One saved without tokens was refused too; marking it lets the phone's replace it.
+            if (a.expired || (account.is_null() && p->id() != BBL_CLOUD_PROVIDER)) {
+                p->account_set()->set_expired(a.key, a.data, true);
+                // TRN %1% is a printer service and account, e.g. "Elegoo (me@example.com)".
+                o.missing.push_back(format_wxstr(_L("%1%: the sign-in expired. Your phone can renew it if it is signed in to this account."),
+                                                 account_line(*p, from_u8(a.display_name()))));
+                continue;
+            }
             if (!account.is_null()) {
                 o.accounts.push_back(std::move(account));
                 o.included.push_back(account_line(*p, from_u8(a.display_name())));
-            } else if (p->id() == BBL_CLOUD_PROVIDER) {
+            } else {
                 // TRN Shown in the account sync window for a Bambu Lab sign-in made before this feature existed.
                 o.missing.push_back(_L("Bambu Lab: sign out and back in on this computer once, then make a new code."));
             }
@@ -247,6 +256,7 @@ void PhoneSignInDialog::update_status()
         status = format_wxstr(_L("Connected to the device at %1%. Finish on your phone."), m_server.delivered_to());
         done   = false;
         break;
+    case State::Unanswered: status = _L("Your phone sent no accounts back. Make a new code to try again."); break;
     case State::Received:
         // Before the accounts are added: that may open message windows, whose event loop runs this timer.
         m_timer.Stop();
@@ -266,7 +276,13 @@ void PhoneSignInDialog::update_status()
         Layout();
         Fit();
     }
-    m_new_code->Show(done && state != State::Received);
+    // Also while the phone has the accounts: it may never answer (an older app, or the person left the screen).
+    const bool offer_new = state != State::Waiting && state != State::Received;
+    if (m_new_code->IsShown() != offer_new) {
+        m_new_code->Show(offer_new);
+        Layout();
+        Fit();
+    }
     if (m_status->GetLabel() != status) {
         m_status->SetLabel(status);
         Layout();

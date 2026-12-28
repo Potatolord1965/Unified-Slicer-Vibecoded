@@ -11,6 +11,7 @@ import app.unifiedslicer.companion.core.camera.CameraFeed
 import app.unifiedslicer.companion.core.model.Account
 import app.unifiedslicer.companion.core.model.PrinterStatus
 import app.unifiedslicer.companion.core.net.AuthException
+import app.unifiedslicer.companion.core.source.PartialRefreshException
 import app.unifiedslicer.companion.core.source.PrintCapable
 import app.unifiedslicer.companion.core.source.PrintJob
 import app.unifiedslicer.companion.core.source.PrinterSource
@@ -42,6 +43,9 @@ data class HubSnapshot(
 class PrinterHub(private val ctx: SourceContext, private val factory: (Account, SourceContext) -> PrinterSource = ::createSource) {
     private val lock = Mutex()
     private val sources = LinkedHashMap<String, Pair<Account, PrinterSource>>()
+    // Marks one stay of an account in [sources]. Unlike the source itself it survives [disconnect], whose
+    // refreshes in progress still count; a removed or edited account gets a new one.
+    private val stays = HashMap<String, Any>()
     // Written by the parallel refreshes below.
     private val lastGood = ConcurrentHashMap<String, List<PrinterStatus>>()
 
@@ -55,23 +59,28 @@ class PrinterHub(private val ctx: SourceContext, private val factory: (Account, 
             if (now == null || (now != old && now != src.account)) {
                 src.close()
                 sources.remove(id)
+                stays.remove(id)
                 lastGood.remove(id)
             }
         }
-        accounts.forEach { a -> if (a.id !in sources) sources[a.id] = a to factory(a, ctx) }
+        accounts.forEach { a ->
+            if (a.id !in sources) {
+                sources[a.id] = a to factory(a, ctx)
+                stays[a.id] = Any()
+            }
+        }
         // Keep the user's order.
         val ordered = accounts.mapNotNull { a -> sources[a.id]?.let { a.id to it } }
         sources.clear(); ordered.forEach { (k, v) -> sources[k] = v }
     }
 
     suspend fun refresh(timeoutMs: Long = 25_000): HubSnapshot = coroutineScope {
-        val current = lock.withLock { sources.values.map { it.second } }
-        val results = current.map { src ->
+        val current = lock.withLock { sources.map { (id, s) -> Triple(id, stays[id], s.second) } }
+        val results = current.map { (id, stay, src) ->
             async {
-                val id = src.account.id
                 try {
                     val list = withTimeout(timeoutMs) { src.refresh() }
-                    lastGood[id] = list
+                    lock.withLock { if (stays[id] === stay) lastGood[id] = list }
                     id to Result.success(list)
                 } catch (e: CancellationException) {
                     if (e is kotlinx.coroutines.TimeoutCancellationException) id to Result.failure(java.io.IOException("Timed out"))
@@ -83,10 +92,12 @@ class PrinterHub(private val ctx: SourceContext, private val factory: (Account, 
         }.awaitAll()
         val printers = mutableListOf<PrinterStatus>()
         val problems = mutableMapOf<String, AccountProblem>()
-        for ((id, r) in results) {
+        // Accounts removed or replaced meanwhile don't come back with their old printers.
+        val kept = lock.withLock { current.map { (id, stay, _) -> stays[id] === stay } }
+        for ((id, r) in results.filterIndexed { i, _ -> kept[i] }) {
             r.onSuccess { printers += it }
             r.onFailure { e ->
-                printers += lastGood[id].orEmpty()
+                printers += lastGood[id].orEmpty().ifEmpty { (e as? PartialRefreshException)?.printers.orEmpty() }
                 problems[id] = AccountProblem(id, e.message ?: e.javaClass.simpleName, e is AuthException)
             }
         }
@@ -144,5 +155,6 @@ class PrinterHub(private val ctx: SourceContext, private val factory: (Account, 
     suspend fun close() = lock.withLock {
         sources.values.forEach { it.second.close() }
         sources.clear()
+        stays.clear()
     }
 }

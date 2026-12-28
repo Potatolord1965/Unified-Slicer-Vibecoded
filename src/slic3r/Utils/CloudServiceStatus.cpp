@@ -6,12 +6,7 @@
 #include <set>
 #include <string>
 #include <utility>
-#include <vector>
 
-#include <boost/algorithm/string/classification.hpp>
-#include <boost/algorithm/string/constants.hpp>
-#include <boost/algorithm/string/join.hpp>
-#include <boost/algorithm/string/split.hpp>
 #include <boost/log/trivial.hpp>
 #include <nlohmann/json.hpp>
 
@@ -51,17 +46,6 @@ std::optional<std::set<std::string>> parse(const std::string& body, const std::s
     return services;
 }
 
-std::string to_config(const std::set<std::string>& services) { return boost::join(services, ","); }
-
-std::set<std::string> from_config(const std::string& value)
-{
-    std::vector<std::string> ids;
-    boost::split(ids, value, boost::is_any_of(","), boost::token_compress_on);
-    std::set<std::string> services(ids.begin(), ids.end());
-    services.erase("");
-    return services;
-}
-
 void set_off(std::set<std::string> services)
 {
     std::lock_guard<std::mutex> lock(s_mutex);
@@ -80,7 +64,7 @@ std::string off_message(const std::string& service_name)
     return GUI::format(_u8L("%1% cloud features are turned off in this version of Unified Slicer. Check for updates."), service_name);
 }
 
-void fetch(const std::string& current_version, std::function<void(std::set<std::string>)> done)
+void fetch(std::function<void(std::string)> done)
 {
     Http::get(STATUS_URL)
         .tls_verify(true)
@@ -90,9 +74,9 @@ void fetch(const std::string& current_version, std::function<void(std::set<std::
         .on_error([](std::string, std::string error, unsigned status) {
             BOOST_LOG_TRIVIAL(warning) << "CloudServiceStatus: check failed, HTTP " << status << " " << error;
         })
-        .on_complete([current_version, done = std::move(done)](std::string body, unsigned) {
-            if (auto services = parse(body, current_version))
-                done(std::move(*services));
+        .on_complete([done = std::move(done)](std::string body, unsigned) {
+            if (parse(body, "0.0.0"))
+                done(std::move(body));
             else
                 BOOST_LOG_TRIVIAL(warning) << "CloudServiceStatus: unexpected answer";
         })

@@ -7,16 +7,23 @@ import android.content.pm.PackageInstaller
 import android.os.Build
 import androidx.core.content.pm.PackageInfoCompat
 import app.unifiedslicer.companion.BuildConfig
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 
 /** A build published on the companion-latest release (its version.json). */
 data class UpdateInfo(val versionCode: Long, val versionName: String, val sha256: String)
@@ -47,18 +54,34 @@ class Updater(private val context: Context, private val http: OkHttpClient) {
     private val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
     private val apk get() = File(context.cacheDir, "update/UnifiedMonitor.apk")
 
+    /** The app's own scope: an install goes on when the screen that started it closes. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** One check, download or install at a time. */
+    private val busy = Mutex()
+    /** The app's client gives a whole call 30 seconds, too short for the APK on a slow connection. */
+    private val downloads by lazy { http.newBuilder().callTimeout(0, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build() }
+
     val enabled get() = BuildConfig.UPDATES
 
     val installedCode: Long
         get() = PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))
 
+    /** [check], [download] and [install] for the screens, which may close before they finish. */
+    fun checkNow() { scope.launch { check() } }
+    fun startInstall(info: UpdateInfo) { scope.launch { install(info) } }
+    fun checkAndInstall() { scope.launch { check()?.let { install(it) } } }
+
     /** Checks the release when the last check is older than [maxAgeMs]. Returns the newer build, if any. */
-    suspend fun check(maxAgeMs: Long = 0): UpdateInfo? {
+    suspend fun check(maxAgeMs: Long = 0): UpdateInfo? = busy.withLock { checkLocked(maxAgeMs) }
+
+    private suspend fun checkLocked(maxAgeMs: Long): UpdateInfo? {
         if (!enabled) return null
-        val busy = _state.value
-        if (busy is UpdateState.Downloading || busy is UpdateState.Installing) return null
-        val known = (busy as? UpdateState.Ready)?.info ?: (busy as? UpdateState.Available)?.info
-        if (System.currentTimeMillis() - prefs.getLong("checked", 0) < maxAgeMs) return known
+        val before = _state.value
+        if (before is UpdateState.Installing) return null
+        val known = (before as? UpdateState.Ready)?.info ?: (before as? UpdateState.Available)?.info
+        // What a check found is only kept in memory, so a new process always checks.
+        val fresh = before !is UpdateState.Idle && System.currentTimeMillis() - prefs.getLong("checked", 0) < maxAgeMs
+        if (fresh) return known
         _state.value = UpdateState.Checking
         return try {
             val info = withContext(Dispatchers.IO) { fetchInfo() }
@@ -71,6 +94,9 @@ class Updater(private val context: Context, private val http: OkHttpClient) {
                 _state.value = if (withContext(Dispatchers.IO) { hashOf(apk) } == info.sha256) UpdateState.Ready(info) else UpdateState.Available(info)
                 info
             }
+        } catch (e: CancellationException) {
+            _state.value = before
+            throw e
         } catch (e: Exception) {
             _state.value = UpdateState.Failed("Couldn't check for updates: ${e.message ?: "no connection"}", null)
             null
@@ -78,7 +104,9 @@ class Updater(private val context: Context, private val http: OkHttpClient) {
     }
 
     /** Downloads [info]'s APK and checks its hash. True when it is ready to install. */
-    suspend fun download(info: UpdateInfo): Boolean {
+    suspend fun download(info: UpdateInfo): Boolean = busy.withLock { downloadLocked(info) }
+
+    private suspend fun downloadLocked(info: UpdateInfo): Boolean {
         if (withContext(Dispatchers.IO) { hashOf(apk) } == info.sha256) {
             _state.value = UpdateState.Ready(info)
             return true
@@ -88,7 +116,7 @@ class Updater(private val context: Context, private val http: OkHttpClient) {
             withContext(Dispatchers.IO) {
                 val part = File(apk.parentFile, "download.part")
                 apk.parentFile?.mkdirs()
-                http.newCall(Request.Builder().url("$BASE/UnifiedMonitor.apk").build()).execute().use { r ->
+                downloads.newCall(Request.Builder().url("$BASE/UnifiedMonitor.apk").build()).execute().use { r ->
                     if (!r.isSuccessful) error("download failed (HTTP ${r.code})")
                     val body = r.body ?: error("empty download")
                     val total = body.contentLength()
@@ -115,15 +143,18 @@ class Updater(private val context: Context, private val http: OkHttpClient) {
             }
             _state.value = UpdateState.Ready(info)
             true
+        } catch (e: CancellationException) {
+            _state.value = UpdateState.Available(info)
+            throw e
         } catch (e: Exception) {
             _state.value = UpdateState.Failed("Update failed: ${e.message}", info)
             false
         }
     }
 
-    /** Hands the downloaded APK to Android. The app closes and reopens updated. */
-    suspend fun install(info: UpdateInfo) {
-        if (!download(info)) return
+    /** Hands the downloaded APK to Android, which closes the app to replace it. */
+    private suspend fun install(info: UpdateInfo): Unit = busy.withLock {
+        if (!downloadLocked(info)) return
         _state.value = UpdateState.Installing(info)
         try {
             withContext(Dispatchers.IO) {
