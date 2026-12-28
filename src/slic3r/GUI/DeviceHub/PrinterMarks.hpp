@@ -3,6 +3,7 @@
 #include "CloudPrinterProvider.hpp"
 
 #include <functional>
+#include <utility>
 #include <vector>
 
 namespace Slic3r {
@@ -23,5 +24,9 @@ void        set_printer_mark(AppConfig& config, const CloudPrinter& printer, Pri
 std::vector<CloudPrinter> arrange_printers(std::vector<CloudPrinter>                               printers,
                                            const std::function<PrinterMark(const CloudPrinter&)>& mark_of,
                                            bool                                                    show_hidden);
+
+// Where cards of one row's height go in a grid: the row and column of each, given how many columns
+// each spans. A card takes the first free place it fits, so narrower ones fill the gaps beside wide ones.
+std::vector<std::pair<int, int>> place_cards(const std::vector<int>& spans, int columns);
 
 }} // namespace Slic3r::GUI

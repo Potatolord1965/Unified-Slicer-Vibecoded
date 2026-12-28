@@ -1,8 +1,10 @@
 #include "PrinterMarks.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "libslic3r/AppConfig.hpp"
@@ -78,6 +80,28 @@ std::vector<CloudPrinter> arrange_printers(std::vector<CloudPrinter>            
     if (!show_hidden)
         printers.erase(hidden, printers.end());
     return printers;
+}
+
+std::vector<std::pair<int, int>> place_cards(const std::vector<int>& spans, int columns)
+{
+    columns = std::max(1, columns);
+    std::vector<std::vector<bool>>   taken; // per row, by column
+    std::vector<std::pair<int, int>> places;
+    for (const int wanted : spans) {
+        const int span = std::clamp(wanted, 1, columns);
+        for (size_t row = 0;; ++row) {
+            if (row == taken.size())
+                taken.emplace_back(columns, false);
+            std::vector<bool>& cells = taken[row];
+            const auto         at    = std::search_n(cells.begin(), cells.end(), span, false);
+            if (at == cells.end())
+                continue;
+            std::fill_n(at, span, true);
+            places.emplace_back(int(row), int(at - cells.begin()));
+            break;
+        }
+    }
+    return places;
 }
 
 }} // namespace Slic3r::GUI

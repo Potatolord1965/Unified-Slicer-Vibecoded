@@ -22,6 +22,8 @@
 #include <wx/dataview.h>
 #include <wx/dcclient.h>
 #include <wx/event.h>
+#include <wx/font.h>
+#include <wx/gbsizer.h>
 #include <wx/gdicmn.h>
 #include <wx/image.h>
 #include <wx/menu.h>
@@ -57,6 +59,7 @@ constexpr int REFRESH_INTERVAL_MS = 5000;
 constexpr int CARD_WIDTH          = 340; // at least; cards widen to fill their row
 constexpr int CARD_GAP            = 16;
 constexpr int CARD_IMAGE          = 96;
+constexpr int PINNED_CARD_IMAGE   = 160; // a pinned printer's card is also two columns wide
 
 const char* RAIL_COLOUR  = "#F4F4F4"; // light theme
 const char* VIEW_SETTING = "device_hub_view";
@@ -68,13 +71,13 @@ wxString progress_text(const CloudPrinter& p) { return p.progress >= 0 ? wxStrin
 
 // The printer's picture: the provider's bitmap, else the vendor profile's cover picture of a
 // printer model of that name, else a generic one.
-wxBitmap printer_image(const CloudPrinter& p, const wxString& vendor, wxWindow* win)
+wxBitmap printer_image(const CloudPrinter& p, const wxString& vendor, int size, wxWindow* win)
 {
     namespace fs  = boost::filesystem;
-    const int px  = win->FromDIP(CARD_IMAGE);
+    const int px  = win->FromDIP(size);
     const fs::path images = fs::path(Slic3r::resources_dir()) / "images";
     if (!p.image.empty() && (fs::exists(images / (p.image + ".png")) || fs::exists(images / (p.image + ".svg"))))
-        return create_scaled_bitmap(p.image, win, CARD_IMAGE);
+        return create_scaled_bitmap(p.image, win, size);
 
     // Cover pictures by vendor and model, looked up once each.
     static std::map<std::string, std::string> covers;
@@ -110,7 +113,7 @@ wxBitmap printer_image(const CloudPrinter& p, const wxString& vendor, wxWindow* 
             return wxBitmap(img);
         }
     }
-    return create_scaled_bitmap("printer_placeholder", win, CARD_IMAGE);
+    return create_scaled_bitmap("printer_placeholder", win, size);
 }
 
 // Thin rounded bar for a job's progress.
@@ -145,6 +148,7 @@ private:
 
 // One printer in the card view: picture, name, model, serial, Details, then progress and status.
 // Clicking anywhere on it opens the printer. With a `menu`, a "…" button and a right-click open that.
+// A pinned printer's card has a bigger picture and text.
 class PrinterCard : public StaticBox
 {
 public:
@@ -156,6 +160,8 @@ public:
         const wxColour text  = StateColor::darkModeColorFor(wxColour("#262E30"));
         const wxColour muted = StateColor::darkModeColorFor(wxColour("#6B6B6B"));
         const wxColour brand = accent.IsOk() ? accent : Slic3r::GUI::Accent::base();
+        const bool     big   = mark == PrinterMark::Pinned;
+        const wxFont&  small_font = big ? Label::Body_14 : Label::Body_12;
         SetCornerRadius(FromDIP(8));
         SetBorderWidth(1);
         SetBorderColor(StateColor(wxColour("#DBDBDB")));
@@ -166,7 +172,7 @@ public:
         auto* outer = new wxBoxSizer(wxVERTICAL);
         auto* top   = new wxBoxSizer(wxHORIZONTAL);
 
-        auto* image = new wxStaticBitmap(this, wxID_ANY, printer_image(p, vendor, this));
+        auto* image = new wxStaticBitmap(this, wxID_ANY, printer_image(p, vendor, big ? PINNED_CARD_IMAGE : CARD_IMAGE, this));
         image->SetBackgroundColour(bg);
         top->Add(image, 0, wxALIGN_TOP | wxRIGHT, FromDIP(14));
 
@@ -182,14 +188,14 @@ public:
             info->Add(t, 0, wxEXPAND | wxBOTTOM, FromDIP(4));
             return t;
         };
-        add(p.name.empty() ? from_u8(p.id) : p.name, Label::Head_14, text);
+        add(p.name.empty() ? from_u8(p.id) : p.name, big ? Label::Head_20 : Label::Head_14, text);
         if (!p.model.empty())
-            add(p.model, Label::Body_13, muted);
+            add(p.model, big ? Label::Body_15 : Label::Body_13, muted);
         if (!p.id.empty())
             // TRN Serial number or device id of a printer on its card in the Device tab.
-            add(format_wxstr(_L("SN: %1%"), from_u8(p.id)), Label::Body_12, muted);
+            add(format_wxstr(_L("SN: %1%"), from_u8(p.id)), small_font, muted);
         if (!service.empty())
-            add(service, Label::Body_12, muted);
+            add(service, small_font, muted);
 
         auto* details = new Button(this, _L("Details"));
         details->SetStyle(ButtonStyle::Regular, ButtonType::Compact);
@@ -212,6 +218,7 @@ public:
         top->Add(info, 1, wxEXPAND);
         outer->Add(top, 0, wxEXPAND | wxALL, FromDIP(14));
 
+        outer->AddStretchSpacer(); // beside a taller card, the status stays at the bottom
         if (p.progress >= 0)
             outer->Add(new ProgressStrip(this, p.progress, brand), 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(14));
 
@@ -226,7 +233,7 @@ public:
         if (p.progress >= 0)
             status += wxString::Format("  %s", progress_text(p));
         auto* status_text = new wxStaticText(pill, wxID_ANY, status);
-        status_text->SetFont(Label::Body_12);
+        status_text->SetFont(small_font);
         status_text->SetForegroundColour(p.online ? wxColour("#1A7F45") : muted);
         status_text->SetBackgroundColour(StateColor::darkModeColorFor(pill_bg));
         auto* pill_sizer = new wxBoxSizer(wxHORIZONTAL);
@@ -238,7 +245,7 @@ public:
         bottom->Add(pill, 0, wxALIGN_CENTER_VERTICAL);
         if (mark != PrinterMark::None) {
             auto* marked = new wxStaticText(this, wxID_ANY, mark == PrinterMark::Pinned ? _L("Pinned") : _L("Hidden"));
-            marked->SetFont(Label::Body_12);
+            marked->SetFont(small_font);
             marked->SetForegroundColour(muted);
             marked->SetBackgroundColour(bg);
             bottom->Add(marked, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(10));
@@ -396,7 +403,7 @@ CloudProviderPage::CloudProviderPage(wxWindow* parent, CloudPrinterProviderPtr p
     m_cards->SetBackgroundColour(GetBackgroundColour());
     paint_hub_background(m_cards);
     m_cards->SetScrollRate(0, FromDIP(20));
-    m_cards->SetSizer(new wxFlexGridSizer(1, FromDIP(CARD_GAP), FromDIP(CARD_GAP)));
+    m_cards->SetSizer(new wxGridBagSizer(FromDIP(CARD_GAP), FromDIP(CARD_GAP)));
     m_cards->Bind(wxEVT_SIZE, [this](wxSizeEvent& evt) {
         if (m_cards->GetClientSize().x != m_cards_width)
             size_cards();
@@ -616,7 +623,7 @@ void CloudProviderPage::rebuild_cards(const std::vector<CloudPrinter>& shown)
                std::tie(b.provider_id, b.id, b.name, b.model, b.status, b.online, b.progress, b.image, b.account_key, b.account_label);
     };
     // Rebuilt only on change: the page refreshes every few seconds.
-    if (m_cards->GetSizer()->GetItemCount() == shown.size() && std::equal(shown.begin(), shown.end(), m_carded.begin(), m_carded.end(), same))
+    if (m_card_spans.size() == shown.size() && std::equal(shown.begin(), shown.end(), m_carded.begin(), m_carded.end(), same))
         return;
     m_carded = shown;
 
@@ -627,9 +634,8 @@ void CloudProviderPage::rebuild_cards(const std::vector<CloudPrinter>& shown)
             account_keys[provider_id].insert(p.account_key);
 
     m_cards->Freeze();
+    m_card_spans.clear();
     m_cards->DestroyChildren();
-    wxSizer* sizer = m_cards->GetSizer();
-    sizer->Clear(false);
     for (const CloudPrinter& p : shown) {
         CloudPrinterProviderPtr provider = CloudPrinterProviders::get(p.provider_id);
         const wxString vendor  = provider ? provider->display_name() : wxString();
@@ -657,7 +663,7 @@ void CloudProviderPage::rebuild_cards(const std::vector<CloudPrinter>& shown)
             };
         const PrinterMark mark = m_provider ? PrinterMark::None : printer_mark(*wxGetApp().app_config, p);
         auto*             card = new PrinterCard(m_cards, p, service, vendor, accent, mark, open, menu);
-        sizer->Add(card, 0, wxEXPAND);
+        m_card_spans.emplace_back(card, mark == PrinterMark::Pinned ? 2 : 1);
     }
     size_cards();
     m_cards->Thaw();
@@ -665,18 +671,29 @@ void CloudProviderPage::rebuild_cards(const std::vector<CloudPrinter>& shown)
 
 void CloudProviderPage::size_cards()
 {
-    const int gap   = FromDIP(CARD_GAP);
-    const int least = FromDIP(CARD_WIDTH);
+    auto*            grid  = static_cast<wxGridBagSizer*>(m_cards->GetSizer());
+    const int        gap   = FromDIP(CARD_GAP);
+    const int        least = FromDIP(CARD_WIDTH);
+    std::vector<int> spans;
+    for (const auto& [card, span] : m_card_spans)
+        spans.push_back(span);
     // Twice when the scroll bar comes or goes, which changes the width.
     for (int pass = 0; pass < 2; ++pass) {
         const int width = m_cards->GetClientSize().x;
         m_cards_width   = width;
         const int columns = std::max(1, (width + gap) / (least + gap));
-        // Every card takes the width a full row needs, so a shorter last row keeps it too.
-        const int card_width = std::max(least, (width - (columns - 1) * gap) / columns);
-        static_cast<wxFlexGridSizer*>(m_cards->GetSizer())->SetCols(columns);
-        for (wxWindow* card : m_cards->GetChildren())
-            card->SetMinSize(wxSize(card_width, -1));
+        // Every column takes the width a full row needs, so a shorter last row keeps it too.
+        const int                              column_width = std::max(least, (width - (columns - 1) * gap) / columns);
+        const std::vector<std::pair<int, int>> places       = place_cards(spans, columns);
+        // Added anew: the grid refuses to move a card onto a cell another one still has.
+        grid->Clear(false);
+        grid->SetEmptyCellSize(wxSize(column_width, 0));
+        for (size_t i = 0; i < m_card_spans.size(); ++i) {
+            wxWindow* card = m_card_spans[i].first;
+            const int span = std::min(spans[i], columns);
+            card->SetMinSize(wxSize(span * column_width + (span - 1) * gap, -1));
+            grid->Add(card, wxGBPosition(places[i].first, places[i].second), wxGBSpan(1, span), wxEXPAND);
+        }
         m_cards->FitInside();
         if (m_cards->GetClientSize().x == width)
             break;
@@ -796,7 +813,7 @@ void CloudProviderPage::msw_rescale()
     m_refresh_btn->Rescale();
     m_view_btn->Rescale();
     m_hidden_btn->Rescale();
-    auto* grid = static_cast<wxFlexGridSizer*>(m_cards->GetSizer());
+    auto* grid = static_cast<wxGridBagSizer*>(m_cards->GetSizer());
     grid->SetHGap(FromDIP(CARD_GAP));
     grid->SetVGap(FromDIP(CARD_GAP));
     // Cards are built at the current DPI.

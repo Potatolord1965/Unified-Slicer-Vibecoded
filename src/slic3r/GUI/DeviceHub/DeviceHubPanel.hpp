@@ -71,7 +71,7 @@ private:
     // Every provider's printers in the order shown; on All printers without the hidden ones, unless
     // they are being shown.
     std::vector<CloudPrinter> shown_printers();
-    // Sizes the cards so that each full row spans the page.
+    // Places and sizes the cards so that each full row spans the page; a pinned printer's spans two columns.
     void size_cards();
     // Pin and hide, for a printer on All printers.
     void show_printer_menu(const CloudPrinter& printer);
@@ -97,6 +97,7 @@ private:
     bool                m_show_hidden{false};
     size_t              m_hidden_count{0};
     int                 m_cards_width{-1}; // the width the cards are sized for
+    std::vector<std::pair<wxWindow*, int>> m_card_spans; // the cards in order, with the columns each spans
     wxStaticText*       m_empty{nullptr};
     wxTimer             m_timer;
     wxColour            m_accent;

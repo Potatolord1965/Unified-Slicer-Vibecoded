@@ -4,6 +4,7 @@
 
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "libslic3r/AppConfig.hpp"
@@ -47,6 +48,15 @@ TEST_CASE("Pinned printers come first and hidden ones are left out", "[DeviceHub
     CHECK(ids(arrange_printers(all, mark_of, true)) == std::vector<std::string>{"3", "5", "1", "4", "2"});
     CHECK(ids(arrange_printers(all, [](const CloudPrinter&) { return PrinterMark::None; }, false)) == ids(all));
     CHECK(arrange_printers(all, [](const CloudPrinter&) { return PrinterMark::Hidden; }, false).empty());
+}
+
+TEST_CASE("Cards fill the places beside the wide pinned ones", "[DeviceHub]")
+{
+    using Places = std::vector<std::pair<int, int>>;
+    CHECK(place_cards({2, 1, 1, 1}, 4) == Places{{0, 0}, {0, 2}, {0, 3}, {1, 0}});
+    CHECK(place_cards({2, 2, 1, 1, 1}, 3) == Places{{0, 0}, {1, 0}, {0, 2}, {1, 2}, {2, 0}});
+    CHECK(place_cards({2, 1}, 1) == Places{{0, 0}, {1, 0}}); // too narrow for two columns
+    CHECK(place_cards({}, 3).empty());
 }
 
 TEST_CASE("A printer's mark is kept per service and can be taken back", "[DeviceHub]")
