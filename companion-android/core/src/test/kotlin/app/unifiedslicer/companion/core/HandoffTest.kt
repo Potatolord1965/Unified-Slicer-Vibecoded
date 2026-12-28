@@ -3,10 +3,13 @@ package app.unifiedslicer.companion.core
 import app.unifiedslicer.companion.core.handoff.HandoffException
 import app.unifiedslicer.companion.core.handoff.SignInCode
 import app.unifiedslicer.companion.core.handoff.SignInHandoff
+import app.unifiedslicer.companion.core.handoff.accountsToSend
 import app.unifiedslicer.companion.core.handoff.mergeAccounts
 import app.unifiedslicer.companion.core.model.BambuAccount
 import app.unifiedslicer.companion.core.model.CrealityAccount
 import app.unifiedslicer.companion.core.model.ElegooAccount
+import app.unifiedslicer.companion.core.model.LanKind
+import app.unifiedslicer.companion.core.model.LanPrinter
 import app.unifiedslicer.companion.core.model.MarkforgedAccount
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
@@ -19,6 +22,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.util.Base64
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 class HandoffTest {
     // Sealed by Unified Slicer's PhoneSignIn::seal (C++, OpenSSL) with key 00 01 … 1f and this id.
@@ -113,5 +119,42 @@ class HandoffTest {
         assertEquals("bambu-old", merged[0].id)
         assertEquals("bt", (merged[0] as BambuAccount).accessToken)
         assertTrue(merged.drop(1).none { it.id == "bambu-old" })
+    }
+
+    @Test fun onlyANewerComputerTakesAccounts() {
+        assertTrue(SignInHandoff.read("""{"v":1,"sync":1,"computer":"PC","accounts":[]}""").takesAccounts)
+        assertTrue(!SignInHandoff.open(code(), sealed).takesAccounts)
+    }
+
+    @Test fun sendsWhatTheComputerCanRead() = runTest {
+        val mine = SignInHandoff.open(code(), sealed).accounts
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(204))
+            server.start()
+            SignInHandoff(OkHttpClient()).send(served(listOf("127.0.0.1"), server.port), mine)
+            val got = server.takeRequest()
+            assertEquals("POST /signin/$id", "${got.method} ${got.path}")
+            val body = got.body.readByteArray()
+            // Not readable as an offer, so the computer's own can't be passed off as an answer.
+            try { SignInHandoff.open(code(), body); fail() } catch (_: HandoffException) {}
+            val back = SignInHandoff.read(opened(body, "unified-signin-v1:$id:reply")).accounts
+            assertEquals(mine, mergeAccounts(mine, back)) // the ids are new, everything else survives
+        }
+    }
+
+    private fun opened(sealed: ByteArray, aad: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(Base64.getUrlDecoder().decode(key), "AES"), GCMParameterSpec(128, sealed, 0, 12))
+        cipher.updateAAD(aad.toByteArray())
+        return String(cipher.doFinal(sealed, 12, sealed.size - 12))
+    }
+
+    @Test fun offersOnlyWhatTheComputerLacks() {
+        val bambu = BambuAccount("b", "me", accessToken = "x", uid = "42")
+        val elegoo = ElegooAccount("e", "me", accessToken = "x", userId = "8")
+        val expired = MarkforgedAccount("m", "me", accessKey = "a", secretKey = "s")
+        val lan = LanPrinter("l", "Printer", LanKind.MOONRAKER, "192.168.1.9")
+        val onComputer = SignInHandoff.open(code(), sealed).accounts // Bambu user 42 among them
+        assertEquals(listOf(elegoo), accountsToSend(listOf(bambu, elegoo, expired, lan), onComputer, setOf("m")))
     }
 }

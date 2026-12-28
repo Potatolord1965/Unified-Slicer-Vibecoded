@@ -13,6 +13,7 @@ add_executable(${_TEST_NAME}_tests
     test_builtin_printer_links.cpp
     test_snapmaker_cloud.cpp
     test_snapmaker_task.cpp
+    test_phone_sign_in.cpp
     test_ultimaker.cpp
     test_cloud_service_status.cpp
     test_update_channel.cpp

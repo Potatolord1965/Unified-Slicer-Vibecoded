@@ -40,7 +40,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- The sign-in QR code Unified Slicer shows (Accounts > Sign in on phone), scanned with the camera app. -->
+            <!-- The sign-in QR code Unified Slicer shows (Accounts > Sync accounts), scanned with the camera app. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

@@ -4,6 +4,7 @@ import app.unifiedslicer.companion.core.model.Account
 import app.unifiedslicer.companion.core.model.BambuAccount
 import app.unifiedslicer.companion.core.model.CrealityAccount
 import app.unifiedslicer.companion.core.model.ElegooAccount
+import app.unifiedslicer.companion.core.model.LanPrinter
 import app.unifiedslicer.companion.core.model.MarkforgedAccount
 import app.unifiedslicer.companion.core.net.USER_AGENT
 import app.unifiedslicer.companion.core.net.arr
@@ -12,12 +13,19 @@ import app.unifiedslicer.companion.core.net.parseJson
 import app.unifiedslicer.companion.core.net.str
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import okhttp3.ResponseBody
 import okio.Buffer
 import java.io.IOException
 import java.net.URI
+import java.security.SecureRandom
 import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -27,10 +35,11 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * The QR code Unified Slicer shows under Accounts > Sign in on phone:
+ * The QR code Unified Slicer shows under Accounts > Sync accounts:
  * `unifiedslicer://signin?v=1&h=<IPv4,...>&p=<port>&i=<offer id>&k=<AES-256 key>` (base64url).
  * The computer serves its sign-ins once at `http://<h>:<p>/signin/<i>`, sealed with AES-GCM under
- * the key, which only travels in the QR code. See docs/HLSD/phone-sign-in.md in the repository.
+ * the key, which only travels in the QR code, and then takes this phone's sign-ins back at the same
+ * address, sealed the same way. See docs/HLSD/phone-sign-in.md in the repository.
  */
 class SignInCode(val hosts: List<String>, val port: Int, val id: String, val key: ByteArray) {
     companion object {
@@ -67,8 +76,11 @@ fun isLocalNetwork(ip: String): Boolean {
         (b[0] == 100 && b[1] in 64..127) || (b[0] == 169 && b[1] == 254)
 }
 
-/** What the computer handed over. [accounts] carry new ids; see [mergeAccounts]. */
-class HandedOver(val computer: String, val accounts: List<Account>)
+/**
+ * What the computer handed over. [accounts] carry new ids; see [mergeAccounts]. [takesAccounts]: it
+ * also takes this phone's accounts (Unified Slicer before account sync doesn't).
+ */
+class HandedOver(val computer: String, val accounts: List<Account>, val takesAccounts: Boolean = false)
 
 class SignInHandoff(http: OkHttpClient) {
     // Same network only: an address that doesn't answer fast is the wrong one, so try the next.
@@ -79,16 +91,23 @@ class SignInHandoff(http: OkHttpClient) {
         .build()
 
     /** Fetches and opens the offer, trying each of the computer's addresses. */
-    suspend fun fetch(code: SignInCode): HandedOver = withContext(Dispatchers.IO) {
+    suspend fun fetch(code: SignInCode): HandedOver = request(code, null) { open(code, readCapped(it.body!!)) }
+
+    /** Sends [accounts] to the computer the offer was fetched from. An empty list tells it there are none. */
+    suspend fun send(code: SignInCode, accounts: List<Account>): Unit = request(code, seal(code, write(accounts))) { }
+
+    /** GETs the offer, or POSTs [body] to it, at the first of the computer's addresses that answers. */
+    private suspend fun <T> request(code: SignInCode, body: ByteArray?, read: (Response) -> T): T = withContext(Dispatchers.IO) {
         var last: IOException? = null
         for (host in code.hosts) {
-            val request = Request.Builder().url("http://$host:${code.port}/signin/${code.id}").header("User-Agent", USER_AGENT).build()
+            val request = Request.Builder().url("http://$host:${code.port}/signin/${code.id}").header("User-Agent", USER_AGENT)
+                .apply { if (body != null) post(body.toRequestBody()) }.build()
             try {
                 http.newCall(request).execute().use { r ->
                     when {
                         r.code == 404 -> throw HandoffException("This code was already used or has expired. Make a new one on the computer.")
                         !r.isSuccessful -> throw IOException("HTTP ${r.code}")
-                        else -> return@withContext open(code, readCapped(r.body!!))
+                        else -> return@withContext read(r)
                     }
                 }
             } catch (e: HandoffException) {
@@ -112,6 +131,41 @@ class SignInHandoff(http: OkHttpClient) {
             body.source().use { src -> while (buf.size <= MAX_OFFER && src.read(buf, 8192) != -1L) Unit }
             if (buf.size > MAX_OFFER) throw HandoffException("The answer is too large to be a sign-in. Make a new code on the computer.")
             return buf.readByteArray()
+        }
+
+        /** Seals this phone's answer. The ":reply" keeps the computer's own offer from passing as one. */
+        internal fun seal(code: SignInCode, json: String): ByteArray {
+            val nonce = ByteArray(NONCE).also { SecureRandom().nextBytes(it) }
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(code.key, "AES"), GCMParameterSpec(TAG * 8, nonce))
+            cipher.updateAAD(("unified-signin-v1:" + code.id + ":reply").toByteArray())
+            return nonce + cipher.doFinal(json.toByteArray())
+        }
+
+        /** The payload [read] reads, from this phone's accounts. */
+        internal fun write(accounts: List<Account>): String = buildJsonObject {
+            put("v", 1)
+            putJsonArray("accounts") { accounts.mapNotNull(::accountJson).forEach { add(it) } }
+        }.toString()
+
+        private fun accountJson(a: Account): JsonObject? = when (a) {
+            is BambuAccount -> buildJsonObject {
+                put("service", "bambu"); put("label", a.label); put("region", a.region)
+                put("access_token", a.accessToken); put("refresh_token", a.refreshToken); put("user_id", a.uid)
+            }
+            is ElegooAccount -> buildJsonObject {
+                put("service", "elegoo"); put("label", a.label); put("region", a.region)
+                put("access_token", a.accessToken); put("refresh_token", a.refreshToken)
+                put("access_expire_ms", a.accessExpireMs); put("user_id", a.userId)
+            }
+            is CrealityAccount -> buildJsonObject {
+                put("service", "creality"); put("label", a.label); put("region", a.region)
+                put("token", a.token); put("user_id", a.userId); put("device_uid", a.deviceUid)
+            }
+            is MarkforgedAccount -> buildJsonObject {
+                put("service", "markforged"); put("label", a.label); put("access_key", a.accessKey); put("secret_key", a.secretKey)
+            }
+            is LanPrinter -> null
         }
 
         /** Decrypts a served offer and reads its accounts. */
@@ -172,7 +226,7 @@ class SignInHandoff(http: OkHttpClient) {
                     else -> null
                 }
             }
-            return HandedOver(root.str("computer") ?: "your computer", accounts)
+            return HandedOver(root.str("computer") ?: "your computer", accounts, takesAccounts = root.long("sync") == 1L)
         }
 
         private const val NONCE = 12
@@ -190,6 +244,10 @@ fun Account.sameLogin(other: Account): Boolean = when {
     this is MarkforgedAccount && other is MarkforgedAccount -> accessKey == other.accessKey
     else -> false
 }
+
+/** This phone's service accounts the computer doesn't have, leaving out those whose sign-in ended ([expired] ids). */
+fun accountsToSend(saved: List<Account>, onComputer: List<Account>, expired: Set<String>): List<Account> =
+    saved.filter { a -> a !is LanPrinter && a.id !in expired && onComputer.none { it.sameLogin(a) } }
 
 /** [incoming] with each account that is already saved taking over that saved account's id. */
 fun mergeAccounts(saved: List<Account>, incoming: List<Account>): List<Account> = incoming.map { a ->

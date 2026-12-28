@@ -78,7 +78,7 @@ private val Sheet = Color(0xFF17171A)
 private val Line = Color(0xFF2A2A2E)
 
 /**
- * Scans the sign-in code Unified Slicer shows (Accounts > Sign in on phone), with the steps to find
+ * Scans the sync code Unified Slicer shows (Accounts > Sync accounts), with the steps to find
  * it underneath. The camera shows inside the frame only; it is always dark, like a camera app.
  */
 @Composable
@@ -234,7 +234,7 @@ private fun Guide() {
         Text("Where to find the code", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         Step(1) { append("Open "); bold("Unified Slicer"); append(" on your computer.") }
         Step(2) { append("Go to the "); bold("Accounts"); append(" tab.") }
-        Step(3) { append("Click "); bold("Sign in on phone"); append(". A code appears.") }
+        Step(3) { append("Click "); bold("Sync accounts"); append(". A code appears.") }
         Step(4) { append("Point this camera at the code.") }
         Row {
             Icon(Icons.Filled.Wifi, null, Modifier.size(16.dp).padding(top = 1.dp), tint = Muted)

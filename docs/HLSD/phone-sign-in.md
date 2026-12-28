@@ -1,20 +1,26 @@
-# Phone sign-in
+# Phone account sync
 
-**Accounts > Sign in on phone** (`src/slic3r/GUI/PhoneSignInDialog.*`) signs the Unified Monitor
-Android app (`companion-android/`) in to the printer-service accounts this computer uses, with one
-QR scan. The phone side is `core/handoff/SignInHandoff.kt` and `ui/add/ComputerSignInScreen.kt`.
+**Accounts > Sync accounts** (`src/slic3r/GUI/PhoneSignInDialog.*`) syncs printer-service accounts
+between this computer and the Unified Monitor Android app (`companion-android/`) with one QR scan:
+the phone gets the computer's accounts and sends back the ones the computer doesn't have. The phone
+side is `core/handoff/SignInHandoff.kt` and `ui/add/ComputerSignInScreen.kt`. The iOS app only
+receives.
 
-## What is handed over
+## What is synced
 
-| Service | Source on the computer | Phone account |
+Every saved account of each service that is signed in, not only the active one (`CloudAccountSet`,
+see [accounts-tab.md](accounts-tab.md)). `PhoneSignIn::to_phone` and `from_phone` convert between
+the saved sign-in and the phone's form.
+
+| Service | Sign-in on the computer | Phone account |
 |---|---|---|
-| Bambu Lab | `PhoneSignIn::bambu_session()` (see below) | `BambuAccount` |
-| Elegoo | `ElegooCloud::account()` | `ElegooAccount` |
-| Creality Cloud | `CrealityCloud::SessionStore` (with its device uid) | `CrealityAccount` |
-| Markforged Eiger | `Eiger::read_settings()` access and secret keys | `MarkforgedAccount` |
+| Bambu Lab | tokens and sign-in message of `PhoneSignIn::bambu_session()` (see below) | `BambuAccount` |
+| Elegoo | `ElegooCloudAccount` | `ElegooAccount` |
+| Creality Cloud | `CrealityCloud::Session`, with the device uid it was made with | `CrealityAccount` |
+| Markforged Eiger | access and secret keys | `MarkforgedAccount` |
 
 Model sites (Unlayered, MakerWorld, Nexprint, Thingiverse) keep their sign-ins in page cookies or
-in accounts the phone has no client for, so they are not handed over.
+in accounts the phone has no client for, so they are not synced. Neither are printers on the local network.
 
 Bambu's networking plugin does not expose its tokens. `BBLCloudServiceAgent::change_user` therefore
 keeps the session the sign-in page reported in `<data_dir>/bambu_phone_session.bin`, sealed with
@@ -23,12 +29,19 @@ kept in memory, because the Accounts tab asks for the session every few seconds 
 open the keychain. A Bambu sign-in made before this file existed is listed as "not included" until
 the person signs in again.
 
-The phone holds the same tokens as the computer. A service that allows one live refresh token per
-client may sign one side out when the other refreshes; signing in again on that side fixes it.
+A Bambu account from the phone signs the plug-in in with a `user_login` message built from its
+tokens, like the one the sign-in page reports. The plug-in must be installed, and the account must be
+of the region the app is set to.
+
+An account both sides have keeps each side's own sign-in: a copied sign-in shares one refresh token,
+and a service that replaces it on every refresh (Elegoo) then signs out the side that didn't refresh.
+Accounts copied by a sync share theirs, so this can still happen to them; syncing again fixes it,
+because a sign-in that ended is replaced by the other side's. The phone knows its own ended sign-ins
+from its last status check; the computer replaces a saved account only while the service is signed out.
 
 ## Transfer
 
-1. The dialog builds the payload `{"v":1,"computer":…,"accounts":[{"service":…},…]}` and starts a
+1. The dialog builds the payload `{"v":1,"sync":1,"computer":…,"accounts":[{"service":…},…]}` and starts a
    `PhoneSignIn::Server` on a free TCP port. The port listens on every IPv4 interface, but a
    connection is answered only when it arrives on one of the addresses in the QR code and comes
    from a private (RFC 1918), shared (RFC 6598) or link-local address.
@@ -40,14 +53,25 @@ client may sign one side out when the other refreshes; signing in again on that 
 4. The phone tries each address with `GET /signin/<id>` and decrypts the body. Any other request
    gets 404. A 128-bit id can't be guessed, so wrong requests never withdraw the offer: that would
    only let any device on the network cancel it.
-5. After one complete delivery, after three minutes, or when the dialog closes, the server closes
-   and the sealed copy is wiped. The dialog shows the address of the device that took the offer,
-   so a delivery to a device other than the person's phone is visible.
+5. After one complete delivery the payload is wiped and not served again. The dialog shows the
+   address of the device that took it, so a delivery to a device other than the person's phone is
+   visible.
+6. The phone lists what each side would get. When the person confirms, it answers with
+   `POST /signin/<id>`: its own payload in the same form, sealed with the same key and the additional
+   data `unified-signin-v1:<id>:reply`, so the computer's payload can't be sent back as an answer.
+   An answer that doesn't open changes nothing. An empty list says the phone has nothing to send.
+7. The dialog adds the accounts (`CloudAccountSet::import_account`), after the same checks as any
+   sign-in (`prepare_sign_in`), and lists what it added.
+8. The server closes after the answer, three minutes after the last step, or with the dialog.
+
+`"sync":1` tells the phone that the computer takes an answer; a computer without it only hands its
+accounts over. A phone app that predates the answer ignores it and only receives.
 
 The HTTP is plain because the payload is encrypted and authenticated with a key that never crosses
 the network; a wrong id or a tampered body fails on the phone. Nothing is logged except the port.
-The phone shows the accounts and saves them only after the person confirms. An account the phone
-already has (same service and user) keeps its entry and gets the new tokens.
+The phone saves and sends accounts only after the person confirms. New accounts start ticked; one the
+phone already has (same service and user) starts unticked, unless its sign-in ended, and when ticked
+keeps its entry and gets the new tokens.
 
 The phone and computer must be on the same local network. On Windows the first offer triggers the
 firewall prompt; the dialog says to allow private networks.

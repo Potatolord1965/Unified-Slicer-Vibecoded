@@ -234,6 +234,44 @@ void CloudAccountSet::finish_add(const nlohmann::json& before_data)
     sync();
 }
 
+CloudAccountSet::ImportResult CloudAccountSet::import_account(const std::string& key, const std::string& label, const nlohmann::json& data)
+{
+    if (key.empty() || data.is_null())
+        return ImportResult::Failed;
+    sync_active();
+    const bool signed_out = m_hooks.active_key().empty();
+    auto       find       = [this, &key] {
+        return std::find_if(m_accounts.begin(), m_accounts.end(), [&key](const SavedCloudAccount& a) { return a.key == key; });
+    };
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        load_locked();
+        if (auto it = find(); it != m_accounts.end() && !it->data.is_null() && !signed_out)
+            return ImportResult::AlreadyHere;
+    }
+    // Before saving, so an account the service refuses isn't left in the list.
+    if (signed_out && !(m_hooks.apply(data) && m_hooks.active_key() == key)) {
+        notify_changed();
+        return ImportResult::Failed;
+    }
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        auto it = find();
+        if (it == m_accounts.end()) {
+            it        = m_accounts.emplace(m_accounts.end());
+            it->key   = key;
+            it->label = label;
+        }
+        it->data = data;
+        // The service's own code uses the active account, so that one is on.
+        if (signed_out)
+            it->enabled = true;
+        save_locked();
+    }
+    notify_changed();
+    return ImportResult::Added;
+}
+
 void CloudAccountSet::remove(const std::string& key, const std::function<void()>& sign_out)
 {
     sync();

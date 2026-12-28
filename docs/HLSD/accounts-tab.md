@@ -114,5 +114,5 @@ row's button is still running its sign-in window). A change to the provider list
 The brand colour of each printer service (`brand_colour()`) marks its row and colours its Sign in
 button, the same accent the Device tab's rail uses.
 
-**Sign in on phone** in the tab's header shows a QR code that signs the Unified Monitor phone app in to
-the same printer services; see [phone-sign-in.md](phone-sign-in.md).
+**Sync accounts** in the tab's header shows a QR code that syncs the printer services' accounts with the
+Unified Monitor phone app, both ways; see [phone-sign-in.md](phone-sign-in.md).
