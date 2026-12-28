@@ -810,6 +810,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/CrealityCloud.cpp
     Utils/PhoneSignIn.cpp
     Utils/PhoneSignIn.hpp
+    Utils/DataDirScope.cpp
+    Utils/DataDirScope.hpp
     Utils/SecretBox.cpp
     Utils/SecretBox.hpp
     Utils/CloudServiceStatus.cpp

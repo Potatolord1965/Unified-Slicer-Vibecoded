@@ -70,6 +70,7 @@
 #include "slic3r/GUI/DeviceHub/BambuLiveAccounts.hpp"
 #include "slic3r/GUI/DeviceHub/CloudPrinterProvider.hpp"
 #include "slic3r/Utils/CloudServiceStatus.hpp"
+#include "slic3r/Utils/DataDirScope.hpp"
 #include <ostream>
 #include <new>
 #include "libslic3r/Exception.hpp"
@@ -3752,17 +3753,9 @@ bool GUI_App::on_init_inner()
 
     if (is_editor()) {
 #ifdef __WXMSW__
-        if (app_config->get("associate_3mf") == "true")
-            associate_files(L"3mf");
-        if (app_config->get("associate_stl") == "true")
-            associate_files(L"stl");
-        if (app_config->get("associate_step") == "true") {
-            associate_files(L"step");
-            associate_files(L"stp");
-        }
-        associate_url(L"orcaslicer");
+        refresh_model_associations();
 
-        if (app_config->get("associate_gcode") == "true")
+        if (app_config->get("associate_gcode") == "true" && DataDirScope::id(data_dir()).empty())
             associate_files(L"gcode");
 #endif // __WXMSW__
 
@@ -3861,7 +3854,7 @@ bool GUI_App::on_init_inner()
     }
     else {
 #ifdef __WXMSW__
-        if (app_config->get("associate_gcode") == "true")
+        if (app_config->get("associate_gcode") == "true" && DataDirScope::id(data_dir()).empty())
             associate_files(L"gcode");
 #endif // __WXMSW__
     }
@@ -9710,18 +9703,10 @@ void GUI_App::open_preferences(PreferencesTab tab, const std::string& highlight_
                 this->plater_->reload_print();
 #ifdef _WIN32
             if (is_editor()) {
-                if (app_config->get("associate_3mf") == "true")
-                    associate_files(L"3mf");
-                if (app_config->get("associate_stl") == "true")
-                    associate_files(L"stl");
-                if (app_config->get("associate_step") == "true") {
-                    associate_files(L"step");
-                    associate_files(L"stp");
-                }
-                associate_url(L"orcaslicer");
+                refresh_model_associations();
             }
             else {
-                if (app_config->get("associate_gcode") == "true")
+                if (app_config->get("associate_gcode") == "true" && DataDirScope::id(data_dir()).empty())
                     associate_files(L"gcode");
             }
 #endif // _WIN32
@@ -10877,6 +10862,27 @@ static bool set_into_win_registry(HKEY hkeyHive, const wchar_t* pszVar, const wc
 }
 
 #endif // __WXMSW__
+
+void GUI_App::refresh_model_associations()
+{
+    // Windows keeps one owner per file type and link for all copies of the app. A copy with its own data
+    // folder leaves them with their owner, and only takes the link when nothing opens it yet.
+    if (!DataDirScope::id(data_dir()).empty()) {
+        std::wstring registered;
+        if (!check_url_association(L"orcaslicer", registered) && registered.empty())
+            associate_url(L"orcaslicer");
+        return;
+    }
+    if (app_config->get("associate_3mf") == "true")
+        associate_files(L"3mf");
+    if (app_config->get("associate_stl") == "true")
+        associate_files(L"stl");
+    if (app_config->get("associate_step") == "true") {
+        associate_files(L"step");
+        associate_files(L"stp");
+    }
+    associate_url(L"orcaslicer");
+}
 
 void GUI_App::associate_files(std::wstring extend)
 {

@@ -7,7 +7,8 @@ service, joined to it by branch lines in its brand colour, each account signed i
 its own with a **Log out** button. A service that holds one account at a time (Snapmaker,
 UltiMaker, OrcaCloud) has one such row while it is signed in. It has no sign-in code of its own; each row calls the code that already
 owns that account, so signing in here and signing in from the Device tab or a Home model site are
-the same action.
+the same action. A copy of the app with its own data folder has its own accounts
+([separate-data-folders.md](separate-data-folders.md)).
 
 | Section | Row | Account code |
 |---|---|---|

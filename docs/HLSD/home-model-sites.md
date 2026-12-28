@@ -54,7 +54,8 @@ Signing in to Universe follows Unlayered Slicer's account provider protocol
   (with a button to finish in the system browser instead), and polls `/api/slicer/device/collect`
   every 2 s for up to 290 s. Closing the window does not stop the poll.
 - The device token goes to the OS credential store (`wxSecretStore`, service
-  `UnifiedSlicer/UnlayeredAccount`). A `401` from the provider deletes it.
+  `UnifiedSlicer/UnlayeredAccount`, or that name plus the data folder's id, see
+  [separate-data-folders.md](separate-data-folders.md)). A `401` from the provider deletes it.
 - With a token, the pane is signed in through `/api/slicer/web-session`, both on its first load and
   after a sign-in, and `slicer.getInfo` reports `account.signedIn` with the provider origin.
 
