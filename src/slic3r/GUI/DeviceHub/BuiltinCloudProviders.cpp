@@ -231,7 +231,7 @@ std::vector<CloudPrinter> fetch_bambu_account(nlohmann::json& data)
         }
     }
     if (status == 401 || status == 403)
-        throw std::runtime_error(_u8L("Signed out. Sign in to this account again on the Accounts tab."));
+        throw AccountExpired(_u8L("Signed out. Sign in to this account again on the Accounts tab."));
     const nlohmann::json j = nlohmann::json::parse(body, nullptr, false);
     if (status != 200 || !j.is_object() || !j.contains("devices") || !j["devices"].is_array())
         throw std::runtime_error(_u8L("Could not reach the Bambu Lab cloud."));
@@ -662,7 +662,7 @@ CrealityCloudProvider::CrealityCloudProvider()
         std::string             error;
         const int               code = CC::Client(CC::session_from_json(data)).list_devices(devices, error);
         if (code == CC::CODE_TOKEN_INVALID)
-            throw std::runtime_error(_u8L("Signed out. Sign in to this account again on the Accounts tab."));
+            throw AccountExpired(_u8L("Signed out. Sign in to this account again on the Accounts tab."));
         if (code != CC::CODE_OK)
             throw std::runtime_error(error.empty() ? _u8L("Could not reach Creality Cloud.") : error);
         std::vector<CloudPrinter> out;
@@ -677,6 +677,7 @@ CrealityCloudProvider::CrealityCloudProvider()
     hooks.active_key   = [] { const CC::Session s = CC::SessionStore::get(); return s.valid() ? s.user_id : std::string(); };
     hooks.active_label = [] { const CC::Session s = CC::SessionStore::get(); return s.nickname.empty() ? s.user_id : s.nickname; };
     hooks.capture      = []() -> nlohmann::json { return CC::session_to_json(CC::SessionStore::get()); };
+    hooks.active_expired = [] { return CC::SessionStore::rejected(); };
     hooks.apply        = [this](const nlohmann::json& data) {
         const CC::Session s = CC::session_from_json(data);
         if (!s.valid())
@@ -943,8 +944,13 @@ ElegooCloudProvider::ElegooCloudProvider()
     m_others = std::make_shared<OtherAccountPrinters>(provider, [provider](nlohmann::json& data) {
         std::unique_ptr<ElegooCloud> cloud = ElegooCloud::for_account(ElegooCloud::account_from_json(data));
         std::vector<CloudPrinter>    out;
+        if (!cloud->signed_in())
+            throw AccountExpired(_u8L("Signed out. Sign in to this account again on the Accounts tab."));
         try {
             out = elegoo_printers(*cloud, provider);
+        } catch (const ElegooAuthError& e) {
+            data = ElegooCloud::account_to_json(cloud->account());
+            throw AccountExpired(e.what());
         } catch (...) {
             data = ElegooCloud::account_to_json(cloud->account());
             throw;

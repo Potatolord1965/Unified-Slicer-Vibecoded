@@ -37,7 +37,10 @@ An account both sides have keeps each side's own sign-in: a copied sign-in share
 and a service that replaces it on every refresh (Elegoo) then signs out the side that didn't refresh.
 Accounts copied by a sync share theirs, so this can still happen to them; syncing again fixes it,
 because a sign-in that ended is replaced by the other side's. The phone knows its own ended sign-ins
-from its last status check; the computer replaces a saved account only while the service is signed out.
+from its last status check. The computer learns of them when it lists an account's printers, which opening
+the Accounts tab does: `SavedCloudAccount::expired` marks an account whose sign-in the service refused. The
+dialog leaves such an account out of the offer and says so, which makes the phone send its own sign-in to it,
+and `import_account` replaces an expired sign-in, for the active account and the others alike.
 
 ## Transfer
 
@@ -62,7 +65,9 @@ from its last status check; the computer replaces a saved account only while the
    An answer that doesn't open changes nothing. An empty list says the phone has nothing to send.
 7. The dialog adds the accounts (`CloudAccountSet::import_account`), after the same checks as any
    sign-in (`prepare_sign_in`), and lists what it added.
-8. The server closes after the answer, three minutes after the last step, or with the dialog.
+8. The server closes after the answer, three minutes after the last step, or with the dialog. The phone may
+   never answer (it can't, or the person left its screen), so the dialog offers a new code from the
+   delivery on.
 
 `"sync":1` tells the phone that the computer takes an answer; a computer without it only hands its
 accounts over. A phone app that predates the answer ignores it and only receives.

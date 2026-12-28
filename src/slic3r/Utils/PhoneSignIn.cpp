@@ -436,9 +436,10 @@ struct Server::Impl
         expiry.async_wait([this](const boost::system::error_code& ec) {
             if (ec)
                 return;
-            // Delivered without an answer stays Delivered: the phone has the sign-ins.
             if (state == State::Waiting)
                 state = State::Expired;
+            else if (state == State::Delivered)
+                state = State::Unanswered;
             close();
         });
     }

@@ -14,6 +14,8 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <mutex>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -206,6 +208,7 @@ std::mutex  s_session_mutex;
 bool        s_session_loaded = false;
 Session     s_session;
 std::string s_device_uid;
+std::set<std::string> s_rejected_tokens; // refused by the service in this run
 std::string s_session_file;
 
 std::string session_file_locked()
@@ -301,6 +304,22 @@ void SessionStore::save_locked()
     } catch (const std::exception& e) {
         BOOST_LOG_TRIVIAL(warning) << "CrealityCloud: could not save the session: " << e.what();
     }
+}
+
+void SessionStore::set_rejected(const std::string& token, bool rejected)
+{
+    std::lock_guard<std::mutex> lock(s_session_mutex);
+    if (rejected)
+        s_rejected_tokens.insert(token);
+    else
+        s_rejected_tokens.erase(token);
+}
+
+bool SessionStore::rejected()
+{
+    std::lock_guard<std::mutex> lock(s_session_mutex);
+    load_locked();
+    return s_session.valid() && s_rejected_tokens.count(s_session.token) != 0;
 }
 
 Session SessionStore::get()
@@ -907,6 +926,8 @@ int Client::list_devices(std::vector<Device>& devices, std::string& error)
             return code;
         std::vector<Device> chunk;
         code = parse_devices(reply, chunk, error);
+        if (code == CODE_OK || code == CODE_TOKEN_INVALID)
+            SessionStore::set_rejected(m_session.token, code != CODE_OK);
         if (code != CODE_OK)
             return code;
         const size_t count = chunk.size();
