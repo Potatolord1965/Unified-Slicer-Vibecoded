@@ -48,6 +48,7 @@ import app.unifiedslicer.companion.R
 import app.unifiedslicer.companion.core.HubSnapshot
 import app.unifiedslicer.companion.core.model.Account
 import app.unifiedslicer.companion.core.model.PrinterState
+import app.unifiedslicer.companion.core.model.PrinterStatus
 import app.unifiedslicer.companion.ui.theme.LocalStudio
 import kotlinx.coroutines.delay
 
@@ -66,6 +67,7 @@ fun PrintersScreen(
     onAlerts: () -> Unit,
     onAccounts: () -> Unit,
     onSignIn: (Account) -> Unit,
+    pinnedActions: (PrinterStatus) -> PinnedCardActions,
 ) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -131,14 +133,20 @@ fun PrintersScreen(
                         onClick = if (pr.signInExpired && account != null) ({ onSignIn(account) }) else onAccounts,
                     )
                 }
-                items(printers, key = { it.key }) { p ->
-                    PrinterCard(p, pinned = p.key in pinned, onClick = { onOpen(p.key) }, onLongClick = { onTogglePin(p.key) })
+                val (top, others) = printers.partition { it.key in pinned }
+                if (top.isNotEmpty()) item { SectionLabel("Pinned") }
+                items(top, key = { it.key }) { p ->
+                    PinnedPrinterCard(p, pinnedActions(p), onClick = { onOpen(p.key) }, onUnpin = { onTogglePin(p.key) })
+                }
+                if (top.isNotEmpty() && others.isNotEmpty()) item { SectionLabel("Other printers") }
+                items(others, key = { it.key }) { p ->
+                    PrinterCard(p, pinned = false, onClick = { onOpen(p.key) }, onLongClick = { onTogglePin(p.key) })
                 }
                 if (snapshot != null && printers.isEmpty() && problems.isEmpty()) item {
                     Text("No printers found on your accounts yet.", Modifier.padding(top = 24.dp), color = muted)
                 }
                 if (printers.size > 1 && pinned.isEmpty()) item {
-                    Text("Long-press a printer to pin it to the top.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = muted)
+                    Text("Long-press a printer to pin it to the top with a bigger card.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = muted)
                 }
             }
         }

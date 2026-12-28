@@ -5,7 +5,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Explore
@@ -23,12 +27,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -107,8 +110,10 @@ fun CompanionNav(
     val pendingFile by app.printers.pendingFile.collectAsStateWithLifecycle()
     val pinned by app.settings.pinned.collectAsStateWithLifecycle()
     val alerts by app.alerts.alerts.collectAsStateWithLifecycle()
-    var tabIndex by rememberSaveable { mutableIntStateOf(0) }
-    val tab = Tab.entries[tabIndex]
+    // The tabs are pages side by side: swipe between them or tap one in the bar.
+    val pages = rememberPagerState { Tab.entries.size }
+    // The tab the swipe came to rest on; one that is only being swiped past doesn't connect or drop anything.
+    val tab = Tab.entries[pages.settledPage]
     val scope = rememberCoroutineScope()
     var pickError by remember { mutableStateOf<String?>(null) }
 
@@ -169,7 +174,7 @@ fun CompanionNav(
         // The same login added again replaces the saved one rather than listing its printers twice.
         val known = app.accounts.accounts.value
         app.accounts.add(if (known.any { it.id == a.id }) a else mergeAccounts(known, listOf(a)).single())
-        tabIndex = Tab.PRINTERS.ordinal
+        pages.requestScrollToPage(Tab.PRINTERS.ordinal)
         nav.popBackStack("home", inclusive = false)
     }
 
@@ -177,8 +182,8 @@ fun CompanionNav(
 
     NavHost(nav, startDestination = "home") {
         composable("home") {
-            HomeScaffold(tab, onTab = { tabIndex = it.ordinal }) {
-                when (tab) {
+            HomeScaffold(pages, onTab = { scope.launch { pages.animateScrollToPage(it.ordinal) } }) { shown ->
+                when (shown) {
                     Tab.PRINTERS -> Column {
                         UpdateBanner(app.updater, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp))
                         WidgetBanner(app.widgets, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp))
@@ -190,8 +195,18 @@ fun CompanionNav(
                             onTogglePin = ::togglePin,
                             onAdd = { nav.navigate("add") },
                             onAlerts = { nav.navigate("alerts") },
-                            onAccounts = { tabIndex = Tab.YOU.ordinal },
+                            onAccounts = { scope.launch { pages.animateScrollToPage(Tab.YOU.ordinal) } },
                             onSignIn = { nav.navigate(editRoute(it)) },
+                            pinnedActions = { p ->
+                                val account = accounts.firstOrNull { it.id == p.accountId }
+                                PinnedCardActions(
+                                    controls = account?.let(::controlsFor).orEmpty(),
+                                    camera = if (account != null && hasCamera(account) && p.state != PrinterState.OFFLINE) {
+                                        { CameraPanel(app.printers, p, p.brand.color()) }
+                                    } else null,
+                                    onCommand = { app.printers.control(p, it) },
+                                )
+                            },
                         )
                     }
                     Tab.JOBS -> {
@@ -318,7 +333,7 @@ fun CompanionNav(
                     app.printers.refreshAsync()
                 },
                 onDone = {
-                    tabIndex = Tab.PRINTERS.ordinal
+                    pages.requestScrollToPage(Tab.PRINTERS.ordinal)
                     nav.popBackStack("home", inclusive = false)
                 },
             )
@@ -347,7 +362,7 @@ private fun appVersion(app: CompanionApp): String =
     runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty()
 
 @Composable
-private fun HomeScaffold(tab: Tab, onTab: (Tab) -> Unit, content: @Composable () -> Unit) {
+private fun HomeScaffold(pages: PagerState, onTab: (Tab) -> Unit, content: @Composable (Tab) -> Unit) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
@@ -360,7 +375,7 @@ private fun HomeScaffold(tab: Tab, onTab: (Tab) -> Unit, content: @Composable ()
                 )
                 Tab.entries.forEach { t ->
                     NavigationBarItem(
-                        selected = tab == t,
+                        selected = pages.targetPage == t.ordinal,
                         onClick = { onTab(t) },
                         icon = { Icon(icons.getValue(t), null) },
                         label = { Text(t.label) },
@@ -370,6 +385,8 @@ private fun HomeScaffold(tab: Tab, onTab: (Tab) -> Unit, content: @Composable ()
             }
         },
     ) { padding ->
-        Box(Modifier.padding(padding)) { content() }
+        HorizontalPager(pages, Modifier.padding(padding).fillMaxSize(), verticalAlignment = Alignment.Top) { page ->
+            Box(Modifier.fillMaxSize()) { content(Tab.entries[page]) }
+        }
     }
 }
