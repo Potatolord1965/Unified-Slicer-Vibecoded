@@ -83,9 +83,10 @@ private fun editRoute(a: Account) = when (a) {
 private enum class Tab(val label: String) { PRINTERS("Printers"), JOBS("Jobs"), DISCOVER("Discover"), YOU("You") }
 
 /** Screens that show live printer status; the app only keeps printers connected while one is open. */
-private fun isLive(route: String?, tab: Tab) = when {
+private fun isLive(route: String?, tab: Tab, connected: Boolean) = when {
     route == null -> false
-    route == "home" -> tab == Tab.PRINTERS
+    // Jobs takes its printers from the first status, which it may have to wait for.
+    route == "home" -> tab == Tab.PRINTERS || (tab == Tab.JOBS && !connected)
     else -> route.startsWith("printer/") || route == "alerts" || route == "send"
 }
 
@@ -113,7 +114,8 @@ fun CompanionNav(
 
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
-    LaunchedEffect(route, tab) { app.liveView.value = isLive(route, tab) }
+    val connected = snapshot != null
+    LaunchedEffect(route, tab, connected) { app.liveView.value = isLive(route, tab, connected) }
 
     fun togglePin(key: String) {
         app.settings.togglePin(key)
@@ -127,8 +129,8 @@ fun CompanionNav(
 
     fun importFile(uri: Uri) = scope.launch {
         try {
-            val job = withContext(Dispatchers.IO) { PrintFiles.import(app, uri) }
-            if (PrintFiles.isPrinterReady(job.name)) offer(job)
+            val (job, ready) = withContext(Dispatchers.IO) { PrintFiles.import(app, uri).let { it to PrintFiles.isPrinterReady(it.file) } }
+            if (ready) offer(job)
             else pickError = "${job.name} is not a sliced file. Pick G-code, a sliced 3MF, or a resin file (.goo, .ctb) made for your printer."
         } catch (e: Exception) {
             pickError = e.message ?: "Could not read the file"
@@ -164,7 +166,9 @@ fun CompanionNav(
     }
 
     fun saved(a: Account, nav: NavHostController) {
-        app.accounts.add(a)
+        // The same login added again replaces the saved one rather than listing its printers twice.
+        val known = app.accounts.accounts.value
+        app.accounts.add(if (known.any { it.id == a.id }) a else mergeAccounts(known, listOf(a)).single())
         tabIndex = Tab.PRINTERS.ordinal
         nav.popBackStack("home", inclusive = false)
     }
@@ -177,6 +181,7 @@ fun CompanionNav(
                 when (tab) {
                     Tab.PRINTERS -> Column {
                         UpdateBanner(app.updater, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp))
+                        WidgetBanner(app.widgets, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp))
                         PrintersScreen(
                             accounts, snapshot, refreshing, pinned,
                             alertCount = alerts.count { it.visible(System.currentTimeMillis()) },
@@ -186,13 +191,15 @@ fun CompanionNav(
                             onAdd = { nav.navigate("add") },
                             onAlerts = { nav.navigate("alerts") },
                             onAccounts = { tabIndex = Tab.YOU.ordinal },
+                            onSignIn = { nav.navigate(editRoute(it)) },
                         )
                     }
                     Tab.JOBS -> {
                         val printers = snapshot?.printers.orEmpty()
                         val byId = accounts.associateBy { it.id }
                         JobsScreen(
-                            printers,
+                            connecting = snapshot == null && accounts.isNotEmpty(),
+                            printers = printers,
                             withHistory = printers.filter { p -> byId[p.accountId]?.let(::hasHistory) == true },
                             load = { app.printers.history(it) },
                             onOpen = ::openPrinterPage,
@@ -230,7 +237,10 @@ fun CompanionNav(
                 noCamera = when {
                     printer?.state == PrinterState.OFFLINE -> "The printer is offline"
                     account is LanPrinter -> "This printer has no camera the app can show"
-                    else -> "Live video from ${account?.kindLabel ?: "the cloud"} isn't available in this app. Add the printer on your network to watch it."
+                    // Only these makes' printers have a camera the app can show when added on the network.
+                    account is BambuAccount || account is CrealityAccount ->
+                        "Live video from ${account.kindLabel} isn't available in this app. Add the printer on your network to watch it."
+                    else -> "Live video from ${account?.kindLabel ?: "the cloud"} isn't available in this app."
                 },
                 files = if (printer != null && account != null && canBrowseFiles(account)) ({ app.printers.files(printer) }) else null,
                 printFile = { f -> printer?.let { app.printers.printFile(it, f) } ?: "The printer is gone" },
@@ -238,6 +248,13 @@ fun CompanionNav(
             )
             PrinterScreen(
                 p = printer,
+                missing = when {
+                    // The key is "accountId/deviceId".
+                    accounts.none { key != null && key.startsWith(it.id + "/") } -> "This printer is no longer on your accounts."
+                    snapshot == null -> "Connecting…"
+                    else -> snapshot?.problems?.values?.firstOrNull { key != null && key.startsWith(it.accountId + "/") }?.message
+                        ?: "This printer is no longer on your accounts."
+                },
                 controls = account?.let(::controlsFor).orEmpty(),
                 pinned = key != null && key in pinned,
                 extras = extras,
@@ -262,7 +279,11 @@ fun CompanionNav(
                     val s = send
                     when {
                         s == null || s.running -> nav.popBackStack()
-                        s.done -> { app.printers.clearSend(); app.printers.offerFile(null); nav.popBackStack() }
+                        s.done -> {
+                            app.printers.clearSend()
+                            // Another file picked during the send stays, to be sent next.
+                            if (pendingFile == null || pendingFile == s.job) { app.printers.offerFile(null); nav.popBackStack() }
+                        }
                         else -> app.printers.clearSend() // failed: back to the printer choice to retry
                     }
                 },
@@ -295,6 +316,8 @@ fun CompanionNav(
                 onImport = { incoming ->
                     mergeAccounts(app.accounts.accounts.value, incoming).forEach { app.accounts.add(it) }
                     app.printers.refreshAsync()
+                },
+                onDone = {
                     tabIndex = Tab.PRINTERS.ordinal
                     nav.popBackStack("home", inclusive = false)
                 },

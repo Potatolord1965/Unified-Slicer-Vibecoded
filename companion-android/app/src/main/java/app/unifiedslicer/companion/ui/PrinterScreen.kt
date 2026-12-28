@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -26,11 +28,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,6 +63,8 @@ class PrinterPageExtras(
 @Composable
 fun PrinterScreen(
     p: PrinterStatus?,
+    /** Shown instead of the page while [p] is null. */
+    missing: String,
     controls: Set<Control>,
     pinned: Boolean,
     extras: PrinterPageExtras,
@@ -88,7 +93,7 @@ fun PrinterScreen(
         }
         if (p == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("This printer is no longer on your accounts.", color = studio.muted)
+                Text(missing, Modifier.padding(horizontal = 32.dp), color = studio.muted, textAlign = TextAlign.Center)
             }
             return@Column
         }
@@ -101,9 +106,10 @@ fun PrinterScreen(
             if (extras.files != null) add(Section.FILES)
             if (extras.history != null) add(Section.HISTORY)
         }
-        var selected by rememberSaveable(p.key) { mutableIntStateOf(0) }
-        val section = sections.getOrElse(selected) { Section.OVERVIEW }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+        // By name: a section that comes or goes moves the others.
+        var selected by rememberSaveable(p.key) { mutableStateOf(Section.OVERVIEW.name) }
+        val section = sections.firstOrNull { it.name == selected } ?: Section.OVERVIEW
+        Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             Spacer(Modifier.height(8.dp))
             val camera = extras.camera
             if (camera != null) camera() else NoCamera(extras.noCamera, accent)
@@ -111,7 +117,7 @@ fun PrinterScreen(
             ControlRow(p, controls, commands)
             Spacer(Modifier.height(12.dp))
             if (sections.size > 1) {
-                PillTabs(sections.map { it.label }, sections.indexOf(section), { selected = it })
+                PillTabs(sections.map { it.label }, sections.indexOf(section), { selected = sections[it].name })
                 Spacer(Modifier.height(14.dp))
             }
             when (section) {
@@ -178,7 +184,7 @@ private fun TempTile(label: String, t: Temperature?, modifier: Modifier) {
             Text(t?.let { "${it.current.roundToInt()}°" } ?: "–", style = MaterialTheme.typography.titleMedium.merge(NumberStyle), maxLines = 1)
             // The target goes on its own line so a narrow tile never cuts it off.
             Text(
-                t?.target?.let { "Target ${it.roundToInt()}°" } ?: "Off",
+                if (t == null) "" else t.target?.let { "Target ${it.roundToInt()}°" } ?: "Off",
                 style = MaterialTheme.typography.bodySmall, color = LocalStudio.current.muted, maxLines = 1,
             )
         }

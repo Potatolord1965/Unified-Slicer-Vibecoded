@@ -62,6 +62,7 @@ class ElegooLanSource(override val account: LanPrinter, private val ctx: SourceC
             if (serial.isEmpty()) serial = fetchSerial()
             val l = link ?: createLink().also { link = it }
             if (!l.isConnected) {
+                status = null // from before the connection was lost
                 l.ensureConnected()
                 awaitCondition(8_000) { status != null }
             }

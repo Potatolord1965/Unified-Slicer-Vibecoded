@@ -57,7 +57,7 @@ class EigerSource(override val account: MarkforgedAccount, private val ctx: Sour
             brand = Brand.MARKFORGED,
             via = "Eiger",
             state = state,
-            stage = raw.takeIf { it.isNotEmpty() && state == PrinterState.FAILED },
+            stage = raw.takeIf { it.isNotEmpty() && (state == PrinterState.PAUSED || state == PrinterState.UNKNOWN || state == PrinterState.FAILED) },
             progress = job.int("progress")?.takeIf { printing },
             remainingSeconds = job.long("estimated_seconds_remaining")?.takeIf { state.active && it > 0 },
             layer = job.int("current_layer")?.takeIf { printing },

@@ -12,8 +12,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -22,7 +25,7 @@ import app.unifiedslicer.companion.update.UpdateInfo
 import app.unifiedslicer.companion.update.UpdateState
 import app.unifiedslicer.companion.update.Updater
 import app.unifiedslicer.companion.ui.theme.LocalStudio
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 private fun UpdateState.info(): UpdateInfo? = when (this) {
     is UpdateState.Available -> info
@@ -47,7 +50,6 @@ fun UpdateBanner(updater: Updater, modifier: Modifier = Modifier) {
 @Composable
 fun UpdateSection(updater: Updater, version: String) {
     val state by updater.state.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
     val studio = LocalStudio.current
     SectionLabel("App updates")
     Panel(Modifier.fillMaxWidth()) {
@@ -67,7 +69,7 @@ fun UpdateSection(updater: Updater, version: String) {
                 )
                 if (updater.enabled) {
                     OutlinedButton(
-                        onClick = { scope.launch { updater.check() } },
+                        onClick = { updater.checkNow() },
                         enabled = state !is UpdateState.Checking,
                         modifier = Modifier.padding(top = 10.dp),
                     ) { Text("Check now") }
@@ -82,18 +84,27 @@ fun UpdateSection(updater: Updater, version: String) {
 
 @Composable
 private fun UpdateBody(updater: Updater, state: UpdateState, info: UpdateInfo) {
-    val scope = rememberCoroutineScope()
     val studio = LocalStudio.current
+    // Android can drop its install question without an answer, e.g. when the app is left at that moment.
+    var stuck by remember { mutableStateOf(false) }
+    val installing = state is UpdateState.Installing
+    LaunchedEffect(installing) {
+        stuck = false
+        if (installing) {
+            delay(30_000)
+            stuck = true
+        }
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Update ${info.versionName} available", style = MaterialTheme.typography.titleSmall)
             Text(
                 when (state) {
                     is UpdateState.Downloading -> "Downloading… ${state.percent}%"
-                    is UpdateState.Installing -> "Installing. The app restarts when it's done."
+                    is UpdateState.Installing -> "Installing. The app closes; open it again when it's done."
                     is UpdateState.Ready -> "Downloaded and ready to install."
                     is UpdateState.Failed -> state.message
-                    else -> "Installing restarts the app."
+                    else -> "Installing closes the app for a moment."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = if (state is UpdateState.Failed) studio.bad else studio.muted,
@@ -101,9 +112,9 @@ private fun UpdateBody(updater: Updater, state: UpdateState, info: UpdateInfo) {
         }
         Spacer(Modifier.width(12.dp))
         Button(
-            onClick = { scope.launch { updater.install(info) } },
-            enabled = state !is UpdateState.Downloading && state !is UpdateState.Installing,
-        ) { Text(if (state is UpdateState.Failed) "Try again" else "Install") }
+            onClick = { updater.startInstall(info) },
+            enabled = state !is UpdateState.Downloading && (!installing || stuck),
+        ) { Text(if (state is UpdateState.Failed || stuck) "Try again" else "Install") }
     }
     if (state is UpdateState.Downloading) {
         Spacer(Modifier.height(10.dp))

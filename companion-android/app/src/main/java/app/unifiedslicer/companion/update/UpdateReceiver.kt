@@ -22,7 +22,7 @@ class UpdateReceiver : BroadcastReceiver() {
                 runCatching { context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                     .onFailure { app.updater.installFailed("open the app and tap Install again") }
             }
-            PackageInstaller.STATUS_SUCCESS -> Unit // Android restarts the app on the new version.
+            PackageInstaller.STATUS_SUCCESS -> Unit // This is the new version already.
             PackageInstaller.STATUS_FAILURE_ABORTED -> app.updater.installFailed(null) // cancelled: still ready
             else -> app.updater.installFailed(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
         }

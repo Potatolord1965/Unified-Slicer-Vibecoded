@@ -13,7 +13,6 @@ import app.unifiedslicer.companion.core.net.MqttLink
 import app.unifiedslicer.companion.core.net.bambuPrinterSocketFactory
 import app.unifiedslicer.companion.core.net.bareHost
 import app.unifiedslicer.companion.core.net.certificateProblem
-import app.unifiedslicer.companion.core.net.mergeJson
 import app.unifiedslicer.companion.core.net.obj
 import app.unifiedslicer.companion.core.net.parseJson
 import app.unifiedslicer.companion.core.source.PrinterSource
@@ -41,7 +40,7 @@ class BambuLanSource(override val account: LanPrinter) : PrinterSource, Controll
         val message = parseJson(payload)
         commands.onReport(message)
         message.obj("print")?.takeIf { it.str("command") != "gcode_line" }?.let { p ->
-            report = report?.let { mergeJson(it, p) } ?: p
+            report = BambuReport.merge(report, p)
             reportAt = System.currentTimeMillis()
         }
     }
@@ -49,6 +48,7 @@ class BambuLanSource(override val account: LanPrinter) : PrinterSource, Controll
     override suspend fun refresh(): List<PrinterStatus> {
         try {
             if (!link.isConnected) {
+                report = null // from before the connection was lost
                 link.ensureConnected()
                 awaitCondition(6_000) { report != null }
             }

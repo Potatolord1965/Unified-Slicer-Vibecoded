@@ -32,6 +32,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +49,7 @@ import app.unifiedslicer.companion.core.HubSnapshot
 import app.unifiedslicer.companion.core.model.Account
 import app.unifiedslicer.companion.core.model.PrinterState
 import app.unifiedslicer.companion.ui.theme.LocalStudio
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,6 +65,7 @@ fun PrintersScreen(
     onAdd: () -> Unit,
     onAlerts: () -> Unit,
     onAccounts: () -> Unit,
+    onSignIn: (Account) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -79,14 +86,23 @@ fun PrintersScreen(
         val problems = snapshot?.problems.orEmpty().values.toList()
         val stopped = printers.filter { it.state == PrinterState.PAUSED || it.state == PrinterState.FAILED }
         val muted = LocalStudio.current.muted
-        PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
+        // Only a refresh the user pulled shows the spinner, not the automatic ones. A pull that finds
+        // one running ends with that one; the delay leaves a pulled one time to start.
+        var pulled by remember { mutableStateOf(false) }
+        LaunchedEffect(pulled, refreshing) {
+            if (pulled && !refreshing) {
+                delay(500)
+                pulled = false
+            }
+        }
+        PullToRefreshBox(isRefreshing = pulled, onRefresh = { pulled = true; onRefresh() }, modifier = Modifier.fillMaxSize()) {
             LazyColumn(
                 Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item {
-                    val active = printers.count { it.state.active }
+                    val active = printers.count { it.state.active && it.state != PrinterState.PAUSED }
                     val online = printers.count { it.state != PrinterState.OFFLINE }
                     Text(
                         when {
@@ -106,12 +122,13 @@ fun PrintersScreen(
                     )
                 }
                 items(problems, key = { "problem-" + it.accountId }) { pr ->
-                    val name = accounts.firstOrNull { it.id == pr.accountId }?.let { "${it.kindLabel} (${it.label})" } ?: "Account"
+                    val account = accounts.firstOrNull { it.id == pr.accountId }
+                    val name = account?.let { "${it.kindLabel} (${it.label})" } ?: "Account"
                     Banner(
                         title = name,
                         text = if (pr.signInExpired) "Sign-in expired · Tap to sign in again" else pr.message,
                         warn = pr.signInExpired,
-                        onClick = onAccounts,
+                        onClick = if (pr.signInExpired && account != null) ({ onSignIn(account) }) else onAccounts,
                     )
                 }
                 items(printers, key = { it.key }) { p ->
