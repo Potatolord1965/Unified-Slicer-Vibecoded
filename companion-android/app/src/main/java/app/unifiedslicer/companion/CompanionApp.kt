@@ -11,8 +11,15 @@ import app.unifiedslicer.companion.data.StatusWorker
 import app.unifiedslicer.companion.data.TransitionNotifier
 import app.unifiedslicer.companion.update.UpdateWorker
 import app.unifiedslicer.companion.update.Updater
+import app.unifiedslicer.companion.widget.WidgetKeeper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 
 class CompanionApp : Application() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val http by lazy { defaultHttpClient() }
     lateinit var accounts: AccountStore private set
     lateinit var settings: Settings private set
@@ -20,6 +27,7 @@ class CompanionApp : Application() {
     lateinit var notifier: TransitionNotifier private set
     lateinit var printers: PrinterRepository private set
     lateinit var updater: Updater private set
+    lateinit var widgets: WidgetKeeper private set
 
     /** True while an activity is visible; the background check then leaves the work to the live view. */
     @Volatile var inForeground = false
@@ -32,13 +40,18 @@ class CompanionApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        widgets = WidgetKeeper(this)
         accounts = AccountStore(this)
         settings = Settings(this)
         alerts = AlertStore(this)
         notifier = TransitionNotifier(this, settings, alerts)
-        printers = PrinterRepository(http, accounts, notifier) { inForeground }
+        printers = PrinterRepository(http, accounts, notifier, { inForeground }, { inForeground && liveView.value })
         StatusWorker.schedule(this, settings.backgroundChecks.value)
         updater = Updater(this, http)
         if (updater.enabled) UpdateWorker.schedule(this)
+        scope.launch {
+            combine(settings.notifications, settings.liveProgress) { all, progress -> all && progress }
+                .collect { on -> if (!on) notifier.hideProgress() }
+        }
     }
 }

@@ -66,11 +66,8 @@ class BambuAuth(private val http: OkHttpClient) {
 
     suspend fun refresh(account: BambuAccount): BambuAccount {
         if (account.refreshToken.isEmpty()) throw AuthException("Bambu sign-in expired")
-        val reply = try {
-            post(account.region, "/v1/user-service/user/refreshtoken", buildJsonObject { put("refreshToken", account.refreshToken) })
-        } catch (e: HttpException) {
-            throw AuthException("Bambu sign-in expired")
-        }
+        // A refused token is an AuthException from post(); a busy or failing server says nothing about the token.
+        val reply = post(account.region, "/v1/user-service/user/refreshtoken", buildJsonObject { put("refreshToken", account.refreshToken) })
         val token = reply.str("accessToken") ?: throw AuthException("Bambu sign-in expired")
         return account.copy(accessToken = token, refreshToken = reply.str("refreshToken") ?: account.refreshToken)
     }
@@ -96,6 +93,7 @@ class BambuAuth(private val http: OkHttpClient) {
     } catch (e: HttpException) {
         // Bambu answers a wrong password with 400 and a JSON message.
         val msg = parseJson(e.body).str("error")
+        if (e.code == 429) throw IOException(msg ?: e.message, e)
         if (e.code in 400..499) throw AuthException(msg ?: "Bambu rejected the sign-in") else throw e
     }
 

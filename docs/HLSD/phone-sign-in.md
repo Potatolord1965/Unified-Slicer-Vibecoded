@@ -74,7 +74,9 @@ accounts over. A phone app that predates the answer ignores it and only receives
 
 The HTTP is plain because the payload is encrypted and authenticated with a key that never crosses
 the network; a wrong id or a tampered body fails on the phone. Nothing is logged except the port.
-The phone saves and sends accounts only after the person confirms. New accounts start ticked; one the
+The phone holds the offer, which it can fetch only once, in memory for as long as its screen is open, a
+rotation included. It saves and sends accounts only after the person confirms, and saves the
+computer's even when the answer can't be sent. New accounts start ticked; one the
 phone already has (same service and user) starts unticked, unless its sign-in ended, and when ticked
 keeps its entry and gets the new tokens.
 

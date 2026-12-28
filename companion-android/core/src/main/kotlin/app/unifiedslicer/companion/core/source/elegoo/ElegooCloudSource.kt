@@ -31,6 +31,8 @@ import app.unifiedslicer.companion.core.source.hasExtension
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
@@ -46,19 +48,22 @@ import kotlinx.serialization.json.put
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Elegoo Cloud (matrix.elegoo.com), as used by ElegooSlicer and Unified Slicer: bound printers
  * from device/list, last reported status from device/report-data/list.
  */
 class ElegooCloudSource(account: ElegooAccount, private val ctx: SourceContext) : PrinterSource, PrintCapable, Controllable {
-    override var account: ElegooAccount = account
+    @Volatile override var account: ElegooAccount = account
         private set
+    private val renewal = Mutex()
 
     override suspend fun refresh(): List<PrinterStatus> {
         val list = call("GET", "/api/v1/device-management-server/device/list")
         val devices = (list.el("data") as? kotlinx.serialization.json.JsonArray).orEmpty()
-        return coroutineScope {
+        val failures = ConcurrentHashMap<String, IOException>()
+        val statuses = coroutineScope {
             devices.mapNotNull { d ->
                 val serial = d.str("serialNo") ?: return@mapNotNull null
                 val model = d.str("pcode").orEmpty()
@@ -66,11 +71,27 @@ class ElegooCloudSource(account: ElegooAccount, private val ctx: SourceContext) 
                 val online = d.bool("online") ?: d.int("onlineStatus")?.let { it == 1 }
                 async {
                     if (online == false) return@async PrinterStatus(account.id, serial, name, model, Brand.ELEGOO, VIA, PrinterState.OFFLINE)
-                    val (report, updated) = report(serial)
+                    val (report, updated) = try {
+                        report(serial)
+                    } catch (e: AuthException) {
+                        throw e
+                    } catch (e: IOException) {
+                        failures[serial] = e
+                        return@async PrinterStatus(account.id, serial, name, model, Brand.ELEGOO, VIA, PrinterState.UNKNOWN)
+                    }
                     ElegooStatus.toStatus(account.id, serial, name, model, VIA, report, updated.takeIf { it > 0 } ?: System.currentTimeMillis())
                 }
             }.awaitAll()
         }
+        // No report at all because the network or the service is down: throw, so the last known printers stay.
+        if (statuses.count { it.state != PrinterState.OFFLINE } == failures.size) failures.values.firstOrNull(::isOutage)?.let { throw it }
+        return statuses
+    }
+
+    /** Whether [e] is the connection or the whole service failing, rather than an answer about one printer. */
+    private fun isOutage(e: IOException) = when (e) {
+        is HttpException -> e.code >= 500 || e.code == 429
+        else -> e.message?.startsWith("Elegoo API") != true
     }
 
     /** The cloud's last report as {group: {field: value}}, plus its newest update time. */
@@ -206,10 +227,11 @@ class ElegooCloudSource(account: ElegooAccount, private val ctx: SourceContext) 
 
     private suspend fun call(method: String, path: String, body: JsonElement? = null): JsonElement {
         ensureFreshToken()
+        val used = account.accessToken
         return try {
-            request(method, path, body, account.accessToken)
+            request(method, path, body, used)
         } catch (e: AuthException) {
-            renew()
+            renew(used)
             request(method, path, body, account.accessToken)
         }
     }
@@ -228,9 +250,16 @@ class ElegooCloudSource(account: ElegooAccount, private val ctx: SourceContext) 
     }
 
     private suspend fun ensureFreshToken() {
+        val account = account
         var exp = account.accessExpireMs
         if (exp in 1..9_999_999_999L) exp *= 1000 // seconds, not ms
-        if (exp > 1_000_000_000_000L && exp - 60_000 < System.currentTimeMillis() && account.refreshToken.isNotEmpty()) renew()
+        if (exp > 1_000_000_000_000L && exp - 60_000 < System.currentTimeMillis() && account.refreshToken.isNotEmpty()) renew(account.accessToken)
+    }
+
+    /** Renews the sign-in, unless another caller already replaced the [rejected] token meanwhile. */
+    private suspend fun renew(rejected: String) = renewal.withLock {
+        // Elegoo replaces the refresh token too: once asked, the new one must be saved.
+        if (account.accessToken == rejected) withContext(NonCancellable) { renew() }
     }
 
     private suspend fun renew() {
@@ -239,6 +268,7 @@ class ElegooCloudSource(account: ElegooAccount, private val ctx: SourceContext) 
         val d = try {
             request("POST", "/api/v1/account-center-server/account-auth/token/refresh", body, account.accessToken).el("data")
         } catch (e: HttpException) {
+            if (isOutage(e)) throw e // says nothing about the sign-in
             throw AuthException("Elegoo sign-in expired")
         } catch (e: IOException) {
             if (e is AuthException || e.message?.startsWith("Elegoo API") == true) throw AuthException("Elegoo sign-in expired")

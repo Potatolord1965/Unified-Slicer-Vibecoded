@@ -44,6 +44,8 @@ data class JobEntry(val printer: PrinterStatus, val job: PastPrint)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun JobsScreen(
+    /** The printers are not known yet. */
+    connecting: Boolean,
     printers: List<PrinterStatus>,
     /** Printers with a readable history. */
     withHistory: List<PrinterStatus>,
@@ -55,8 +57,9 @@ fun JobsScreen(
     var entries by remember { mutableStateOf<List<JobEntry>?>(null) }
     var failed by remember { mutableStateOf<List<String>>(emptyList()) }
     val keys = withHistory.map { it.key }
-    LaunchedEffect(attempt, keys) {
+    LaunchedEffect(attempt, keys, connecting) {
         loading = true
+        if (connecting) return@LaunchedEffect
         val results = coroutineScope {
             withHistory.map { p ->
                 async {
@@ -79,7 +82,7 @@ fun JobsScreen(
     val active = homeOrder(printers, emptyList()).filter { it.state.active }
     Column(Modifier.fillMaxSize()) {
         Text("Jobs", Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.headlineMedium)
-        PullToRefreshBox(isRefreshing = loading && entries != null, onRefresh = { attempt++ }, modifier = Modifier.fillMaxSize()) {
+        PullToRefreshBox(isRefreshing = loading && (entries != null || attempt > 0), onRefresh = { attempt++ }, modifier = Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (active.isNotEmpty()) {
                     item { SectionLabel("Printing now") }
@@ -88,13 +91,14 @@ fun JobsScreen(
                 item { SectionLabel("History") }
                 val list = entries
                 when {
-                    withHistory.isEmpty() -> item {
+                    !connecting && withHistory.isEmpty() -> item {
                         Text("None of your printers keeps a history this app can read. Bambu Lab accounts and Klipper printers do.",
                             style = MaterialTheme.typography.bodyMedium, color = muted)
                     }
                     list == null -> item {
                         Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp)) }
                     }
+                    list.isEmpty() && failed.size >= withHistory.size -> {} // the line below says so
                     list.isEmpty() -> item { Text("No past prints yet.", style = MaterialTheme.typography.bodyMedium, color = muted) }
                     else -> item {
                         Panel(Modifier.fillMaxWidth()) {

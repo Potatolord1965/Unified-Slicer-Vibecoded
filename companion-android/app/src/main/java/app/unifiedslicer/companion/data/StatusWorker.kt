@@ -17,7 +17,8 @@ import java.util.concurrent.TimeUnit
 class StatusWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext as CompanionApp
-        if (app.accounts.accounts.value.isEmpty()) return Result.success()
+        // Without accounts the check only clears the widget, but not when they just can't be read now.
+        if (app.accounts.accounts.value.isEmpty() && app.accounts.unreadable) return Result.success()
         // While the app is open its live view already watches.
         if (app.inForeground) {
             app.printers.refresh()
@@ -36,7 +37,7 @@ class StatusWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             val request = OneTimeWorkRequestBuilder<StatusWorker>()
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(NOW, ExistingWorkPolicy.REPLACE, request)
+            WorkManager.getInstance(context).enqueueUniqueWork(NOW, ExistingWorkPolicy.KEEP, request)
         }
 
         fun schedule(context: Context, enabled: Boolean) {

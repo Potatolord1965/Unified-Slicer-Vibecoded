@@ -47,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
@@ -78,6 +79,7 @@ import app.unifiedslicer.companion.core.source.SpeedLevel
 import app.unifiedslicer.companion.ui.theme.LocalStudio
 import app.unifiedslicer.companion.ui.theme.NumberStyle
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -89,17 +91,20 @@ class CommandRunner(private val scope: CoroutineScope, private val send: suspend
     var error by mutableStateOf<String?>(null)
         private set
 
-    fun run(command: PrinterCommand) {
-        if (busy) return
+    /** Returns whether [command] was sent on; [onRefused] is called when it then fails. */
+    fun run(command: PrinterCommand, onRefused: () -> Unit = {}): Boolean {
+        if (busy) return false
         busy = true
         error = null
         scope.launch {
             try {
                 error = send(command)
+                if (error != null) onRefused()
             } finally {
                 busy = false
             }
         }
+        return true
     }
 }
 
@@ -204,10 +209,10 @@ fun TemperatureCards(p: PrinterStatus, controls: Set<Control>, commands: Command
     val online = p.state != PrinterState.OFFLINE
     if (p.nozzle != null || Control.NOZZLE_TEMP in controls) TempCard(
         "Nozzle", p.nozzle, 320, NOZZLE_PRESETS, enabled = Control.NOZZLE_TEMP in controls && online && !commands.busy,
-    ) { commands.run(PrinterCommand.SetNozzle(it)) }
+    ) { celsius, onRefused -> commands.run(PrinterCommand.SetNozzle(celsius), onRefused) }
     if (p.bed != null || Control.BED_TEMP in controls) TempCard(
         "Bed", p.bed, 120, BED_PRESETS, enabled = Control.BED_TEMP in controls && online && !commands.busy,
-    ) { commands.run(PrinterCommand.SetBed(it)) }
+    ) { celsius, onRefused -> commands.run(PrinterCommand.SetBed(celsius), onRefused) }
     p.chamber?.let { c ->
         Panel(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -218,10 +223,34 @@ fun TemperatureCards(p: PrinterStatus, controls: Set<Control>, commands: Command
     }
 }
 
+/** How long a target just set is shown while the printer still reports the old one. */
+private const val PENDING_TARGET_MS = 15_000L
+
 @Composable
-private fun TempCard(label: String, t: Temperature?, max: Int, presets: List<Preset>, enabled: Boolean, onSet: (Int) -> Unit) {
+private fun TempCard(
+    label: String,
+    t: Temperature?,
+    max: Int,
+    presets: List<Preset>,
+    enabled: Boolean,
+    /** Sends a target and returns whether it was sent; the second argument is called if it is refused. */
+    send: (Int, () -> Unit) -> Boolean,
+) {
     val studio = LocalStudio.current
-    val target = t?.target?.roundToInt() ?: 0
+    val reported = t?.target?.roundToInt() ?: 0
+    // The target just sent, until the printer reports it: the next tap goes on from there.
+    var pending by remember(reported) { mutableStateOf<Int?>(null) }
+    val target = pending ?: reported
+    // [enabled] comes back when the command is through, so the time counts from then.
+    LaunchedEffect(pending, enabled) {
+        if (pending != null) {
+            delay(PENDING_TARGET_MS)
+            pending = null
+        }
+    }
+    fun onSet(celsius: Int) {
+        if (send(celsius) { pending = null }) pending = celsius
+    }
     var text by remember(target) { mutableStateOf(target.toString()) }
     val focus = LocalFocusManager.current
     fun commit() {

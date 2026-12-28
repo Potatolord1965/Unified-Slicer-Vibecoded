@@ -21,6 +21,7 @@ import app.unifiedslicer.companion.core.source.markforged.EigerSource
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 import java.io.Closeable
+import java.io.IOException
 
 /**
  * Reads the printers behind one [Account]. Sources may keep connections open between refreshes
@@ -34,6 +35,12 @@ interface PrinterSource : Closeable {
 
     override fun close() {}
 }
+
+/**
+ * A refresh that got the account's printers but not their live status. [printers] is what is still
+ * known, for when there is no earlier result to keep showing.
+ */
+class PartialRefreshException(val printers: List<PrinterStatus>, cause: IOException) : IOException(cause.message, cause)
 
 /**
  * What sources share: the HTTP client, and a callback for sources that renew their tokens, so

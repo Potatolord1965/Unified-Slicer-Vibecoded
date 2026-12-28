@@ -51,6 +51,15 @@ object SlicedFor {
         }
     }
 
+    /** Whether the 3MF [file] holds sliced G-code rather than only a project; false when it can't be read. */
+    fun isSliced3mf(file: File): Boolean = runCatching {
+        ZipFile(file).use { zip ->
+            zip.entries().asSequence().any {
+                it.name.startsWith("Metadata/", ignoreCase = true) && it.name.endsWith(".gcode", ignoreCase = true)
+            }
+        }
+    }.getOrDefault(false)
+
     fun modelInGcodeText(text: String): String? = GCODE_KEY.find(text)?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
 
     /** Brands whose printers only run files sliced for them; a Klipper or OctoPrint printer can be any make. */

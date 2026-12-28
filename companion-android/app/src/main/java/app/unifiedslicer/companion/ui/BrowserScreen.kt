@@ -110,10 +110,12 @@ fun BrowserScreen(site: ModelSite, http: OkHttpClient, onBack: () -> Unit, onFil
 
     fun finished(file: File) {
         download = null
-        if (PrintFiles.isPrinterReady(file.name)) onFile(PrintJob(file, file.name))
-        else {
-            file.delete()
-            scope.launch { snackbar.showSnackbar("${file.name} is a model, not a sliced file. Slice it in Unified Slicer on your computer, or pick a print profile here.") }
+        scope.launch {
+            if (withContext(Dispatchers.IO) { PrintFiles.isPrinterReady(file) }) onFile(PrintJob(file, file.name))
+            else {
+                file.delete()
+                snackbar.showSnackbar("${file.name} is a model, not a sliced file. Slice it in Unified Slicer on your computer, or pick a print profile here.")
+            }
         }
     }
 

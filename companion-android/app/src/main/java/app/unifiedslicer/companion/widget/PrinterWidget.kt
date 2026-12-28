@@ -6,14 +6,17 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.text.format.DateUtils
 import android.view.View
 import android.widget.RemoteViews
 import app.unifiedslicer.companion.CompanionApp
 import app.unifiedslicer.companion.MainActivity
 import app.unifiedslicer.companion.R
 import app.unifiedslicer.companion.core.HubSnapshot
+import app.unifiedslicer.companion.core.ShownPrinter
 import app.unifiedslicer.companion.core.model.PrinterState
 import app.unifiedslicer.companion.core.model.PrinterStatus
+import app.unifiedslicer.companion.core.nextShown
 import app.unifiedslicer.companion.data.RefreshReceiver
 import app.unifiedslicer.companion.data.StatusWorker
 import app.unifiedslicer.companion.ui.homeOrder
@@ -22,6 +25,10 @@ import app.unifiedslicer.companion.ui.homeOrder
  * Home-screen widget: one printer's progress, when it was last checked, and a refresh button.
  * It shows the first pinned printer, else the print that finishes soonest. It is redrawn after
  * every check, so it is as fresh as the background checks (every 15 minutes) or the open app.
+ *
+ * Android throws away what a widget shows when its app is updated and asks for it again, in a new
+ * process that has not checked any printer yet. So the last printer shown is saved and drawn
+ * until that check is done. (Renaming this class would remove the widgets people have placed.)
  */
 class PrinterWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -31,13 +38,21 @@ class PrinterWidget : AppWidgetProvider() {
         if (snapshot == null) StatusWorker.checkNow(context)
     }
 
+    override fun onDeleted(context: Context, ids: IntArray) = (context.applicationContext as CompanionApp).widgets.check()
+
     companion object {
         fun update(context: Context, snapshot: HubSnapshot?, pinned: List<String>) {
+            val prefs = context.getSharedPreferences("widget", Context.MODE_PRIVATE)
+            val last = ShownPrinter.fromJson(prefs.getString("shown", null))
+            val shown = if (snapshot == null) last else nextShown(last, snapshot, homeOrder(snapshot.printers, pinned).firstOrNull(), pinned)
+            if (shown != last) prefs.edit().putString("shown", shown?.toJson()).apply()
+
+            (context.applicationContext as CompanionApp).widgets.check()
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, PrinterWidget::class.java))
             if (ids.isEmpty()) return
             val v = RemoteViews(context.packageName, R.layout.widget_printer)
-            val p = snapshot?.printers?.let { homeOrder(it, pinned).firstOrNull() }
+            val p = shown?.printer
             if (p == null) {
                 v.setTextViewText(R.id.widget_name, context.getString(R.string.app_name))
                 v.setTextViewText(R.id.widget_status, if (snapshot == null) "Checking…" else "No printers yet")
@@ -46,8 +61,7 @@ class PrinterWidget : AppWidgetProvider() {
             } else {
                 show(v, p)
             }
-            val updated = snapshot?.let { "Updated " + android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(it.at)) }.orEmpty()
-            v.setTextViewText(R.id.widget_updated, updated)
+            v.setTextViewText(R.id.widget_updated, (shown?.at ?: snapshot?.at)?.let { "Updated " + formatTime(context, it) }.orEmpty())
             val open = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             p?.let { open.putExtra(MainActivity.EXTRA_PRINTER, it.key) }
             v.setOnClickPendingIntent(
@@ -59,6 +73,12 @@ class PrinterWidget : AppWidgetProvider() {
                 PendingIntent.getBroadcast(context, 1, Intent(context, RefreshReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
             )
             manager.updateAppWidget(ids, v)
+        }
+
+        /** The time, with the date when it wasn't today. */
+        private fun formatTime(context: Context, at: Long): String {
+            val date = if (DateUtils.isToday(at)) 0 else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH
+            return DateUtils.formatDateTime(context, at, DateUtils.FORMAT_SHOW_TIME or date)
         }
 
         private fun show(v: RemoteViews, p: PrinterStatus) {

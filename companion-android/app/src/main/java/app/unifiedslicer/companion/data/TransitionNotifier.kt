@@ -55,14 +55,16 @@ class TransitionNotifier(private val context: Context, private val settings: Set
         val edit = prefs.edit()
         for (p in snapshot.printers) {
             val oldAlert = prefs.getString(ALERT_PREFIX + p.key, null)
-            if (p.alert != oldAlert) {
+            val unread = p.state == PrinterState.OFFLINE || p.state == PrinterState.UNKNOWN
+            // A printer that can't be read has no alert to report; forgetting the old one would announce it again.
+            if (p.alert != oldAlert && !(unread && p.alert == null)) {
                 if (p.alert != null) edit.putString(ALERT_PREFIX + p.key, p.alert) else edit.remove(ALERT_PREFIX + p.key)
                 // Only a new error is announced; one already showing at the first check is not.
                 if (p.alert != null && prefs.contains(STATE_PREFIX + p.key)) announce(p, AlertKind.ERROR, "Printer reported a problem", p.alert)
             }
             val old = prefs.getString(STATE_PREFIX + p.key, null)?.let { runCatching { PrinterState.valueOf(it) }.getOrNull() }
             // A printer that drops off-line keeps its last real state, so coming back does not re-notify.
-            if (p.state == PrinterState.OFFLINE || p.state == PrinterState.UNKNOWN) continue
+            if (unread) continue
             edit.putString(STATE_PREFIX + p.key, p.state.name)
             if (old != null && old != p.state) transition(old, p)?.let { (kind, title) -> announce(p, kind, title, null) }
         }
@@ -103,13 +105,25 @@ class TransitionNotifier(private val context: Context, private val settings: Set
      */
     private fun progress(snapshot: HubSnapshot) {
         val nm = NotificationManagerCompat.from(context)
-        val wanted = if (canNotify() && settings.liveProgress.value) snapshot.printers.filter { it.state == PrinterState.PRINTING || it.state == PrinterState.PAUSED } else emptyList()
+        val on = canNotify() && settings.liveProgress.value
+        // An account this check couldn't read only has old status: its notifications stay as they
+        // are, with their old time, until they time out.
+        val wanted = if (on) snapshot.printers.filter { (it.state == PrinterState.PRINTING || it.state == PrinterState.PAUSED) && it.accountId !in snapshot.problems } else emptyList()
         val updated = android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(snapshot.at))
         wanted.forEach { p -> nm.notify(TAG_PROGRESS, p.key.hashCode(), progressNotification(p, updated)) }
         val shown = prefs.getStringSet(SHOWN_PROGRESS, emptySet()).orEmpty()
-        val keys = wanted.map { it.key }.toSet()
+        val keep = if (on) shown.filter { key -> snapshot.problems.keys.any { key.startsWith("$it/") } } else emptyList()
+        val keys = wanted.map { it.key }.toSet() + keep
         (shown - keys).forEach { nm.cancel(TAG_PROGRESS, it.hashCode()) }
         prefs.edit().putStringSet(SHOWN_PROGRESS, keys).apply()
+    }
+
+    /** Removes the progress notifications right away, when they are switched off. */
+    @Synchronized
+    fun hideProgress() {
+        val nm = NotificationManagerCompat.from(context)
+        prefs.getStringSet(SHOWN_PROGRESS, emptySet()).orEmpty().forEach { nm.cancel(TAG_PROGRESS, it.hashCode()) }
+        prefs.edit().remove(SHOWN_PROGRESS).apply()
     }
 
     private fun progressNotification(p: PrinterStatus, updated: String): Notification {

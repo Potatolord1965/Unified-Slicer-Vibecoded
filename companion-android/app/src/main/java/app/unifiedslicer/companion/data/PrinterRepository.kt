@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,6 +36,8 @@ class PrinterRepository(
     private val notifier: TransitionNotifier,
     /** True while a screen is open: connections are only kept open then. */
     private val inForeground: () -> Boolean,
+    /** True while a screen with live printer status is open; see CompanionApp.liveView. */
+    private val isLive: () -> Boolean,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val hub = PrinterHub(SourceContext(http, { store.update(it) }, AgoraRtm))
@@ -48,11 +51,15 @@ class PrinterRepository(
 
     init {
         scope.launch {
-            store.accounts.collect {
-                hub.setAccounts(it)
+            var ids: List<String>? = null
+            store.accounts.collect { accounts ->
+                hub.setAccounts(accounts)
+                val changed = accounts.map { it.id } != ids
+                ids = accounts.map { it.id }
                 // Started by the background check, the app has no screen to connect for; the
-                // activity refreshes as soon as one opens.
-                if (inForeground()) refresh()
+                // activity refreshes as soon as one opens. An added or removed account has to
+                // show, so that waits for a running refresh; a renewed sign-in does not.
+                if (inForeground()) { if (changed) running.withLock { refreshLocked() } else refresh() }
             }
         }
     }
@@ -61,13 +68,20 @@ class PrinterRepository(
     suspend fun refresh() {
         if (!running.tryLock()) return
         try {
+            refreshLocked()
+        } finally {
+            running.unlock()
+        }
+    }
+
+    private suspend fun refreshLocked() {
+        try {
             _refreshing.value = true
             val snap = hub.refresh()
             _snapshot.value = snap
             notifier.process(snap)
         } finally {
             _refreshing.value = false
-            running.unlock()
         }
     }
 
@@ -78,12 +92,16 @@ class PrinterRepository(
      */
     suspend fun checkInBackground(timeoutMs: Long) {
         hub.setAccounts(store.accounts.value)
-        running.withLock {
-            val snap = hub.refresh(timeoutMs)
-            _snapshot.value = snap
-            notifier.process(snap)
+        try {
+            running.withLock {
+                val snap = hub.refresh(timeoutMs)
+                _snapshot.value = snap
+                notifier.process(snap)
+            }
+        } finally {
+            // Also when the check was cancelled: nothing else would close them.
+            withContext(NonCancellable) { if (!inForeground()) dropConnections() }
         }
-        if (!inForeground()) hub.disconnect()
     }
 
     private val _pendingFile = MutableStateFlow<PrintJob?>(null)
@@ -103,7 +121,7 @@ class PrinterRepository(
     /** Sends in the app's scope, so leaving the screen does not abort an upload. */
     fun startSend(printer: PrinterStatus, job: PrintJob) {
         if (_send.value?.running == true) return
-        _send.value = SendState(printer.name, job.name, 0, "Starting…")
+        _send.value = SendState(printer.name, job.name, 0, "Starting…", job = job)
         sendJob = scope.launch {
             try {
                 hub.print(printer.accountId, printer.deviceId, job) { pct, status ->
@@ -115,6 +133,8 @@ class PrinterRepository(
                 _send.update { it?.copy(running = false, error = "Cancelled") }
             } catch (e: Exception) {
                 _send.update { it?.copy(running = false, error = e.message ?: e.javaClass.simpleName) }
+            } finally {
+                if (!isLive()) disconnect()
             }
         }
     }
@@ -158,7 +178,10 @@ class PrinterRepository(
 
     fun refreshAsync() { scope.launch { refresh() } }
 
-    fun disconnect() { scope.launch { hub.disconnect() } }
+    /** Drops the open connections, unless a send is using one; the send then does it when it ends. */
+    fun disconnect() { scope.launch { dropConnections() } }
+
+    private suspend fun dropConnections() { if (_send.value?.running != true) hub.disconnect() }
 }
 
 data class SendState(
@@ -166,6 +189,8 @@ data class SendState(
     val file: String,
     val percent: Int,
     val status: String,
+    /** The file being sent; another one may be picked meanwhile. */
+    val job: PrintJob,
     val running: Boolean = true,
     val done: Boolean = false,
     val error: String? = null,

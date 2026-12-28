@@ -3,6 +3,7 @@ package app.unifiedslicer.companion.data
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import app.unifiedslicer.companion.core.model.SlicedFor
 import app.unifiedslicer.companion.core.source.PrintJob
 import java.io.File
 
@@ -36,6 +37,8 @@ object PrintFiles {
         return PrintJob(file, file.name)
     }
 
-    /** Sliced files a printer can run as they are. */
-    fun isPrinterReady(name: String) = listOf(".gcode", ".gco", ".g", ".bgcode", ".3mf", ".goo", ".ctb").any { name.endsWith(it, ignoreCase = true) }
+    /** Sliced files a printer can run as they are. Looks inside a 3MF, so call it off the main thread. */
+    fun isPrinterReady(file: File): Boolean =
+        if (file.name.endsWith(".3mf", ignoreCase = true)) SlicedFor.isSliced3mf(file)
+        else listOf(".gcode", ".gco", ".g", ".bgcode", ".goo", ".ctb").any { file.name.endsWith(it, ignoreCase = true) }
 }

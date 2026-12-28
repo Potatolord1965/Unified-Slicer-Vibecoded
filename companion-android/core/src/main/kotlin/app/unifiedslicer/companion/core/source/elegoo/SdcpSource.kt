@@ -66,6 +66,7 @@ class SdcpSource(override val account: LanPrinter, private val ctx: SourceContex
             open = false
         }
         if (!open) {
+            status = null // from before the connection was lost
             connect()
             awaitCondition(8_000) { open && status != null }
             if (!open) return listOf(offline())

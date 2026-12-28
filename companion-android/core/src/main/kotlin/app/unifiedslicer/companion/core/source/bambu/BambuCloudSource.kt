@@ -15,23 +15,35 @@ import app.unifiedslicer.companion.core.net.MqttLink
 import app.unifiedslicer.companion.core.net.arr
 import app.unifiedslicer.companion.core.net.bool
 import app.unifiedslicer.companion.core.net.fetchJson
-import app.unifiedslicer.companion.core.net.mergeJson
 import app.unifiedslicer.companion.core.net.obj
 import app.unifiedslicer.companion.core.net.parseJson
 import app.unifiedslicer.companion.core.net.str
+import app.unifiedslicer.companion.core.source.PartialRefreshException
 import app.unifiedslicer.companion.core.source.PrinterSource
 import app.unifiedslicer.companion.core.source.SourceContext
 import app.unifiedslicer.companion.core.source.awaitCondition
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import okhttp3.Request
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Bambu Cloud: the account's bound printers from the REST API, live status from Bambu's MQTT
  * broker (user "u_<uid>", password = access token, topic device/<serial>/report).
  */
-class BambuCloudSource(account: BambuAccount, private val ctx: SourceContext) : PrinterSource, Controllable, HistoryCapable {
-    override var account: BambuAccount = account
+class BambuCloudSource(
+    account: BambuAccount,
+    private val ctx: SourceContext,
+    private val broker: String = "ssl://${BambuAuth.mqttHost(account.region)}:8883",
+) : PrinterSource, Controllable, HistoryCapable {
+    @Volatile override var account: BambuAccount = account
         private set
 
     private data class Device(val id: String, val name: String, val model: String, val online: Boolean)
@@ -41,15 +53,26 @@ class BambuCloudSource(account: BambuAccount, private val ctx: SourceContext) : 
     private var link: MqttLink? = null
     private var linkSerials: Set<String> = emptySet()
     private val commands = BambuCommands()
+    private val renewal = Mutex()
     private val reports = ConcurrentHashMap<String, Pair<JsonObject, Long>>()
 
     override suspend fun refresh(): List<PrinterStatus> {
         if (System.currentTimeMillis() - devicesAt > DEVICE_LIST_TTL_MS) {
-            devices = withRenewal { fetchDevices() }
-            devicesAt = System.currentTimeMillis()
+            loadDevices()
         }
-        withRenewal { connectLink() }
-        return devices.map { d ->
+        try {
+            withRenewal { connectLink() }
+        } catch (e: AuthException) {
+            throw e
+        } catch (e: IOException) {
+            // The reports are from before the connection was lost, so not live: leave them out.
+            throw PartialRefreshException(statuses(emptyMap()), e)
+        }
+        return statuses(reports)
+    }
+
+    private fun statuses(reports: Map<String, Pair<JsonObject, Long>>): List<PrinterStatus> =
+        devices.map { d ->
             val report = reports[d.id]
             when {
                 !d.online -> PrinterStatus(account.id, d.id, d.name, d.model, Brand.BAMBU, VIA, PrinterState.OFFLINE)
@@ -63,6 +86,16 @@ class BambuCloudSource(account: BambuAccount, private val ctx: SourceContext) : 
                 )
             }
         }
+
+    private suspend fun loadDevices() {
+        val offline = devices.filter { !it.online }.map { it.id }.toSet()
+        devices = withRenewal { fetchDevices() }
+        devicesAt = System.currentTimeMillis()
+        // Back online: its last report is from before it went off. Ask for a new one.
+        devices.filter { it.online && it.id in offline }.forEach { d ->
+            reports.remove(d.id)
+            link?.publish("device/${d.id}/request", PUSH_ALL)
+        }
     }
 
     private suspend fun connectLink() {
@@ -71,7 +104,7 @@ class BambuCloudSource(account: BambuAccount, private val ctx: SourceContext) : 
             link?.close()
             linkSerials = serials
             link = if (serials.isEmpty()) null else MqttLink(
-                uri = "ssl://${BambuAuth.mqttHost(account.region)}:8883",
+                uri = broker,
                 username = "u_${account.uid}",
                 password = account.accessToken,
                 topics = serials.map { "device/$it/report" },
@@ -94,8 +127,7 @@ class BambuCloudSource(account: BambuAccount, private val ctx: SourceContext) : 
         commands.onReport(message)
         val print = message.obj("print") ?: return
         if (print.str("command") == "gcode_line") return // only an answer to one of our commands
-        val merged = reports[serial]?.first?.let { mergeJson(it, print) } ?: print
-        reports[serial] = merged to System.currentTimeMillis()
+        reports[serial] = BambuReport.merge(reports[serial]?.first, print) to System.currentTimeMillis()
     }
 
     private suspend fun fetchDevices(): List<Device> {
@@ -103,7 +135,13 @@ class BambuCloudSource(account: BambuAccount, private val ctx: SourceContext) : 
             Request.Builder().url(BambuAuth.apiBase(account.region) + "/v1/iot-service/api/user/bind")
                 .header("Authorization", "Bearer ${account.accessToken}").build()
         )
-        return reply.arr("devices").orEmpty().mapNotNull { d ->
+        // As in the desktop app, a reply without the list is not an account without printers.
+        val list: List<JsonElement> = when (val l = (reply as? JsonObject)?.get("devices")) {
+            is JsonArray -> l
+            JsonNull -> emptyList()
+            else -> throw IOException("Unexpected reply from Bambu's cloud")
+        }
+        return list.mapNotNull { d ->
             val id = d.str("dev_id") ?: return@mapNotNull null
             Device(
                 id = id,
@@ -115,18 +153,31 @@ class BambuCloudSource(account: BambuAccount, private val ctx: SourceContext) : 
     }
 
     /** Runs [block]; on a rejected token renews it once and retries. */
-    private suspend fun <T> withRenewal(block: suspend () -> T): T = try {
-        block()
-    } catch (e: AuthException) {
-        account = BambuAuth(ctx.http).refresh(account)
-        ctx.onAccountUpdated(account)
-        link?.close(); link = null
-        block()
+    private suspend fun <T> withRenewal(block: suspend () -> T): T {
+        val used = account.accessToken
+        return try {
+            block()
+        } catch (e: AuthException) {
+            renew(used)
+            block()
+        }
+    }
+
+    /** Renews the sign-in, unless another caller already replaced the [rejected] token meanwhile. */
+    private suspend fun renew(rejected: String) = renewal.withLock {
+        if (account.accessToken != rejected) return@withLock
+        // Bambu may replace the refresh token too: once asked, the new one must be saved.
+        withContext(NonCancellable) {
+            account = BambuAuth(ctx.http).refresh(account)
+            ctx.onAccountUpdated(account)
+            link?.close(); link = null
+        }
     }
 
     override suspend fun control(deviceId: String, command: PrinterCommand) {
+        if (devices.isEmpty()) loadDevices() // right after the connections were dropped
         withRenewal { connectLink() }
-        commands.send(link ?: throw java.io.IOException("Not connected to Bambu's cloud"), deviceId, command)
+        commands.send(link ?: throw IOException("Not connected to Bambu's cloud"), deviceId, command)
     }
 
     /** Bambu's cloud task list, as Bambu Handy's history. */

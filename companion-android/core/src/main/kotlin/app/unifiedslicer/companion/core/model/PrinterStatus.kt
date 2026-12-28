@@ -23,9 +23,11 @@ enum class PrinterState(val label: String, val active: Boolean) {
     val ready: Boolean get() = this == IDLE || this == FINISHED || this == FAILED
 }
 
+@Serializable
 data class Temperature(val current: Double, val target: Double? = null)
 
 /** One printer's last known state, as shown in the app. */
+@Serializable
 data class PrinterStatus(
     val accountId: String,
     val deviceId: String,
@@ -62,6 +64,7 @@ data class PrinterStatus(
  * One filament slot. [label] is what the maker's app shows ("A1", "Ext"), [color] is "#RRGGBB"
  * or null when unknown, [remainPercent] is null when the printer does not measure it.
  */
+@Serializable
 data class FilamentSlot(
     val label: String,
     val type: String,
