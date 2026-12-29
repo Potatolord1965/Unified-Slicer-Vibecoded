@@ -73,6 +73,7 @@ TEST_CASE("A file's SHA-256 is what sha256sum prints", "[UpdateSignature]")
     }
     // The 4-byte package CHECKSUM names.
     CHECK(UpdateSignature::sha256_of_file(file.string()) == "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08");
+    CHECK(UpdateSignature::sha256("test") == "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08");
     boost::filesystem::remove(file);
     CHECK(UpdateSignature::sha256_of_file(file.string()).empty());
 }

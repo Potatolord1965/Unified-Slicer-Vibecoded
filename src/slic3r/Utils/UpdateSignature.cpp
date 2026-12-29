@@ -43,6 +43,17 @@ std::string base64_decode(const std::string& text)
     return out;
 }
 
+std::string to_hex(const unsigned char* digest, unsigned int len)
+{
+    static const char* hex = "0123456789abcdef";
+    std::string        out;
+    for (unsigned int i = 0; i < len; ++i) {
+        out.push_back(hex[digest[i] >> 4]);
+        out.push_back(hex[digest[i] & 0xf]);
+    }
+    return out;
+}
+
 } // namespace
 
 bool verify(const std::string& message, const std::string& signature_base64, const std::string& public_key_base64)
@@ -82,6 +93,15 @@ bool parse_checksum(const std::string& body, std::string& digest, std::string& f
     return true;
 }
 
+std::string sha256(const std::string& data)
+{
+    unsigned char digest[EVP_MAX_MD_SIZE];
+    unsigned int  len = 0;
+    if (EVP_Digest(data.data(), data.size(), digest, &len, EVP_sha256(), nullptr) != 1)
+        return {};
+    return to_hex(digest, len);
+}
+
 std::string sha256_of_file(const std::string& path)
 {
     boost::nowide::ifstream in(path, std::ios::binary);
@@ -100,13 +120,7 @@ std::string sha256_of_file(const std::string& path)
     unsigned int  len = 0;
     if (EVP_DigestFinal_ex(ctx.get(), digest, &len) != 1)
         return {};
-    static const char* hex = "0123456789abcdef";
-    std::string        out;
-    for (unsigned int i = 0; i < len; ++i) {
-        out.push_back(hex[digest[i] >> 4]);
-        out.push_back(hex[digest[i] & 0xf]);
-    }
-    return out;
+    return to_hex(digest, len);
 }
 
 }} // namespace Slic3r::UpdateSignature

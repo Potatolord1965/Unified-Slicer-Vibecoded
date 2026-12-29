@@ -3,7 +3,8 @@ name: Release Unified Slicer
 # Publishes the Windows and macOS builds of a "Build all" run as a GitHub release
 # named after UNIFIED_VERSION in version.inc. The asset names are what the in-app
 # updater looks for (UnifiedSlicer-<version>-win64.zip, its .sha256 and the
-# .sha256.sig signature), so keep them in step with UnifiedUpdater.cpp.
+# .sha256.sig signature), so keep them in step with UnifiedUpdater.cpp. The .files list
+# and its .files.sig let the updater download only the files that changed.
 #
 # The updater only installs a package whose .sha256 is signed with the Ed25519 key
 # in the UPDATE_SIGNING_KEY secret (PEM); its public half is RELEASE_PUBLIC_KEY in
@@ -57,6 +58,12 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       REPO: ${{ github.repository }}
     steps:
+      - name: Checkout the release scripts
+        uses: actions/checkout@v7
+        with:
+          path: source
+          sparse-checkout: scripts
+
       - name: Pick the build run
         env:
           RUN_ID_INPUT: ${{ inputs.run_id }}
@@ -132,6 +139,7 @@ jobs:
           mv "$portable" "Unified Slicer"
           zip -qr9 "dist/UnifiedSlicer-$VER-win64.zip" "Unified Slicer"
           (cd dist && sha256sum "UnifiedSlicer-$VER-win64.zip" > "UnifiedSlicer-$VER-win64.zip.sha256")
+          python3 source/scripts/make_update_file_list.py "dist/UnifiedSlicer-$VER-win64.zip" "dist/UnifiedSlicer-$VER-win64.zip.files"
 
           installer=$(find artifacts -path '*OrcaSlicer_Windows_V*_x64/*' -name '*.exe' | head -n 1)
           if [ -n "$installer" ]; then
@@ -148,7 +156,7 @@ jobs:
           fi
           ls -l dist
 
-      - name: Sign the checksum
+      - name: Sign the checksum and the file list
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
         run: |
@@ -167,12 +175,13 @@ jobs:
             echo "::error::UPDATE_SIGNING_KEY does not match RELEASE_PUBLIC_KEY in src/slic3r/Utils/UpdateSignature.cpp at $SHA."
             exit 1
           fi
-          sum="dist/UnifiedSlicer-$VER-win64.zip.sha256"
-          openssl pkeyutl -sign -inkey "$key" -rawin -in "$sum" | base64 -w0 > "$sum.sig"
-          # The same check the app makes, with the public half of the key.
           openssl pkey -in "$key" -pubout -out "$RUNNER_TEMP/update_signing_pub.pem"
-          base64 -d "$sum.sig" > "$RUNNER_TEMP/sig.bin"
-          openssl pkeyutl -verify -pubin -inkey "$RUNNER_TEMP/update_signing_pub.pem" -rawin -in "$sum" -sigfile "$RUNNER_TEMP/sig.bin"
+          for signed in "dist/UnifiedSlicer-$VER-win64.zip.sha256" "dist/UnifiedSlicer-$VER-win64.zip.files"; do
+            openssl pkeyutl -sign -inkey "$key" -rawin -in "$signed" | base64 -w0 > "$signed.sig"
+            # The same check the app makes, with the public half of the key.
+            base64 -d "$signed.sig" > "$RUNNER_TEMP/sig.bin"
+            openssl pkeyutl -verify -pubin -inkey "$RUNNER_TEMP/update_signing_pub.pem" -rawin -in "$signed" -sigfile "$RUNNER_TEMP/sig.bin"
+          done
           rm -f "$key"
 
       - name: Publish

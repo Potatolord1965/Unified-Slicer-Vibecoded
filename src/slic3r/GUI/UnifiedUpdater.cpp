@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <exception>
 #include <functional>
+#include <ios>
 #include <mutex>
 #include <string>
 #include <utility>
@@ -29,6 +31,7 @@
 #include "libslic3r/format.hpp"
 #include "libslic3r_version.h"
 #include "slic3r/Utils/Http.hpp"
+#include "slic3r/Utils/PartialUpdate.hpp"
 #include "slic3r/Utils/UpdateChannel.hpp"
 #include "slic3r/Utils/UpdateSignature.hpp"
 #include "GUI.hpp"
@@ -51,6 +54,11 @@ constexpr const char* AUTO_INSTALL_KEY    = "auto_install_updates";
 constexpr const char* INSTALL_LOG_NAME    = "apply_update.log";
 constexpr size_t      MAX_PACKAGE_SIZE    = size_t(2) * 1024 * 1024 * 1024 - 1;
 constexpr size_t      MAX_SMALL_ASSET     = 64 * 1024;
+constexpr size_t      MAX_FILE_LIST       = 16 * 1024 * 1024;
+// More requests than this for the changed files, or more than this part of the package, and the
+// full package is downloaded instead.
+constexpr size_t      MAX_RANGES          = 64;
+constexpr double      MAX_PARTIAL_SHARE   = 0.8;
 
 // True for "UnifiedSlicer-<version>-win64.zip" when <version> is newer than this build.
 bool package_newer_than_this_build(const std::string& package)
@@ -64,6 +72,23 @@ bool package_newer_than_this_build(const std::string& package)
 }
 
 std::string network_error(const std::string& error, unsigned status) { return error.empty() ? "HTTP " + std::to_string(status) : error; }
+
+// Downloads `url` on the calling thread. Empty when that failed.
+std::string fetch_now(const std::string& url, size_t limit)
+{
+    std::string result;
+    Http::get(url)
+        .tls_verify(true)
+        .size_limit(limit)
+        .timeout_connect(10)
+        .timeout_max(120)
+        .on_error([](std::string, std::string error, unsigned status) {
+            BOOST_LOG_TRIVIAL(warning) << "Updater: could not download the file list: " << network_error(error, status);
+        })
+        .on_complete([&result](std::string body, unsigned) { result = std::move(body); })
+        .perform_sync();
+    return result;
+}
 
 #ifdef _WIN32
 // A PowerShell single-quoted string literal. PowerShell also treats the typographic single quotes
@@ -101,8 +126,8 @@ std::wstring encode_command(const std::wstring& script)
 // outcome in the user's update log, deletes the installed package and restarts the app when asked.
 // While it works it shows a small window with `title` and `message`, so the app doesn't just vanish.
 std::wstring install_helper(DWORD pid, const fs::path& script, const fs::path& zip, const std::string& digest, const fs::path& dest,
-                            const fs::path& exe, const fs::path& log, const std::string& zip_name, bool elevate, bool restart,
-                            const std::wstring& title, const std::wstring& message)
+                            const fs::path& exe, const fs::path& log, const std::string& zip_name, bool partial, bool elevate,
+                            bool restart, const std::wstring& title, const std::wstring& message)
 {
     std::wstring dest_arg = dest.wstring();
     // A quoted argument may not end in a backslash ("C:\" would escape its closing quote).
@@ -111,7 +136,7 @@ std::wstring install_helper(DWORD pid, const fs::path& script, const fs::path& z
     // Paths on Windows can't contain double quotes, so quoting each one is enough.
     const std::wstring args = L"-NoProfile -ExecutionPolicy Bypass -File \"" + script.wstring() + L"\" -Zip \"" + zip.wstring() +
                               L"\" -Hash " + std::wstring(digest.begin(), digest.end()) + L" -Dest \"" + dest_arg + L"\" -Exe \"" +
-                              exe.filename().wstring() + L"\"";
+                              exe.filename().wstring() + (partial ? L"\" -Partial" : L"\"");
     const std::wstring flag_elevate = elevate ? L"$true" : L"$false";
     const std::wstring flag_restart = restart ? L"$true" : L"$false";
     std::wstring s;
@@ -185,7 +210,10 @@ std::wstring install_helper(DWORD pid, const fs::path& script, const fs::path& z
     s += L"            $i = $line.IndexOf(' failed: ')\n";
     s += L"            if ($i -ge 0) { $detail = $line.Substring($i + 9) }\n";
     s += L"        }\n";
-    s += L"        Log (" + ps_literal(L"failed " + fs::path(zip_name).wstring() + L": ") + L" + $detail)\n";
+    s += L"        Log (" + ps_literal((partial ? L"failed-partial " : L"failed ") + fs::path(zip_name).wstring() + L": ") + L" + $detail)\n";
+    // The full package is downloaded next, so the changed files are of no more use.
+    if (partial)
+        s += L"        Remove-Item -LiteralPath " + ps_literal(zip.wstring()) + L" -Force -ErrorAction SilentlyContinue\n";
     s += L"    }\n";
     s += L"} catch {\n";
     // Start-Process only throws for the elevated run when UAC was declined.
@@ -230,13 +258,8 @@ bool UnifiedUpdater::beta_channel_enabled()
 
 std::string UnifiedUpdater::updates_dir() const { return (fs::path(data_dir()) / "updates").string(); }
 
-std::string UnifiedUpdater::package_path() const
-{
-    std::lock_guard<std::mutex> lock(m_mutex);
-    return m_release.zip_name.empty() ? std::string() : (fs::path(updates_dir()) / m_release.zip_name).string();
-}
-
-// The install helper appends "installed", "failed <package>: <reason>" or "declined <package>".
+// The install helper appends "installed", "failed <package>: <reason>", "failed-partial <package>:
+// <reason>" when only the changed files were to be installed, or "declined <package>".
 // A failure is only reported while this build is older than the package that failed: once a later
 // update or a manual install brought this version or newer, the failure is history. Lines from
 // helpers before the package name was logged ("failed: <reason>") are always history by then.
@@ -251,6 +274,16 @@ void UnifiedUpdater::read_last_install_log()
         while (std::getline(in, line))
             if (!line.empty())
                 last = line;
+        const std::string partial_mark = " failed-partial ";
+        const size_t      partial      = last.find(partial_mark);
+        if (partial != std::string::npos) {
+            const size_t name = partial + partial_mark.size(), colon = last.find(": ", name);
+            if (colon != std::string::npos && package_newer_than_this_build(last.substr(name, colon - name))) {
+                m_full_only_package  = last.substr(name, colon - name);
+                m_last_install_error = last.substr(colon + 2);
+            }
+            return;
+        }
         const size_t failed   = last.find(" failed ");
         const size_t declined = last.find(" declined ");
         if (failed != std::string::npos) {
@@ -398,6 +431,8 @@ void UnifiedUpdater::check()
                     rel.zip_name   = zip_name;
                     rel.sha256_url = find(zip_name + ".sha256");
                     rel.sig_url    = find(zip_name + ".sha256.sig");
+                    rel.files_url     = find(zip_name + ".files");
+                    rel.files_sig_url = find(zip_name + ".files.sig");
                 }
                 {
                     std::lock_guard<std::mutex> lock(m_mutex);
@@ -436,12 +471,15 @@ void UnifiedUpdater::download()
 {
     if (!can_install())
         return;
-    Release rel;
+    const fs::path exe(into_u8(wxStandardPaths::Get().GetExecutablePath()));
+    Release        rel;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         if (m_state != State::Available && m_state != State::Failed)
             return;
-        rel = m_release;
+        rel           = m_release;
+        m_install_dir = exe.parent_path().string();
+        m_progress    = 0.;
     }
     set_state(State::Downloading);
 
@@ -463,21 +501,24 @@ void UnifiedUpdater::download_verified(const Release& rel, const std::string& ch
         set_state(State::Failed, _u8L("The update checksum file is not valid."));
         return;
     }
-    {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        m_sha256 = digest;
-    }
     const fs::path target  = fs::path(updates_dir()) / rel.zip_name;
     const fs::path partial = target.string() + ".part";
     try {
         fs::create_directories(target.parent_path());
         if (fs::exists(target) && UpdateSignature::sha256_of_file(target.string()) == digest) {
-            set_state(State::Ready);
+            set_ready(target.string(), digest, false);
             return;
         }
     } catch (const std::exception& e) {
         set_state(State::Failed, format(_u8L("Could not prepare the update folder: %1%"), e.what()));
         return;
+    }
+
+    if (download_changed_files(rel, digest) || m_exiting)
+        return;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_progress = 0.;
     }
 
     Http::get(rel.zip_url)
@@ -486,18 +527,8 @@ void UnifiedUpdater::download_verified(const Release& rel, const std::string& ch
         .timeout_connect(15)
         .body_to_file(partial)
         .on_progress([this](Http::Progress p, bool&) {
-            if (p.dltotal == 0)
-                return;
-            const double now = double(p.dlnow) / double(p.dltotal);
-            bool         changed;
-            {
-                std::lock_guard<std::mutex> lock(m_mutex);
-                changed = now - m_progress >= 0.01 || now >= 1.;
-                if (changed)
-                    m_progress = now;
-            }
-            if (changed)
-                notify();
+            if (p.dltotal != 0)
+                report_progress(double(p.dlnow) / double(p.dltotal));
         })
         .on_error([this, partial](std::string, std::string error, unsigned status) {
             boost::system::error_code ec;
@@ -512,12 +543,135 @@ void UnifiedUpdater::download_verified(const Release& rel, const std::string& ch
                     return;
                 }
                 fs::rename(partial, target);
-                set_state(State::Ready);
+                set_ready(target.string(), digest, false);
             } catch (const std::exception& e) {
                 set_state(State::Failed, format(_u8L("Could not save the update: %1%"), e.what()));
             }
         })
         .perform();
+}
+
+void UnifiedUpdater::set_ready(const std::string& package, const std::string& digest, bool partial)
+{
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_package = package;
+        m_sha256  = digest;
+        m_partial = partial;
+    }
+    set_state(State::Ready);
+}
+
+void UnifiedUpdater::report_progress(double now)
+{
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (now - m_progress < 0.01 && now < 1.)
+            return;
+        m_progress = now;
+    }
+    notify();
+}
+
+bool UnifiedUpdater::download_changed_files(const Release& rel, const std::string& zip_digest)
+{
+    std::string install_dir;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (m_full_only_package == rel.zip_name)
+            return false;
+        install_dir = m_install_dir;
+    }
+    if (rel.files_url.empty() || rel.files_sig_url.empty())
+        return false;
+
+    std::vector<fs::path> parts;
+    bool                  ready = false;
+    try {
+        const std::string       list_text = fetch_now(rel.files_url, MAX_FILE_LIST);
+        const std::string       signature = fetch_now(rel.files_sig_url, MAX_SMALL_ASSET);
+        PartialUpdate::FileList list;
+        // The offsets only fit the very package the signed checksum names.
+        if (!UpdateSignature::verify(list_text, signature) || !PartialUpdate::parse_file_list(list_text, list) ||
+            !boost::iequals(list.package, rel.zip_name) || list.package_sha256 != zip_digest) {
+            BOOST_LOG_TRIVIAL(warning) << "Updater: no valid file list, downloading the full package";
+            return false;
+        }
+        const auto changed = PartialUpdate::changed_files(list.files, install_dir, [this]() { return m_exiting.load(); });
+        if (m_exiting)
+            return false;
+
+        const std::string list_digest = UpdateSignature::sha256(list_text);
+        const fs::path    package     = fs::path(updates_dir()) / (rel.zip_name + ".partial");
+        // Left over from an earlier session.
+        if (fs::exists(package) && PartialUpdate::package_has(package, changed)) {
+            set_ready(package.string(), list_digest, true);
+            return true;
+        }
+
+        const auto ranges = PartialUpdate::download_ranges(changed);
+        uint64_t   total  = 0;
+        for (const auto& range : ranges)
+            total += range.end - range.begin;
+        BOOST_LOG_TRIVIAL(info) << "Updater: " << changed.size() << " of " << list.files.size() << " files changed, " << total << " bytes in "
+                                << ranges.size() << " ranges";
+        if (ranges.size() > MAX_RANGES || double(total) > MAX_PARTIAL_SHARE * double(rel.zip_size))
+            return false;
+
+        uint64_t done = 0;
+        bool     ok   = true;
+        for (const auto& range : ranges) {
+            const uint64_t size = range.end - range.begin;
+            parts.emplace_back(package.string() + "." + std::to_string(parts.size()));
+            // Only empty files changed.
+            if (size == 0) {
+                boost::nowide::ofstream(parts.back().string(), std::ios::binary);
+                continue;
+            }
+            ok = false;
+            Http::get(rel.zip_url)
+                .tls_verify(true)
+                .set_range(std::to_string(range.begin) + "-" + std::to_string(range.end - 1))
+                .size_limit(size_t(size))
+                .timeout_connect(15)
+                .body_to_file(parts.back())
+                .on_progress([this, done, total](Http::Progress p, bool& cancel) {
+                    cancel = m_exiting;
+                    report_progress(double(done + p.dlnow) / double(total));
+                })
+                .on_error([](std::string, std::string error, unsigned status) {
+                    BOOST_LOG_TRIVIAL(warning) << "Updater: could not download the changed files: " << network_error(error, status);
+                })
+                // Anything but 206 is not the part that was asked for.
+                .on_complete([&ok](std::string, unsigned status) { ok = status == 206; })
+                .perform_sync();
+            if (!ok || fs::file_size(parts.back()) != size) {
+                ok = false;
+                break;
+            }
+            done += size;
+        }
+        if (ok) {
+            const fs::path unchecked = package.string() + ".part";
+            ready = PartialUpdate::write_package(unchecked, list_text, ranges, parts) && PartialUpdate::package_has(unchecked, changed);
+            if (ready) {
+                fs::rename(unchecked, package);
+                set_ready(package.string(), list_digest, true);
+            } else {
+                boost::system::error_code ec;
+                fs::remove(unchecked, ec);
+            }
+        }
+        if (!ready)
+            BOOST_LOG_TRIVIAL(warning) << "Updater: could not get the changed files, downloading the full package";
+    } catch (const std::exception& e) {
+        BOOST_LOG_TRIVIAL(warning) << "Updater: could not get the changed files, downloading the full package: " << e.what();
+    }
+    for (const fs::path& part : parts) {
+        boost::system::error_code ec;
+        fs::remove(part, ec);
+    }
+    return ready;
 }
 
 bool UnifiedUpdater::install_waiting_at_exit() const
@@ -554,6 +708,7 @@ void UnifiedUpdater::restart_and_install()
 
 void UnifiedUpdater::prepare_exit_install()
 {
+    m_exiting = true;
     const bool        auto_install = auto_install_enabled();
     const std::string script       = (fs::path(resources_dir()) / "updater" / "apply_update.ps1").string();
     const std::string exe          = into_u8(wxStandardPaths::Get().GetExecutablePath());
@@ -586,7 +741,8 @@ void UnifiedUpdater::install_pending()
         prepare_exit_install();
 #ifdef _WIN32
     bool        restart;
-    std::string digest, zip_name;
+    std::string digest, zip_name, package;
+    bool        partial;
     bool        declined;
     bool        auto_install;
     std::string script_path, exe_path, title, message;
@@ -596,6 +752,8 @@ void UnifiedUpdater::install_pending()
             return;
         restart      = m_restart_after_install;
         digest       = m_sha256;
+        package      = m_package;
+        partial      = m_partial;
         zip_name     = m_release.zip_name;
         declined     = !m_declined_package.empty() && m_declined_package == zip_name;
         auto_install = m_exit_auto_install;
@@ -608,10 +766,11 @@ void UnifiedUpdater::install_pending()
     if (!restart && (!auto_install || declined))
         return;
     try {
-        const fs::path zip = package_path();
+        const fs::path zip = package;
         // Checked again: the file sat in the user's data folder since it was downloaded.
-        // apply_update.ps1 checks its own copy once more before installing it.
-        if (zip.empty() || digest.empty() || UpdateSignature::sha256_of_file(zip.string()) != digest) {
+        // apply_update.ps1 checks its own copy once more before installing it. With only the changed
+        // files, it checks each file it takes from the package against the signed list instead.
+        if (zip.empty() || digest.empty() || !fs::exists(zip) || (!partial && UpdateSignature::sha256_of_file(zip.string()) != digest)) {
             BOOST_LOG_TRIVIAL(error) << "Updater: package missing or changed, not installing";
             return;
         }
@@ -635,7 +794,7 @@ void UnifiedUpdater::install_pending()
         } catch (const std::exception&) {}
 
         const std::wstring helper = install_helper(GetCurrentProcessId(), script, zip, digest, dest, exe,
-                                                   fs::path(updates_dir()) / INSTALL_LOG_NAME, zip_name, !writable, restart,
+                                                   fs::path(updates_dir()) / INSTALL_LOG_NAME, zip_name, partial, !writable, restart,
                                                    boost::nowide::widen(title), boost::nowide::widen(message));
         const std::wstring args   = L"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand " + encode_command(helper);
 

@@ -53,16 +53,41 @@ The app installs a release only when it carries all of:
 - `UnifiedSlicer-<version>-win64.zip.sha256.sig`: the Ed25519 signature of the `.sha256` file,
   base64.
 
-`release_unified.yml` signs the `.sha256` file with the `UPDATE_SIGNING_KEY` secret. The app checks
+Two more assets let the app download only the files that changed. Without them it downloads the
+whole zip:
+
+- `UnifiedSlicer-<version>-win64.zip.files`: every file of the package with its SHA-256 and where its
+  data sits inside the zip, made by `scripts/make_update_file_list.py`. Its first line names the zip
+  and the zip's SHA-256.
+- `UnifiedSlicer-<version>-win64.zip.files.sig`: the Ed25519 signature of that list, base64.
+
+`release_unified.yml` signs the `.sha256` file and the list with the `UPDATE_SIGNING_KEY` secret. The app checks
 the signature against `RELEASE_PUBLIC_KEY` in `src/slic3r/Utils/UpdateSignature.cpp`, then that the
 signed file names the package of the offered version, so neither a changed download nor an older
 signed package passed off as a newer release is installed. All requests verify the server's
 certificate. A release without the three assets is still shown, with a link to its page.
 
+## Downloading only the changed files
+
+Most of a release is the same as the one before: between 1.5.2 and 1.5.3 four of 4923 files changed,
+57 MB of a 206 MB zip, nearly all of it `OrcaSlicer.dll`. So before it downloads the zip, the app
+reads the signed list, hashes the installed files, and fetches only the ones that differ
+(`PartialUpdate`). They come out of the zip itself with HTTP range requests, so a release carries no
+extra copies and it doesn't matter which version is installed. The compressed data goes as it is
+into `<data dir>/updates/UnifiedSlicer-<version>-win64.zip.partial`, a zip of the changed files and
+the list, which is then read back and checked against the list.
+
+The full zip is the fallback for everything that can go wrong: no list, a bad signature, a list for
+another zip, a server that doesn't answer with the range, a file that doesn't match, too many
+separate ranges, or a saving under a fifth. A full zip already downloaded is used as it is. When
+installing the changed files fails, the helper logs `failed-partial <package>: <reason>` and the next
+start downloads that release in full.
+
 ## Installing
 
 The zip is downloaded straight to disk (`.part`, renamed once its hash matches the signed one) and
-hashed again before installing. On exit the app starts an install helper: a PowerShell script passed
+hashed again before installing. A package of changed files isn't, because `apply_update.ps1` checks
+every file it takes from it. On exit the app starts an install helper: a PowerShell script passed
 with `-EncodedCommand`, so there is no script file to swap, and run without administrator rights. It
 waits for the app's process to end and runs `resources/updater/apply_update.ps1` from the install
 folder, through UAC (`runas`) when that folder is not writable (Program Files).
@@ -86,6 +111,18 @@ version installed and this one no longer ships. `.update-manifest.txt` in the in
 what the last update installed; before the first one only the `resources` folder is pruned, since
 the folder may also hold the uninstaller or a portable `data_dir`. It writes nothing outside the
 install folder and logs to `apply_update.log` there.
+
+With `-Partial` the package holds only the changed files, and the hash it is given is that of the
+signed list. The script goes through the whole list first: each file must either be installed with
+the right hash already or come out of the package with it. Only then does it touch the install:
+each old file is moved aside and the new one moved in. If one can't be replaced, the ones before it
+are moved back, so a failed update leaves the old version working. A power cut between two moves can
+still leave a mix, as it can with `robocopy`; reinstalling from the setup file repairs it.
+What is no longer shipped is pruned the same way, going by the list. `scripts/test_apply_update.ps1`
+covers the script and runs on Windows in "Build all".
+
+The app installs with the script of the version that is installed, so an update from a version
+without `-Partial` is always a full one.
 
 The helper then records `installed`, `failed <package>: <reason>` or, when UAC was declined,
 `declined <package>` in `<data dir>/updates/apply_update.log`, deletes the installed package, and
