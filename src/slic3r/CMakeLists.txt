@@ -816,6 +816,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/SecretBox.hpp
     Utils/CloudServiceStatus.cpp
     Utils/CloudServiceStatus.hpp
+    Utils/PartialUpdate.cpp
+    Utils/PartialUpdate.hpp
     Utils/UpdateChannel.cpp
     Utils/UpdateChannel.hpp
     Utils/UpdateSignature.cpp

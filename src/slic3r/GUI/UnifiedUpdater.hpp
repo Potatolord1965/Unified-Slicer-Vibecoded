@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <functional>
 #include <map>
@@ -45,13 +46,16 @@ public:
         std::string sha256_url;
         std::string sig_url;     // signature of the .sha256 file
         size_t      zip_size{0};
+        std::string files_url;     // list of the package's files, empty when the release has none
+        std::string files_sig_url; // signature of that list
     };
 
     static UnifiedUpdater& instance();
 
     // Asks GitHub for the latest release. Downloads it straight away when automatic updates are on.
     void check();
-    // Downloads and verifies the package of the available release.
+    // Downloads and verifies the package of the available release, or only the files of it that this
+    // install doesn't have yet when the release lists them.
     void download();
     // True when this build can install a package itself (Windows, with a signed package in the release).
     bool can_install() const;
@@ -99,17 +103,32 @@ private:
     void set_state(State state, const std::string& error = {});
     void notify();
     std::string updates_dir() const;
-    std::string package_path() const;
     void        read_last_install_log();
+    // Marks `package` as verified and ready to install. `digest` is what apply_update.ps1 checks.
+    void        set_ready(const std::string& package, const std::string& digest, bool partial);
     // Downloads a small release asset (checksum, signature) and passes its body to `then`.
     void        fetch_asset(const std::string& url, std::function<void(std::string)> then);
     void        download_verified(const Release& rel, const std::string& checksum, const std::string& signature);
+    // Downloads only the files that differ from the installed ones and makes a package of them. False
+    // when that isn't possible or not worth it, and the full package has to be downloaded instead.
+    // Runs on the download's worker thread. `zip_digest` is the signed SHA-256 of the full package.
+    bool        download_changed_files(const Release& rel, const std::string& zip_digest);
+    void        report_progress(double now);
 
     mutable std::mutex                    m_mutex;
     State                                 m_state{State::Idle};
     Release                               m_release;
     std::string                           m_error;
+    // The verified package and what apply_update.ps1 checks it with: the SHA-256 of the package, or of
+    // the signed file list when the package holds only the changed files.
+    std::string                           m_package;
     std::string                           m_sha256;
+    bool                                  m_partial{false};
+    std::string                           m_install_dir;
+    // The package whose changed files could not be installed, so it is downloaded in full.
+    std::string                           m_full_only_package;
+    // Set at exit: stops comparing and downloading files.
+    std::atomic<bool>                     m_exiting{false};
     std::string                           m_last_install_error;
     // The package whose install was refused administrator rights, so it isn't offered at every exit.
     std::string                           m_declined_package;

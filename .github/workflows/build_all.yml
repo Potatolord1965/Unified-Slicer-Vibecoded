@@ -26,6 +26,8 @@ on:
      - 'scripts/build_preset_cache.*'
      - 'scripts/prune_cached_presets.ps1'
      - 'scripts/test_prune_cached_presets.ps1'
+     - 'resources/updater/**'
+     - 'scripts/test_apply_update.ps1'
      - 'scripts/flatpak/**'
      - 'scripts/msix/**'
      - 'scripts/dmg/**'
@@ -55,6 +57,8 @@ on:
      - 'scripts/build_preset_cache.*'
      - 'scripts/prune_cached_presets.ps1'
      - 'scripts/test_prune_cached_presets.ps1'
+     - 'resources/updater/**'
+     - 'scripts/test_apply_update.ps1'
      - 'scripts/flatpak/**'
      - 'scripts/msix/**'
      - 'scripts/dmg/**'
@@ -105,6 +109,10 @@ jobs:
       - name: Run the preset prune tests
         shell: powershell
         run: .\scripts\test_prune_cached_presets.ps1
+
+      - name: Run the update installer tests
+        shell: powershell
+        run: .\scripts\test_apply_update.ps1
 
   build_linux:
     strategy:
