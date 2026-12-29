@@ -138,3 +138,5 @@ foreach ($case in $cases) {
 Remove-Item -Recurse -Force -LiteralPath $work -ErrorAction SilentlyContinue
 if ($failed) { Write-Host "$failed of $($cases.Count) failed"; exit 1 }
 Write-Host "All $($cases.Count) passed"
+# The last case's installer failed on purpose, and CI would take its exit code for this script's.
+exit 0
