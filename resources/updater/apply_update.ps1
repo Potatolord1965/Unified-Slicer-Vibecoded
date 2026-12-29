@@ -14,7 +14,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $log = Join-Path $Dest 'apply_update.log'
-function Log($m) { Add-Content -LiteralPath $log -Value ((Get-Date -Format s) + ' ' + $m) }
+# One line per message: Windows' own error texts can end in a line break, and the last line is read back.
+function Log($m) { Add-Content -LiteralPath $log -Value ((Get-Date -Format s) + ' ' + ($m -replace '\s*[\r\n]+\s*', ' ')) }
 Set-Content -LiteralPath $log -Value ((Get-Date -Format s) + ' starting')
 
 # Everything is unpacked and checked inside the install folder, which a process without the same
