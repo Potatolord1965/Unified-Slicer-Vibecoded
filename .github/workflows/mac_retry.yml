@@ -1,0 +1,93 @@
+name: Mac retry
+
+# GitHub often has no free macOS runner, which cancels the Mac jobs of a release's
+# "Build all" run. This reruns those jobs until they build, then adds the DMG to the
+# release that is already published. The Windows files, the tag and the notes stay as they are.
+#
+# It only serves the release pinned below and turns itself off once that is done or out of
+# tries. For another release, change both values and enable the workflow again:
+# gh workflow enable mac_retry.yml
+
+on:
+  schedule:
+    - cron: '40 */3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write   # upload the DMG to the release
+  actions: write    # rerun the Mac jobs, download the DMG, turn this workflow off
+
+concurrency:
+  group: mac-retry
+
+jobs:
+  retry:
+    if: github.repository == 'Potatolord1965/Unified-Slicer-Vibecoded'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VER: "1.5.3"
+      RUN_ID: "52321360640"
+      # GitHub allows 50 attempts of one run.
+      MAX_ATTEMPTS: 45
+    steps:
+      - name: Rerun the Mac jobs or add the DMG
+        run: |
+          asset="UnifiedSlicer-$VER-mac-universal.dmg"
+          release=$(gh release view "$VER" --json assets,targetCommitish)
+          if jq -e --arg name "$asset" 'any(.assets[]; .name == $name)' <<< "$release" > /dev/null; then
+            echo "$asset is already on release $VER."
+            gh workflow disable mac_retry.yml
+            exit 0
+          fi
+
+          run=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID")
+          status=$(jq -r .status <<< "$run")
+          attempt=$(jq -r .run_attempt <<< "$run")
+          sha=$(jq -r .head_sha <<< "$run")
+          if [ "$sha" != "$(jq -r .targetCommitish <<< "$release")" ]; then
+            echo "::error::Run $RUN_ID built $sha, which is not the commit of release $VER."
+            exit 1
+          fi
+          if [ "$status" != "completed" ]; then
+            echo "Attempt $attempt is still $status."
+            exit 0
+          fi
+
+          artifact=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/artifacts?per_page=100" \
+            --jq '[.artifacts[] | select((.name | startswith("OrcaSlicer_Mac_universal_")) and (.expired | not))][0].name // ""')
+          if [ -n "$artifact" ]; then
+            gh run download "$RUN_ID" --name "$artifact" --dir artifact
+            dmg=$(find artifact -name '*.dmg' | head -n 1)
+            if [ -z "$dmg" ]; then
+              echo "::error::Artifact $artifact has no DMG."
+              exit 1
+            fi
+            mv "$dmg" "$asset"
+            gh release upload "$VER" "$asset"
+            echo "Added $asset to release $VER." | tee -a "$GITHUB_STEP_SUMMARY"
+            gh workflow disable mac_retry.yml
+            exit 0
+          fi
+
+          # A runner shortage cancels a job. A job that failed needs a fix, not another try.
+          failed=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
+            --jq '[.jobs[] | select(.conclusion == "failure") | .name] | join(", ")')
+          if [ -n "$failed" ] || [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
+            gh workflow disable mac_retry.yml
+            echo "::error::Stopped after attempt $attempt. Failed jobs: ${failed:-none}."
+            exit 1
+          fi
+
+          # A rerun shares its concurrency group with builds of main. While one runs, the rerun
+          # would wait, and the next push would cancel it for good.
+          busy=$(gh api "repos/$GH_REPO/actions/workflows/build_all.yml/runs?branch=main&event=push&per_page=20" \
+            --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+          if [ "$busy" != "0" ]; then
+            echo "A build of main is running. Trying again next time."
+            exit 0
+          fi
+          gh api -X POST "repos/$GH_REPO/actions/runs/$RUN_ID/rerun-failed-jobs"
+          echo "Started attempt $((attempt + 1))."
