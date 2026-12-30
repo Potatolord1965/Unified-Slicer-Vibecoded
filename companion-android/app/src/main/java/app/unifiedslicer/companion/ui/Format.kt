@@ -33,3 +33,11 @@ fun etaClock(remainingSeconds: Long, now: Long = System.currentTimeMillis()): St
     val f = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
     return f.format(java.util.Date(now + remainingSeconds * 1000))
 }
+
+/** "950", "1.2K", "169K", "1.4M". */
+fun formatCount(n: Long): String = when {
+    n < 1000 -> "$n"
+    n < 10_000 -> "${n / 1000}.${n % 1000 / 100}K"
+    n < 1_000_000 -> "${n / 1000}K"
+    else -> "${n / 1_000_000}.${n % 1_000_000 / 100_000}M"
+}

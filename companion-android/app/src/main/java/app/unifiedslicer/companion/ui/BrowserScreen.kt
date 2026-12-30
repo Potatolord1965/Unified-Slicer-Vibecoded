@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import app.unifiedslicer.companion.core.search.ModelSite
 import app.unifiedslicer.companion.core.source.PrintJob
 import app.unifiedslicer.companion.data.PrintFiles
 import app.unifiedslicer.companion.ui.theme.color
@@ -91,11 +92,11 @@ private const val MAX_BRIDGE_BYTES = 512L * 1024 * 1024
 
 private fun quote(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ") + "\""
 
-/** An in-app browser for one model site. A downloaded printer-ready file is handed to [onFile]. */
+/** An in-app browser for one model site, opened at [startUrl]. A downloaded printer-ready file is handed to [onFile]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun BrowserScreen(site: ModelSite, http: OkHttpClient, onBack: () -> Unit, onFile: (PrintJob) -> Unit) {
+fun BrowserScreen(site: ModelSite, startUrl: String, http: OkHttpClient, onBack: () -> Unit, onFile: (PrintJob) -> Unit) {
     var webView by remember { mutableStateOf<WebView?>(null) }
     var loading by remember { mutableIntStateOf(0) }
     var download by remember { mutableStateOf<String?>(null) }
@@ -265,7 +266,7 @@ fun BrowserScreen(site: ModelSite, http: OkHttpClient, onBack: () -> Unit, onFil
                                 return true
                             }
                         }
-                        loadUrl(site.url)
+                        loadUrl(startUrl)
                     }
                 },
             )

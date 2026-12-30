@@ -40,6 +40,10 @@ The camera shows only for printers added by address on the local network, and co
 
 Elegoo light and speed (methods 1029 / 1031) are not wired: their parameters are not published.
 
+## Finding models
+
+Discover searches MakerWorld, Printables, Nexprint and Creality Cloud at once, with the public searches their own web pages use (`core/search/ModelSites.kt`); no account is needed. Tapping a result opens its page in the in-app browser, where a sliced file can be downloaded and sent. These searches are not published APIs, so a site can change its own at any time: that site is then listed as not answering and the others still work.
+
 ## Sending prints
 
 A phone cannot slice, so the app sends printer-ready files (G-code): one downloaded in the in-app MakerWorld / Nexprint / Creality Cloud browser, or one picked from the phone.
