@@ -1,9 +1,5 @@
 package app.unifiedslicer.companion.ui
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,8 +33,6 @@ import app.unifiedslicer.companion.core.model.ReprintChoice
 import app.unifiedslicer.companion.ui.theme.LocalStudio
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-
-private const val BAMBU_HANDY = "bbl.intl.bambulab.com"
 
 /** Whether the history offers Print again for [job]: from here, or in Bambu Handy for a Bambu account. */
 fun canPrintAgain(account: Account?, job: PastPrint): Boolean =
@@ -166,14 +160,4 @@ fun BambuHandyDialog(job: PastPrint, onClose: () -> Unit) {
         confirmButton = { TextButton(onClick = { openBambuHandy(context); onClose() }) { Text("Open Bambu Handy") } },
         dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
     )
-}
-
-/** Opens Bambu Handy, or its store page when it isn't installed. */
-private fun openBambuHandy(context: Context) {
-    val app = context.packageManager.getLaunchIntentForPackage(BAMBU_HANDY)
-    try {
-        context.startActivity(app ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$BAMBU_HANDY")))
-    } catch (_: ActivityNotFoundException) {
-        // No browser or store either: nothing to open.
-    }
 }
