@@ -93,11 +93,14 @@ private fun isLive(route: String?, tab: Tab, connected: Boolean) = when {
     else -> route.startsWith("printer/") || route == "alerts" || route == "send"
 }
 
+/** A printer page to open from outside the app; [askStop] asks there whether to stop the print. */
+class PrinterLink(val key: String, val askStop: Boolean)
+
 @Composable
 fun CompanionNav(
     app: CompanionApp,
     dark: Boolean,
-    openPrinter: String?,
+    openPrinter: PrinterLink?,
     onPrinterOpened: () -> Unit,
     openSignIn: String?,
     onSignInOpened: () -> Unit,
@@ -165,7 +168,7 @@ fun CompanionNav(
 
     LaunchedEffect(openPrinter) {
         if (openPrinter != null) {
-            nav.navigate("printer/" + Uri.encode(openPrinter))
+            nav.navigate("printer/" + Uri.encode(openPrinter.key) + "?stop=${openPrinter.askStop}")
             onPrinterOpened()
         }
     }
@@ -241,7 +244,7 @@ fun CompanionNav(
                 }
             }
         }
-        composable("printer/{key}") { e ->
+        composable("printer/{key}?stop={stop}", listOf(navArgument("stop") { type = NavType.BoolType; defaultValue = false })) { e ->
             val key = e.arguments?.getString("key")?.let { Uri.decode(it) }
             val printer = snapshot?.printers?.firstOrNull { it.key == key }
             val account = accounts.firstOrNull { it.id == printer?.accountId }
@@ -271,6 +274,7 @@ fun CompanionNav(
                         ?: "This printer is no longer on your accounts."
                 },
                 controls = account?.let(::controlsFor).orEmpty(),
+                askStop = e.arguments?.getBoolean("stop") == true,
                 pinned = key != null && key in pinned,
                 extras = extras,
                 onCommand = { command -> printer?.let { app.printers.control(it, command) } },

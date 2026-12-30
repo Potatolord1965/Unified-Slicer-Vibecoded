@@ -3,6 +3,7 @@ package app.unifiedslicer.companion
 import android.app.Application
 import kotlinx.coroutines.flow.MutableStateFlow
 import app.unifiedslicer.companion.core.net.defaultHttpClient
+import app.unifiedslicer.companion.core.source.controlsFor
 import app.unifiedslicer.companion.data.AccountStore
 import app.unifiedslicer.companion.data.AlertStore
 import app.unifiedslicer.companion.data.PrinterRepository
@@ -44,7 +45,9 @@ class CompanionApp : Application() {
         accounts = AccountStore(this)
         settings = Settings(this)
         alerts = AlertStore(this)
-        notifier = TransitionNotifier(this, settings, alerts)
+        notifier = TransitionNotifier(this, settings, alerts) { id ->
+            accounts.accounts.value.firstOrNull { it.id == id }?.let(::controlsFor).orEmpty()
+        }
         printers = PrinterRepository(http, accounts, notifier, { inForeground }, { inForeground && liveView.value })
         StatusWorker.schedule(this, settings.backgroundChecks.value)
         updater = Updater(this, http)

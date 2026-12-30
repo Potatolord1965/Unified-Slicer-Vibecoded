@@ -7,8 +7,10 @@ import app.unifiedslicer.companion.core.model.PrinterStatus
 import app.unifiedslicer.companion.core.camera.CameraFeed
 import app.unifiedslicer.companion.core.model.PastPrint
 import app.unifiedslicer.companion.core.model.PrinterFile
+import app.unifiedslicer.companion.core.source.LateCommand
 import app.unifiedslicer.companion.core.source.PrintJob
 import app.unifiedslicer.companion.core.source.PrinterCommand
+import app.unifiedslicer.companion.core.source.lateCommand
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
@@ -153,6 +155,42 @@ class PrinterRepository(
             throw e
         } catch (e: Exception) {
             e.message ?: e.javaClass.simpleName
+        }
+    }
+
+    /**
+     * Pause or Resume from the notification, usually with the app closed. Checks the printer first
+     * and only sends the command if it still fits; returns why it was not carried out, or null.
+     */
+    suspend fun controlFromNotification(key: String, command: PrinterCommand): String? = withContext(Dispatchers.Default) {
+        hub.setAccounts(store.accounts.value)
+        try {
+            running.withLock {
+                suspend fun check(): HubSnapshot = hub.refresh(20_000).also { _snapshot.value = it; notifier.process(it) }
+                val now = check()
+                // The key is "accountId/deviceId".
+                now.problems.values.firstOrNull { key.startsWith(it.accountId + "/") }?.let { return@withContext it.message }
+                val printer = now.printers.firstOrNull { it.key == key } ?: return@withContext "the printer is no longer on your accounts"
+                when (lateCommand(printer.state, command)) {
+                    LateCommand.ALREADY_DONE -> return@withContext null
+                    LateCommand.TOO_LATE -> return@withContext "the printer is ${printer.state.label.lowercase()}"
+                    LateCommand.SEND -> Unit
+                }
+                hub.control(printer.accountId, printer.deviceId, command)
+                // Printers take a few seconds to report the change.
+                repeat(4) {
+                    delay(3000)
+                    val state = check().printers.firstOrNull { it.key == key }?.state
+                    if (state != null && state != printer.state) return@withContext null
+                }
+                "the printer hasn't confirmed it"
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.message ?: e.javaClass.simpleName
+        } finally {
+            withContext(NonCancellable) { if (!inForeground()) dropConnections() }
         }
     }
 

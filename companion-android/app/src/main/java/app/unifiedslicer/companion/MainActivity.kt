@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.unifiedslicer.companion.ui.CompanionNav
+import app.unifiedslicer.companion.ui.PrinterLink
 import app.unifiedslicer.companion.ui.theme.StudioTheme
 import app.unifiedslicer.companion.ui.theme.isDark
 import kotlinx.coroutines.delay
@@ -27,14 +28,14 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as CompanionApp
-    private var openPrinter by mutableStateOf<String?>(null)
+    private var openPrinter by mutableStateOf<PrinterLink?>(null)
     private var openSignIn by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // A recreated activity still has the intent it already acted on.
         if (savedInstanceState == null) {
-            openPrinter = intent?.getStringExtra(EXTRA_PRINTER)
+            openPrinter = printerLink(intent)
             openSignIn = signInCode(intent)
             if (intent?.getBooleanExtra(EXTRA_UPDATE, false) == true) app.updater.checkAndInstall()
         }
@@ -86,10 +87,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.getStringExtra(EXTRA_PRINTER)?.let { openPrinter = it }
+        printerLink(intent)?.let { openPrinter = it }
         signInCode(intent)?.let { openSignIn = it }
         if (intent.getBooleanExtra(EXTRA_UPDATE, false)) app.updater.checkAndInstall()
     }
+
+    private fun printerLink(intent: Intent?): PrinterLink? =
+        intent?.getStringExtra(EXTRA_PRINTER)?.let { PrinterLink(it, intent.getBooleanExtra(EXTRA_ASK_STOP, false)) }
 
     /** A Unified Slicer sign-in code opened from the camera app (unifiedslicer://signin?…). */
     private fun signInCode(intent: Intent?): String? =
@@ -97,6 +101,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_PRINTER = "printer"
+        /** With [EXTRA_PRINTER]: ask whether to stop the print. */
+        const val EXTRA_ASK_STOP = "askStop"
         const val EXTRA_UPDATE = "update"
     }
 }

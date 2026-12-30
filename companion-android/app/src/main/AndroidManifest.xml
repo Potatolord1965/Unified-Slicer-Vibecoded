@@ -65,6 +65,9 @@
             android:name=".data.RefreshReceiver"
             android:exported="false" />
         <receiver
+            android:name=".data.PrintActionReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".update.UpdateReceiver"
             android:exported="false" />
     </application>

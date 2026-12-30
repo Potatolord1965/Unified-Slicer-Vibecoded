@@ -66,6 +66,8 @@ fun PrinterScreen(
     /** Shown instead of the page while [p] is null. */
     missing: String,
     controls: Set<Control>,
+    /** Opened by Stop on the notification: asks right away. */
+    askStop: Boolean,
     pinned: Boolean,
     extras: PrinterPageExtras,
     /** Sends a command; returns why it failed, or null. */
@@ -114,7 +116,7 @@ fun PrinterScreen(
             val camera = extras.camera
             if (camera != null) camera() else NoCamera(extras.noCamera, accent)
             Spacer(Modifier.height(12.dp))
-            ControlRow(p, controls, commands)
+            ControlRow(p, controls, commands, askStop)
             Spacer(Modifier.height(12.dp))
             if (sections.size > 1) {
                 PillTabs(sections.map { it.label }, sections.indexOf(section), { selected = sections[it].name })

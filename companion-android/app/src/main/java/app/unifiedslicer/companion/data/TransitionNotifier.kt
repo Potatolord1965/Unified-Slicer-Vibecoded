@@ -19,6 +19,7 @@ import app.unifiedslicer.companion.R
 import app.unifiedslicer.companion.core.HubSnapshot
 import app.unifiedslicer.companion.core.model.PrinterState
 import app.unifiedslicer.companion.core.model.PrinterStatus
+import app.unifiedslicer.companion.core.source.Control
 import app.unifiedslicer.companion.widget.PrinterWidget
 
 /**
@@ -27,7 +28,13 @@ import app.unifiedslicer.companion.widget.PrinterWidget
  * notification while a print runs, and the home-screen widget. Shared by the live view and the
  * background check, and it remembers each printer's last state, so nothing is announced twice.
  */
-class TransitionNotifier(private val context: Context, private val settings: Settings, private val alerts: AlertStore) {
+class TransitionNotifier(
+    private val context: Context,
+    private val settings: Settings,
+    private val alerts: AlertStore,
+    /** What the printers of an account id can be told to do. */
+    private val controls: (String) -> Set<Control>,
+) {
     private val prefs = context.getSharedPreferences("last_states", Context.MODE_PRIVATE)
 
     init {
@@ -126,6 +133,32 @@ class TransitionNotifier(private val context: Context, private val settings: Set
         prefs.edit().remove(SHOWN_PROGRESS).apply()
     }
 
+    /** Shows [text] on the progress notification of printer [key], if there is one, until the next check. */
+    @Synchronized
+    fun note(key: String, text: String) {
+        if (!canNotify()) return
+        val nm = context.getSystemService(NotificationManager::class.java)
+        val shown = nm.activeNotifications.firstOrNull { it.tag == TAG_PROGRESS && it.id == key.hashCode() } ?: return
+        nm.notify(TAG_PROGRESS, key.hashCode(), Notification.Builder.recoverBuilder(context, shown.notification).setContentText(text).build())
+    }
+
+    private class Button(val icon: Int, val label: String, val intent: PendingIntent)
+
+    /** Pause or Resume, Stop and Refresh; Android shows three at most. */
+    private fun buttons(p: PrinterStatus): List<Button> = buildList {
+        val can = controls(p.accountId)
+        if (p.state == PrinterState.PAUSED) {
+            if (Control.RESUME in can) add(Button(R.drawable.ic_play, "Resume", PrintActionReceiver.intent(context, p.key, pause = false)))
+        } else if (Control.PAUSE in can) add(Button(R.drawable.ic_pause, "Pause", PrintActionReceiver.intent(context, p.key, pause = true)))
+        // A stopped print can't be resumed, so this opens the app, which asks first.
+        if (Control.STOP in can) add(Button(R.drawable.ic_stop, "Stop", openPrinter(p, askStop = true)))
+        val refresh = PendingIntent.getBroadcast(
+            context, 0, Intent(context, RefreshReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        add(Button(R.drawable.ic_refresh, "Refresh", refresh))
+    }
+
     private fun progressNotification(p: PrinterStatus, updated: String): Notification {
         val pct = (p.progress ?: 0).coerceIn(0, 100)
         val title = if (p.state == PrinterState.PAUSED) "${p.name}: paused" else p.name
@@ -134,10 +167,6 @@ class TransitionNotifier(private val context: Context, private val settings: Set
             p.remainingSeconds?.takeIf { p.state != PrinterState.PAUSED }?.let { formatLeft(it) },
             "Updated $updated",
         ).joinToString(" · ")
-        val refresh = PendingIntent.getBroadcast(
-            context, 0, Intent(context, RefreshReceiver::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
         if (Build.VERSION.SDK_INT >= 36) {
             // Android 16 Live Update: a progress bar in the brand colour and a status-bar chip.
             val style = Notification.ProgressStyle()
@@ -155,7 +184,8 @@ class TransitionNotifier(private val context: Context, private val settings: Set
                 .setCategory(Notification.CATEGORY_PROGRESS)
                 .setStyle(style)
                 .setShortCriticalText("$pct%")
-                .addAction(Notification.Action.Builder(Icon.createWithResource(context, R.drawable.ic_refresh), "Refresh", refresh).build())
+                .setSubText(p.file)
+                .apply { buttons(p).forEach { addAction(Notification.Action.Builder(Icon.createWithResource(context, it.icon), it.label, it.intent).build()) } }
                 // Asks Android to promote it to a Live Update (honoured from Android 16 QPR2).
                 .addExtras(Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
                 .build()
@@ -171,7 +201,8 @@ class TransitionNotifier(private val context: Context, private val settings: Set
             .setOnlyAlertOnce(true)
             .setTimeoutAfter(STALE_AFTER_MS)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .addAction(R.drawable.ic_refresh, "Refresh", refresh)
+            .setSubText(p.file)
+            .apply { buttons(p).forEach { addAction(it.icon, it.label, it.intent) } }
             .build()
     }
 
@@ -180,9 +211,11 @@ class TransitionNotifier(private val context: Context, private val settings: Set
         return if (m < 60) "${m}m left" else "${m / 60}h ${m % 60}m left"
     }
 
-    private fun openPrinter(p: PrinterStatus): PendingIntent = PendingIntent.getActivity(
+    private fun openPrinter(p: PrinterStatus, askStop: Boolean = false): PendingIntent = PendingIntent.getActivity(
         context, p.key.hashCode(),
         Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_PRINTER, p.key)
+            // The action keeps this apart from the plain link; extras alone don't.
+            .apply { if (askStop) setAction(ACTION_STOP).putExtra(MainActivity.EXTRA_ASK_STOP, true) }
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
@@ -203,6 +236,7 @@ class TransitionNotifier(private val context: Context, private val settings: Set
          * so it can't outlive the print (background checks run every 15 minutes).
          */
         const val STALE_AFTER_MS = 40 * 60 * 1000L
+        const val ACTION_STOP = "app.unifiedslicer.companion.ASK_STOP"
         const val CHANNEL = "print_status"
         const val CHANNEL_PROBLEM = "print_problems"
         const val CHANNEL_PROGRESS = "print_progress"

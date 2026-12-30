@@ -5,11 +5,13 @@ import app.unifiedslicer.companion.core.camera.readJpeg
 import app.unifiedslicer.companion.core.model.LanKind
 import app.unifiedslicer.companion.core.model.LanPrinter
 import app.unifiedslicer.companion.core.model.MarkforgedAccount
+import app.unifiedslicer.companion.core.model.PrinterState
 import app.unifiedslicer.companion.core.net.int
 import app.unifiedslicer.companion.core.net.obj
 import app.unifiedslicer.companion.core.net.parseJson
 import app.unifiedslicer.companion.core.net.str
 import app.unifiedslicer.companion.core.source.Control
+import app.unifiedslicer.companion.core.source.LateCommand
 import app.unifiedslicer.companion.core.source.PrinterCommand
 import app.unifiedslicer.companion.core.source.SpeedLevel
 import app.unifiedslicer.companion.core.source.bambu.BambuCommands
@@ -18,6 +20,7 @@ import app.unifiedslicer.companion.core.source.controlsFor
 import app.unifiedslicer.companion.core.source.creality.CrealityCloudSource
 import app.unifiedslicer.companion.core.source.elegoo.ElegooPrinterChannel
 import app.unifiedslicer.companion.core.source.elegoo.elegooRequest
+import app.unifiedslicer.companion.core.source.lateCommand
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -26,6 +29,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ControlTest {
+    @Test
+    fun lateCommandsOnlyFitTheStateTheyWereMadeFor() {
+        assertEquals(LateCommand.SEND, lateCommand(PrinterState.PRINTING, PrinterCommand.Pause))
+        assertEquals(LateCommand.ALREADY_DONE, lateCommand(PrinterState.PAUSED, PrinterCommand.Pause))
+        assertEquals(LateCommand.SEND, lateCommand(PrinterState.PAUSED, PrinterCommand.Resume))
+        assertEquals(LateCommand.ALREADY_DONE, lateCommand(PrinterState.PRINTING, PrinterCommand.Resume))
+        for (state in PrinterState.entries - PrinterState.PRINTING - PrinterState.PAUSED) {
+            assertEquals(LateCommand.TOO_LATE, lateCommand(state, PrinterCommand.Pause))
+            assertEquals(LateCommand.TOO_LATE, lateCommand(state, PrinterCommand.Resume))
+        }
+        // Stop is never sent this way: the app asks first.
+        assertEquals(LateCommand.TOO_LATE, lateCommand(PrinterState.PRINTING, PrinterCommand.Stop))
+    }
+
     @Test
     fun bambuPayloads() {
         val pause = BambuCommands.payload(PrinterCommand.Pause, "7").obj("print")

@@ -7,6 +7,7 @@ import app.unifiedslicer.companion.core.model.ElegooAccount
 import app.unifiedslicer.companion.core.model.LanKind
 import app.unifiedslicer.companion.core.model.LanPrinter
 import app.unifiedslicer.companion.core.model.MarkforgedAccount
+import app.unifiedslicer.companion.core.model.PrinterState
 
 /** What a printer can be told to do from the app. */
 enum class Control { PAUSE, RESUME, STOP, NOZZLE_TEMP, BED_TEMP, LIGHT, SPEED, MOVE,
@@ -53,6 +54,18 @@ sealed interface PrinterCommand {
     }
     /** Switches the stepper motors off; the printer then needs homing before it moves again. */
     data object MotorsOff : PrinterCommand { override val control get() = Control.MOTORS_OFF }
+}
+
+/** What a Pause or Resume pressed outside the app has to do, given what the printer reports now. */
+enum class LateCommand { SEND, ALREADY_DONE, TOO_LATE }
+
+/** The notification's button may be older than [state], so the command is only sent where it still fits. */
+fun lateCommand(state: PrinterState, command: PrinterCommand): LateCommand = when {
+    command == PrinterCommand.Pause && state == PrinterState.PRINTING -> LateCommand.SEND
+    command == PrinterCommand.Pause && state == PrinterState.PAUSED -> LateCommand.ALREADY_DONE
+    command == PrinterCommand.Resume && state == PrinterState.PAUSED -> LateCommand.SEND
+    command == PrinterCommand.Resume && state == PrinterState.PRINTING -> LateCommand.ALREADY_DONE
+    else -> LateCommand.TOO_LATE
 }
 
 /** A source whose printers take commands. */
