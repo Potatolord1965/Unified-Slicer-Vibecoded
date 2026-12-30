@@ -83,6 +83,8 @@ dependencies {
     implementation(libs.androidx.media3.rtsp)
     implementation(libs.androidx.media3.ui)
     implementation(libs.zxing.embedded)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.tooling.preview)

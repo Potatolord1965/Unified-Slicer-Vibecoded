@@ -53,6 +53,7 @@ import app.unifiedslicer.companion.core.model.LanKind
 import app.unifiedslicer.companion.core.model.LanPrinter
 import app.unifiedslicer.companion.core.model.MarkforgedAccount
 import app.unifiedslicer.companion.core.model.PrinterState
+import app.unifiedslicer.companion.core.search.ModelSite
 import app.unifiedslicer.companion.core.source.PrintJob
 import app.unifiedslicer.companion.core.source.canBrowseFiles
 import app.unifiedslicer.companion.core.source.controlsFor
@@ -225,7 +226,8 @@ fun CompanionNav(
                         )
                     }
                     Tab.DISCOVER -> DiscoverScreen(
-                        send,
+                        send, app.search,
+                        onOpenModel = { nav.navigate("site/${it.site.name}?url=" + Uri.encode(it.url)) },
                         onOpenSite = { nav.navigate("site/${it.name}") },
                         onPickFile = { picker.launch(arrayOf("*/*")) },
                         onPickFrom = { c ->
@@ -287,9 +289,12 @@ fun CompanionNav(
         composable("alerts") {
             AlertsScreen(app.alerts, alerts, onOpenPrinter = ::openPrinterPage, onBack = { nav.popBackStack() })
         }
-        composable("site/{site}") { e ->
+        composable(
+            "site/{site}?url={url}",
+            arguments = listOf(navArgument("url") { type = NavType.StringType; nullable = true; defaultValue = null }),
+        ) { e ->
             val site = runCatching { ModelSite.valueOf(e.arguments?.getString("site").orEmpty()) }.getOrDefault(ModelSite.MAKERWORLD)
-            BrowserScreen(site, app.http, onBack = { nav.popBackStack() }, onFile = { offer(it) })
+            BrowserScreen(site, e.arguments?.getString("url") ?: site.url, app.http, onBack = { nav.popBackStack() }, onFile = { offer(it) })
         }
         composable("send") {
             SendScreen(
