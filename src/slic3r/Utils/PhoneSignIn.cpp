@@ -214,6 +214,11 @@ std::string unseal(const std::string& key, const std::string& sealed, const std:
 
 // ---- Accounts ------------------------------------------------------------------------------------
 
+bool has_phone_client(const std::string& provider)
+{
+    return provider == BBL_CLOUD_PROVIDER || provider == ELEGOO_CLOUD_PROVIDER || provider == "creality" || provider == "markforged";
+}
+
 json to_phone(const SyncedAccount& a)
 {
     json out = {{"label", a.label}};

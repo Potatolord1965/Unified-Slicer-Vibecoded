@@ -1,5 +1,7 @@
 
 list(APPEND SLIC3R_GUI_SOURCES
+    GUI/DeviceHub/AnycubicProvider.hpp
+    GUI/DeviceHub/AnycubicProvider.cpp
     GUI/DeviceHub/BambuLiveAccounts.hpp
     GUI/DeviceHub/BambuLiveAccounts.cpp
     GUI/DeviceHub/BuiltinCloudProviders.hpp

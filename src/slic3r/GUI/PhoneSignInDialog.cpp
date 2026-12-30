@@ -66,7 +66,8 @@ Offer collect()
     Offer o;
     for (const CloudPrinterProviderPtr& p : CloudPrinterProviders::all()) {
         // Signed out, the accounts still saved hold sign-ins the service no longer takes.
-        if (!p->supports_multiple_accounts() || !p->is_logged_in())
+        // A service the phone has no client for (Anycubic) is left out, not reported as expired.
+        if (!PhoneSignIn::has_phone_client(p->id()) || !p->supports_multiple_accounts() || !p->is_logged_in())
             continue;
         for (const SavedCloudAccount& a : p->account_set()->accounts()) {
             json account = a.expired ? json() : PhoneSignIn::to_phone({p->id(), a.key, a.display_name(), a.data});

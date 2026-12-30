@@ -35,6 +35,8 @@ struct SyncedAccount
     std::string    label;
     nlohmann::json data;
 };
+// Whether the phone app has a client for a service (CloudPrinterProvider::id()).
+bool                       has_phone_client(const std::string& provider);
 // The account as the phone app reads it; null when it holds no usable sign-in.
 nlohmann::json             to_phone(const SyncedAccount& account);
 // The accounts of a payload the phone sent. Unknown services and incomplete accounts are left out.

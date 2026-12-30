@@ -135,6 +135,10 @@ TEST_CASE("Phone sync: unusable accounts are left out", "[PhoneSignIn]")
 {
     CHECK(PhoneSignIn::to_phone({"bbl", "42", "me", nullptr}).is_null());
     CHECK(PhoneSignIn::to_phone({"snapmaker", "1", "me", {{"token", "t"}}}).is_null());
+    // Services the phone can't use are told apart from accounts whose sign-in is missing.
+    for (const char* service : {"bbl", "elegoo", "creality", "markforged"})
+        CHECK(PhoneSignIn::has_phone_client(service));
+    CHECK_FALSE(PhoneSignIn::has_phone_client("anycubic"));
     CHECK(PhoneSignIn::from_phone("not json").empty());
     CHECK(PhoneSignIn::from_phone(R"({"accounts":[5,{"service":"future","user_id":"1"},{"service":"elegoo","user_id":"1"},
         {"service":"bambu","access_token":"t"},{"service":"creality","user_id":5},{"service":"markforged","access_key":"a"}]})").empty());
