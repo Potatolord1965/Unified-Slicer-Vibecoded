@@ -18,6 +18,8 @@
             <action android:name="android.intent.action.GET_CONTENT" />
             <data android:mimeType="*/*" />
         </intent>
+        <!-- Bambu Handy, opened to skip objects of a Bambu print -->
+        <package android:name="bbl.intl.bambulab.com" />
     </queries>
 
     <!-- Printers on the local network speak plain HTTP/MQTT; accounts are kept encrypted

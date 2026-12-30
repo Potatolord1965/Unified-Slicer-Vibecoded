@@ -94,6 +94,13 @@ fun controlsFor(account: Account): Set<Control> = when (account) {
     }
 }
 
+/**
+ * Whether objects of the running print can be skipped in Bambu Handy. Newer Bambu firmware only takes
+ * cloud commands from Bambu's own apps, so this app opens Handy instead of sending "skip_objects".
+ */
+fun skipsInBambuHandy(account: Account, state: PrinterState): Boolean =
+    account is BambuAccount && (state == PrinterState.PRINTING || state == PrinterState.PAUSED)
+
 /** G-code for a move, home, extrude or motors-off, for printers that take raw G-code. Null for other commands. */
 fun motionGcode(command: PrinterCommand): String? = when (command) {
     PrinterCommand.Home -> "G28"

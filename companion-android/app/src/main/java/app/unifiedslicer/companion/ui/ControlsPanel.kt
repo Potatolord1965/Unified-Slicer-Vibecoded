@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -162,6 +163,21 @@ fun ControlRow(p: PrinterStatus, controls: Set<Control>, commands: CommandRunner
         },
         dismissButton = { TextButton(onClick = { confirmStop = false }) { Text("Keep printing") } },
     )
+}
+
+/** Under the control row while a Bambu print runs: [onOpen] opens Bambu Handy, which skips the objects. */
+@Composable
+fun SkipObjectsRow(onOpen: () -> Unit) {
+    val studio = LocalStudio.current
+    Panel(Modifier.fillMaxWidth(), onClick = onOpen) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Skip objects", style = MaterialTheme.typography.titleSmall)
+                Text("Opens Bambu Handy to pick them", style = MaterialTheme.typography.bodySmall, color = studio.muted)
+            }
+            Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp), tint = studio.muted)
+        }
+    }
 }
 
 @Composable

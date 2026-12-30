@@ -2,6 +2,7 @@ package app.unifiedslicer.companion.core
 
 import app.unifiedslicer.companion.core.camera.bambuAuthPacket
 import app.unifiedslicer.companion.core.camera.readJpeg
+import app.unifiedslicer.companion.core.model.BambuAccount
 import app.unifiedslicer.companion.core.model.LanKind
 import app.unifiedslicer.companion.core.model.LanPrinter
 import app.unifiedslicer.companion.core.model.MarkforgedAccount
@@ -17,6 +18,7 @@ import app.unifiedslicer.companion.core.source.SpeedLevel
 import app.unifiedslicer.companion.core.source.bambu.BambuCommands
 import app.unifiedslicer.companion.core.source.bambu.BambuReport
 import app.unifiedslicer.companion.core.source.controlsFor
+import app.unifiedslicer.companion.core.source.skipsInBambuHandy
 import app.unifiedslicer.companion.core.source.creality.CrealityCloudSource
 import app.unifiedslicer.companion.core.source.elegoo.ElegooPrinterChannel
 import app.unifiedslicer.companion.core.source.elegoo.elegooRequest
@@ -24,6 +26,7 @@ import app.unifiedslicer.companion.core.source.lateCommand
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -112,5 +115,15 @@ class ControlTest {
         assertArrayEquals(b(0xFF, 0xD8, 5, 6, 0xFF, 0xD9), readJpeg(stream))
         assertArrayEquals(b(0xFF, 0xD8, 7, 0xFF, 0xD9), readJpeg(stream))
         assertNull(readJpeg(stream))
+    }
+
+    @Test
+    fun skippingObjectsIsOfferedOnlyDuringABambuCloudPrint() {
+        val bambu = BambuAccount("a", "Bambu", accessToken = "t", uid = "1")
+        assertEquals(
+            setOf(PrinterState.PRINTING, PrinterState.PAUSED),
+            PrinterState.entries.filter { skipsInBambuHandy(bambu, it) }.toSet(),
+        )
+        assertFalse(skipsInBambuHandy(LanPrinter("l", "X1C", LanKind.BAMBU, "10.0.0.2"), PrinterState.PRINTING))
     }
 }
