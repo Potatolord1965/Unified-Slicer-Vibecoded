@@ -60,6 +60,8 @@ class PrinterPageExtras(
     /** Opens the app that can skip objects of this print. */
     val skipObjects: (() -> Unit)?,
     val timelapses: TimelapseAccess?,
+    /** What Print again does for a past print; null when it can't be started again. */
+    val onPrintAgain: (PastPrint) -> (() -> Unit)?,
 )
 
 /** One printer: camera on top, a control row, then Overview · Controls · Filament · Files · History · Timelapses. */
@@ -138,7 +140,7 @@ fun PrinterScreen(
                 }
                 Section.FILAMENT -> FilamentGroups(p.filament, accent)
                 Section.FILES -> extras.files?.let { PrinterFilesList(notReadyReason(p.state), it, extras.printFile) }
-                Section.HISTORY -> extras.history?.let { PrintHistoryList(it) }
+                Section.HISTORY -> extras.history?.let { PrintHistoryList(it, extras.onPrintAgain) }
                 Section.TIMELAPSES -> extras.timelapses?.let { TimelapseList(it, accent) }
             }
             Spacer(Modifier.height(24.dp))

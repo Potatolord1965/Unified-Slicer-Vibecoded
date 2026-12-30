@@ -1,6 +1,13 @@
 package app.unifiedslicer.companion.core.source.elegoo
 
 import app.unifiedslicer.companion.core.source.Controllable
+import app.unifiedslicer.companion.core.source.HistoryCapable
+import app.unifiedslicer.companion.core.source.ReprintCapable
+import app.unifiedslicer.companion.core.source.requireReady
+import app.unifiedslicer.companion.core.model.PastPrint
+import app.unifiedslicer.companion.core.model.Reprint
+import app.unifiedslicer.companion.core.model.ReprintChoice
+import app.unifiedslicer.companion.core.net.arr
 import app.unifiedslicer.companion.core.source.PrinterCommand
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -36,8 +43,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
-import kotlinx.serialization.json.putJsonObject
 import app.unifiedslicer.companion.core.source.SourceContext
 import app.unifiedslicer.companion.core.source.TimelapseCapable
 import app.unifiedslicer.companion.core.source.awaitCondition
@@ -53,7 +58,7 @@ import kotlin.random.Random
  * elegoo_cc2_lan.py: serial from http://<ip>/system/info, then MQTT on port 1883 (user "elegoo",
  * password = access code), register, request the full status (1002) and merge 6000 pushes.
  */
-class ElegooLanSource(override val account: LanPrinter, private val ctx: SourceContext) : PrinterSource, PrintCapable, Controllable, TimelapseCapable {
+class ElegooLanSource(override val account: LanPrinter, private val ctx: SourceContext) : PrinterSource, PrintCapable, Controllable, HistoryCapable, ReprintCapable, TimelapseCapable {
     private val host = bareHost(account.host)
     private val code = account.secret.ifEmpty { DEFAULT_ACCESS_CODE }
     private val clientId = "1_PC_" + Random.nextInt(1000, 10000)
@@ -111,32 +116,50 @@ class ElegooLanSource(override val account: LanPrinter, private val ctx: SourceC
         }
 
         progress.update(100, "Starting the print…")
-        val start = buildJsonObject {
-            put("storage_media", "local"); put("filename", job.name)
-            putJsonObject("config") { put("delay_video", false); put("printer_check", true); put("print_layout", "A"); putJsonArray("slot_map") {} }
-        }
-        try {
-            request(l, M_START, start)
-        } catch (e: ElegooPrinterError) {
-            throw IOException("The printer refused to start the print (error ${e.code})")
-        }
+        ElegooJobs.start(job.name) { method, params -> request(l, method, params) }
         progress.update(100, "Print started")
     }
 
     override suspend fun control(deviceId: String, command: PrinterCommand) {
         val (method, params) = elegooRequest(command)
-        refresh()
-        val l = link?.takeIf { it.isConnected } ?: throw IOException("The printer is not reachable on this network")
-        request(l, method, params)
+        request(connected(), method, params)
     }
 
     private suspend fun connected(): MqttLink {
         refresh()
-        return link?.takeIf { it.isConnected } ?: throw IOException("Couldn't reach the printer")
+        return link?.takeIf { it.isConnected } ?: throw IOException("The printer is not reachable on this network")
     }
 
+    override suspend fun history(deviceId: String): List<PastPrint> =
+        ElegooJobs.history(request(connected(), ElegooPrinterChannel.M_HISTORY, JsonObject(emptyMap())).obj("result").arr("history_task_list").orEmpty())
+
+    override suspend fun reprint(deviceId: String, job: PastPrint): Reprint {
+        val name = job.file ?: throw IOException("The file is no longer on the printer.")
+        val l = connected()
+        requireReady(state())
+        val detail = try {
+            request(l, ElegooPrinterChannel.M_FILE_DETAIL, buildJsonObject { put("storage_media", "local"); put("filename", name) }).obj("result")
+        } catch (e: ElegooPrinterError) {
+            throw IOException("The printer can't open this file (error ${e.code}). It may have been deleted.")
+        }
+        val canvas = try {
+            request(l, ElegooPrinterChannel.M_CANVAS_STATUS, JsonObject(emptyMap())).obj("result").obj("canvas_info")
+        } catch (e: ElegooPrinterError) {
+            status.obj("canvas_info")
+        }
+        return ElegooJobs.reprint(name, detail.arr("color_map"), canvas)
+    }
+
+    override suspend fun printAgain(deviceId: String, print: Reprint, choice: ReprintChoice) {
+        val l = connected()
+        requireReady(state())
+        ElegooJobs.start(print, choice) { method, params -> request(l, method, params) }
+    }
+
+    private fun state() = status.obj("machine_status").let { ElegooStatus.state(it.int("status"), it.int("sub_status")) }
+
     override suspend fun timelapses(deviceId: String): List<Timelapse> =
-        ElegooTimelapses.parse(request(connected(), M_HISTORY, JsonObject(emptyMap()))).filter { !it.failed }.map { it.video }
+        ElegooTimelapses.parse(request(connected(), ElegooPrinterChannel.M_HISTORY, JsonObject(emptyMap()))).filter { !it.failed }.map { it.video }
 
     override suspend fun downloadTimelapse(deviceId: String, video: Timelapse, target: File, progress: SendProgress) {
         val path = if (video.needsRender) render(video, progress) else video.id
@@ -167,7 +190,7 @@ class ElegooLanSource(override val account: LanPrinter, private val ctx: SourceC
         while (System.currentTimeMillis() < end) {
             delay(3_000)
             val history = try {
-                request(l, M_HISTORY, JsonObject(emptyMap()))
+                request(l, ElegooPrinterChannel.M_HISTORY, JsonObject(emptyMap()))
             } catch (e: IOException) {
                 continue // it can be too busy to answer meanwhile
             }
@@ -188,7 +211,7 @@ class ElegooLanSource(override val account: LanPrinter, private val ctx: SourceC
         pending[id] = waiter
         try {
             l.send("elegoo/$serial/$clientId/api_request", buildJsonObject { put("id", id); put("method", method); put("params", params) }.toString())
-            val reply = withTimeoutOrNull(10_000) { waiter.await() } ?: throw IOException("The printer did not answer")
+            val reply = withTimeoutOrNull(10_000) { waiter.await() } ?: throw ElegooNoAnswer("The printer did not answer")
             val err = (reply.el("result") as? JsonObject).int("error_code") ?: 0
             if (err != 0) throw ElegooPrinterError(err, method)
             return reply
@@ -258,8 +281,6 @@ class ElegooLanSource(override val account: LanPrinter, private val ctx: SourceC
         const val VIA = "LAN"
         const val DEFAULT_ACCESS_CODE = "123456"
         const val M_STATUS = 1002
-        const val M_START = 1020
-        const val M_HISTORY = 1036
         const val M_RENDER = 1051
         const val RENDER_TIMEOUT_MS = 5 * 60_000L
         const val CHUNK = 1L shl 20

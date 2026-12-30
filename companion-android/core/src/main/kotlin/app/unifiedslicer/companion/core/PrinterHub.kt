@@ -4,6 +4,9 @@ import app.unifiedslicer.companion.core.source.FileBrowsable
 import app.unifiedslicer.companion.core.source.HistoryCapable
 import app.unifiedslicer.companion.core.model.PrinterFile
 import app.unifiedslicer.companion.core.model.PastPrint
+import app.unifiedslicer.companion.core.model.Reprint
+import app.unifiedslicer.companion.core.model.ReprintChoice
+import app.unifiedslicer.companion.core.source.ReprintCapable
 import app.unifiedslicer.companion.core.source.Controllable
 import app.unifiedslicer.companion.core.source.PrinterCommand
 import app.unifiedslicer.companion.core.camera.CameraCapable
@@ -147,6 +150,17 @@ class PrinterHub(private val ctx: SourceContext, private val factory: (Account, 
     private suspend fun withTimelapses(accountId: String): TimelapseCapable {
         val src = source(accountId)
         return src as? TimelapseCapable ?: throw java.io.IOException("${src.account.kindLabel} offers no timelapses to this app")
+    }
+
+    /** What starting [job] again needs; throws when the printer can't. */
+    suspend fun reprint(accountId: String, deviceId: String, job: PastPrint): Reprint = reprinter(accountId).reprint(deviceId, job)
+
+    suspend fun printAgain(accountId: String, deviceId: String, print: Reprint, choice: ReprintChoice) =
+        reprinter(accountId).printAgain(deviceId, print, choice)
+
+    private suspend fun reprinter(accountId: String): ReprintCapable {
+        val src = source(accountId)
+        return src as? ReprintCapable ?: throw java.io.IOException("${src.account.kindLabel} prints cannot be started again from this app")
     }
 
     private suspend fun source(accountId: String) =

@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -207,17 +208,19 @@ fun PrinterFilesList(notReady: String?, load: suspend () -> List<PrinterFile>, o
 
 /** Past prints, newest first. */
 @Composable
-fun PrintHistoryList(load: suspend () -> List<PastPrint>) {
-    LoadList(load, "No past prints yet.") { job -> PastPrintRow(job, null) }
+fun PrintHistoryList(load: suspend () -> List<PastPrint>, onPrintAgain: (PastPrint) -> (() -> Unit)?) {
+    LoadList(load, "No past prints yet.") { job -> PastPrintRow(job, null, onPrintAgain(job)) }
 }
 
+/** [onPrintAgain] is null when the print can't be started again. */
 @Composable
-fun PastPrintRow(job: PastPrint, printerName: String?) {
+fun PastPrintRow(job: PastPrint, printerName: String?, onPrintAgain: (() -> Unit)?) {
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(job.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val meta = listOfNotNull(printerName, job.startedAt?.let(::formatDate), job.durationSeconds?.let(::formatDuration))
             if (meta.isNotEmpty()) Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = LocalStudio.current.muted)
+            if (onPrintAgain != null) TextButton(onClick = onPrintAgain, contentPadding = PaddingValues(end = 12.dp)) { Text("Print again") }
         }
         val label = job.note ?: when (job.state) {
             PrinterState.FINISHED -> "Done"

@@ -18,7 +18,7 @@
             <action android:name="android.intent.action.GET_CONTENT" />
             <data android:mimeType="*/*" />
         </intent>
-        <!-- Bambu Handy, opened to skip objects of a Bambu print -->
+        <!-- Bambu Handy, opened to skip objects of a Bambu print and to print one again. -->
         <package android:name="bbl.intl.bambulab.com" />
     </queries>
 

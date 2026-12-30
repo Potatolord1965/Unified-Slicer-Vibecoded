@@ -52,7 +52,9 @@ import app.unifiedslicer.companion.core.model.ElegooAccount
 import app.unifiedslicer.companion.core.model.LanKind
 import app.unifiedslicer.companion.core.model.LanPrinter
 import app.unifiedslicer.companion.core.model.MarkforgedAccount
+import app.unifiedslicer.companion.core.model.PastPrint
 import app.unifiedslicer.companion.core.model.PrinterState
+import app.unifiedslicer.companion.core.model.PrinterStatus
 import app.unifiedslicer.companion.core.search.ModelSite
 import app.unifiedslicer.companion.core.source.PrintJob
 import app.unifiedslicer.companion.core.source.canBrowseFiles
@@ -184,6 +186,15 @@ fun CompanionNav(
         nav.popBackStack("home", inclusive = false)
     }
 
+    var again by remember { mutableStateOf<JobEntry?>(null) }
+    fun printAgain(p: PrinterStatus, job: PastPrint): (() -> Unit)? =
+        if (canPrintAgain(accounts.firstOrNull { it.id == p.accountId }, job)) ({ again = JobEntry(p, job) }) else null
+    again?.let { e ->
+        val onClose = { again = null }
+        if (accounts.any { it.id == e.printer.accountId && it is BambuAccount }) BambuHandyDialog(e.job, onClose)
+        else PrintAgainDialog(e, { app.printers.reprint(e.printer, e.job) }, { print, choice -> app.printers.printAgain(e.printer, print, choice) }, onClose)
+    }
+
     fun openPrinterPage(key: String) = nav.navigate("printer/" + Uri.encode(key))
 
     NavHost(nav, startDestination = "home") {
@@ -224,6 +235,7 @@ fun CompanionNav(
                             withHistory = printers.filter { p -> byId[p.accountId]?.let(::hasHistory) == true },
                             load = { app.printers.history(it) },
                             onOpen = ::openPrinterPage,
+                            onPrintAgain = ::printAgain,
                         )
                     }
                     Tab.DISCOVER -> DiscoverScreen(
@@ -272,6 +284,7 @@ fun CompanionNav(
                     load = { app.printers.timelapses(printer) },
                     fetch = { video, onProgress -> app.printers.fetchTimelapse(app, printer, video, onProgress) },
                 ) else null,
+                onPrintAgain = { job -> printer?.let { printAgain(it, job) } },
             )
             PrinterScreen(
                 p = printer,
