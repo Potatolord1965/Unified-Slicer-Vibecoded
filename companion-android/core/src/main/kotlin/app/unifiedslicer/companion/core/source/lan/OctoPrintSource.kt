@@ -10,12 +10,14 @@ import app.unifiedslicer.companion.core.camera.CameraFeed
 import app.unifiedslicer.companion.core.model.LanPrinter
 import app.unifiedslicer.companion.core.model.PrinterState
 import app.unifiedslicer.companion.core.model.PrinterStatus
+import app.unifiedslicer.companion.core.model.Timelapse
 import app.unifiedslicer.companion.core.net.HttpException
 import app.unifiedslicer.companion.core.net.bool
 import app.unifiedslicer.companion.core.net.long
 import app.unifiedslicer.companion.core.net.num
 import app.unifiedslicer.companion.core.net.obj
 import app.unifiedslicer.companion.core.net.str
+import app.unifiedslicer.companion.core.net.download
 import app.unifiedslicer.companion.core.net.fetchText
 import app.unifiedslicer.companion.core.net.fileBody
 import app.unifiedslicer.companion.core.net.forUploads
@@ -23,10 +25,12 @@ import app.unifiedslicer.companion.core.source.PrintCapable
 import app.unifiedslicer.companion.core.source.PrintJob
 import app.unifiedslicer.companion.core.source.SendProgress
 import app.unifiedslicer.companion.core.source.SourceContext
+import app.unifiedslicer.companion.core.source.TimelapseCapable
 import okhttp3.MultipartBody
 import kotlinx.serialization.json.JsonElement
+import java.io.File
 
-class OctoPrintSource(account: LanPrinter, ctx: SourceContext) : HttpPrinterSource(account, ctx), PrintCapable, Controllable, CameraCapable, FileBrowsable {
+class OctoPrintSource(account: LanPrinter, ctx: SourceContext) : HttpPrinterSource(account, ctx), PrintCapable, Controllable, CameraCapable, FileBrowsable, TimelapseCapable {
     override val via = "LAN · OctoPrint"
 
     override suspend fun read(): PrinterStatus {
@@ -81,6 +85,18 @@ class OctoPrintSource(account: LanPrinter, ctx: SourceContext) : HttpPrinterSour
 
     override suspend fun printFile(deviceId: String, file: PrinterFile) =
         post("/api/files/local/" + encodePath(file.path), """{"command":"select","print":true}""")
+
+    /** files[]: {name, bytes, timestamp (s), url}; url is a path on the OctoPrint server. */
+    override suspend fun timelapses(deviceId: String): List<Timelapse> =
+        get("/api/timelapse").arr("files").orEmpty().mapNotNull { f ->
+            val name = f.str("name") ?: return@mapNotNull null
+            Timelapse(name, name, title = name.substringBeforeLast('.'), sizeBytes = f.long("bytes"), recordedAt = f.num("timestamp")?.let { (it * 1000).toLong() })
+        }.sortedByDescending { it.recordedAt ?: 0 }
+
+    override suspend fun downloadTimelapse(deviceId: String, video: Timelapse, target: File, progress: SendProgress) {
+        progress.update(0, "Copying the video…")
+        ctx.http.download(request("/downloads/timelapse/" + encodePath(video.id)).build(), target, video.sizeBytes) { progress.update(it, null) }
+    }
 
     fun parse(printer: JsonElement, job: JsonElement): PrinterStatus {
         val flags = printer.obj("state").obj("flags")

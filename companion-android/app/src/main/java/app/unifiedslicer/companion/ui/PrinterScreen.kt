@@ -47,7 +47,7 @@ import app.unifiedslicer.companion.ui.theme.LocalStudio
 import app.unifiedslicer.companion.ui.theme.NumberStyle
 import app.unifiedslicer.companion.ui.theme.color
 
-private enum class Section(val label: String) { OVERVIEW("Overview"), CONTROLS("Controls"), FILAMENT("Filament"), FILES("Files"), HISTORY("History") }
+private enum class Section(val label: String) { OVERVIEW("Overview"), CONTROLS("Controls"), FILAMENT("Filament"), FILES("Files"), HISTORY("History"), TIMELAPSES("Timelapses") }
 
 /** What the printer page can show besides status; null entries are hidden. */
 class PrinterPageExtras(
@@ -59,9 +59,10 @@ class PrinterPageExtras(
     val history: (suspend () -> List<PastPrint>)?,
     /** Opens the app that can skip objects of this print. */
     val skipObjects: (() -> Unit)?,
+    val timelapses: TimelapseAccess?,
 )
 
-/** One printer: camera on top, a control row, then Overview · Controls · Filament · Files · History. */
+/** One printer: camera on top, a control row, then Overview · Controls · Filament · Files · History · Timelapses. */
 @Composable
 fun PrinterScreen(
     p: PrinterStatus?,
@@ -109,6 +110,7 @@ fun PrinterScreen(
             if (p.filament.isNotEmpty()) add(Section.FILAMENT)
             if (extras.files != null) add(Section.FILES)
             if (extras.history != null) add(Section.HISTORY)
+            if (extras.timelapses != null) add(Section.TIMELAPSES)
         }
         // By name: a section that comes or goes moves the others.
         var selected by rememberSaveable(p.key) { mutableStateOf(Section.OVERVIEW.name) }
@@ -137,6 +139,7 @@ fun PrinterScreen(
                 Section.FILAMENT -> FilamentGroups(p.filament, accent)
                 Section.FILES -> extras.files?.let { PrinterFilesList(notReadyReason(p.state), it, extras.printFile) }
                 Section.HISTORY -> extras.history?.let { PrintHistoryList(it) }
+                Section.TIMELAPSES -> extras.timelapses?.let { TimelapseList(it, accent) }
             }
             Spacer(Modifier.height(24.dp))
         }

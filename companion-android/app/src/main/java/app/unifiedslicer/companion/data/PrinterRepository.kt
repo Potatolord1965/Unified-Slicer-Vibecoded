@@ -1,5 +1,6 @@
 package app.unifiedslicer.companion.data
 
+import android.content.Context
 import app.unifiedslicer.companion.core.HubSnapshot
 import app.unifiedslicer.companion.core.PrinterHub
 import app.unifiedslicer.companion.core.source.SourceContext
@@ -8,6 +9,7 @@ import app.unifiedslicer.companion.core.camera.CameraFeed
 import app.unifiedslicer.companion.core.model.PastPrint
 import app.unifiedslicer.companion.core.model.PrinterFile
 import app.unifiedslicer.companion.core.source.LateCommand
+import app.unifiedslicer.companion.core.model.Timelapse
 import app.unifiedslicer.companion.core.source.PrintJob
 import app.unifiedslicer.companion.core.source.PrinterCommand
 import app.unifiedslicer.companion.core.source.lateCommand
@@ -27,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
+import java.io.File
 
 /**
  * Live printer status for the UI. The activity drives [refresh] on a timer while it is visible, and
@@ -213,6 +216,17 @@ class PrinterRepository(
     }
 
     suspend fun history(printer: PrinterStatus): List<PastPrint> = withContext(Dispatchers.Default) { hub.history(printer.accountId, printer.deviceId) }
+
+    suspend fun timelapses(printer: PrinterStatus): List<Timelapse> = withContext(Dispatchers.Default) { hub.timelapses(printer.accountId, printer.deviceId) }
+
+    /** [video] as a file on the phone; one copied before is used again. */
+    suspend fun fetchTimelapse(context: Context, printer: PrinterStatus, video: Timelapse, onProgress: (Int?, String?) -> Unit): File = withContext(Dispatchers.IO) {
+        TimelapseFiles.file(context, printer.key, video).also { target ->
+            if (!target.exists()) TimelapseFiles.fetch(context, target) { part ->
+                hub.downloadTimelapse(printer.accountId, printer.deviceId, video, part) { percent, status -> onProgress(percent, status) }
+            }
+        }
+    }
 
     fun refreshAsync() { scope.launch { refresh() } }
 

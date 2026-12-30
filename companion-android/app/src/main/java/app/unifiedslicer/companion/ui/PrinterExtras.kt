@@ -127,7 +127,7 @@ fun parseHex(hex: String): Color? {
 
 /** Loads a list when shown (and on Retry), with loading and error states, inside a page. */
 @Composable
-private fun <T> LoadList(load: suspend () -> List<T>, empty: String, row: @Composable (T) -> Unit) {
+internal fun <T> LoadList(load: suspend () -> List<T>, empty: String, row: @Composable (T) -> Unit) {
     var attempt by remember { mutableIntStateOf(0) }
     var items by remember { mutableStateOf<List<T>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }

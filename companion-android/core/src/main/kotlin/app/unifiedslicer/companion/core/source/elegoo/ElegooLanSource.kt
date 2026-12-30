@@ -8,6 +8,7 @@ import app.unifiedslicer.companion.core.model.Brand
 import app.unifiedslicer.companion.core.model.LanPrinter
 import app.unifiedslicer.companion.core.model.PrinterState
 import app.unifiedslicer.companion.core.model.PrinterStatus
+import app.unifiedslicer.companion.core.model.Timelapse
 import app.unifiedslicer.companion.core.net.AuthException
 import app.unifiedslicer.companion.core.net.HttpException
 import app.unifiedslicer.companion.core.net.MqttLink
@@ -19,6 +20,7 @@ import app.unifiedslicer.companion.core.net.mergeJson
 import app.unifiedslicer.companion.core.net.obj
 import app.unifiedslicer.companion.core.net.parseJson
 import app.unifiedslicer.companion.core.net.str
+import app.unifiedslicer.companion.core.net.download
 import app.unifiedslicer.companion.core.net.fetchText
 import app.unifiedslicer.companion.core.net.fileBody
 import app.unifiedslicer.companion.core.net.forUploads
@@ -29,6 +31,7 @@ import app.unifiedslicer.companion.core.source.PrintJob
 import app.unifiedslicer.companion.core.source.PrinterSource
 import app.unifiedslicer.companion.core.source.SendProgress
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
@@ -36,9 +39,12 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import app.unifiedslicer.companion.core.source.SourceContext
+import app.unifiedslicer.companion.core.source.TimelapseCapable
 import app.unifiedslicer.companion.core.source.awaitCondition
 import kotlinx.serialization.json.JsonObject
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
+import java.io.File
 import java.io.IOException
 import kotlin.random.Random
 
@@ -47,7 +53,7 @@ import kotlin.random.Random
  * elegoo_cc2_lan.py: serial from http://<ip>/system/info, then MQTT on port 1883 (user "elegoo",
  * password = access code), register, request the full status (1002) and merge 6000 pushes.
  */
-class ElegooLanSource(override val account: LanPrinter, private val ctx: SourceContext) : PrinterSource, PrintCapable, Controllable {
+class ElegooLanSource(override val account: LanPrinter, private val ctx: SourceContext) : PrinterSource, PrintCapable, Controllable, TimelapseCapable {
     private val host = bareHost(account.host)
     private val code = account.secret.ifEmpty { DEFAULT_ACCESS_CODE }
     private val clientId = "1_PC_" + Random.nextInt(1000, 10000)
@@ -122,6 +128,54 @@ class ElegooLanSource(override val account: LanPrinter, private val ctx: SourceC
         refresh()
         val l = link?.takeIf { it.isConnected } ?: throw IOException("The printer is not reachable on this network")
         request(l, method, params)
+    }
+
+    private suspend fun connected(): MqttLink {
+        refresh()
+        return link?.takeIf { it.isConnected } ?: throw IOException("Couldn't reach the printer")
+    }
+
+    override suspend fun timelapses(deviceId: String): List<Timelapse> =
+        ElegooTimelapses.parse(request(connected(), M_HISTORY, JsonObject(emptyMap()))).filter { !it.failed }.map { it.video }
+
+    override suspend fun downloadTimelapse(deviceId: String, video: Timelapse, target: File, progress: SendProgress) {
+        val path = if (video.needsRender) render(video, progress) else video.id
+        progress.update(0, "Copying the video…")
+        val url = "http://$host/download".toHttpUrl().newBuilder()
+            // Where Elegoo's own pages put the access code.
+            .addQueryParameter("X-Token", code).addQueryParameter("file_name", path).build()
+        try {
+            ctx.http.download(Request.Builder().url(url).header("X-Token", code).build(), target, video.sizeBytes) { progress.update(it, null) }
+        } catch (e: java.net.SocketTimeoutException) {
+            // The printer doesn't answer at all for a file it doesn't have.
+            throw IOException("The printer didn't send the video. It may have been deleted.", e)
+        }
+    }
+
+    /** Has the printer turn its pictures into a video, and returns the video's path. */
+    private suspend fun render(video: Timelapse, progress: SendProgress): String {
+        val l = connected()
+        if (status.obj("machine_status").int("status") != 1) throw IOException("The printer makes the video itself and is busy now. Try again when it's idle.")
+        progress.update(null, "The printer is making the video…")
+        try {
+            request(l, M_RENDER, buildJsonObject { put("url", video.id) })
+        } catch (e: ElegooPrinterError) {
+            throw IOException("The printer couldn't make the video (error ${e.code})")
+        }
+        // The reply only says it was asked; the history shows when it is done.
+        val end = System.currentTimeMillis() + RENDER_TIMEOUT_MS
+        while (System.currentTimeMillis() < end) {
+            delay(3_000)
+            val history = try {
+                request(l, M_HISTORY, JsonObject(emptyMap()))
+            } catch (e: IOException) {
+                continue // it can be too busy to answer meanwhile
+            }
+            val now = ElegooTimelapses.parse(history).firstOrNull { it.taskId == video.taskId } ?: continue
+            if (now.failed) throw IOException("The printer couldn't make the video")
+            if (!now.video.needsRender) return now.video.id
+        }
+        throw IOException("The printer is taking too long to make the video. Look again later.")
     }
 
     private val pending = ConcurrentHashMap<Int, CompletableDeferred<JsonElement>>()
@@ -205,6 +259,9 @@ class ElegooLanSource(override val account: LanPrinter, private val ctx: SourceC
         const val DEFAULT_ACCESS_CODE = "123456"
         const val M_STATUS = 1002
         const val M_START = 1020
+        const val M_HISTORY = 1036
+        const val M_RENDER = 1051
+        const val RENDER_TIMEOUT_MS = 5 * 60_000L
         const val CHUNK = 1L shl 20
         const val M_STATUS_PUSH = 6000
     }
