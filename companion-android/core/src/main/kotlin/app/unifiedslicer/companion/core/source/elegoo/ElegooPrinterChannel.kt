@@ -47,7 +47,7 @@ class ElegooPrinterChannel private constructor(private val printerUser: String) 
             (session ?: throw IOException("Not connected to Elegoo messaging")).publish(printerUser, msg.toString())
             if (!needReply) return null
             val reply = withTimeoutOrNull(timeoutSeconds * 1000L) { waiter.await() }
-                ?: throw IOException("The printer did not answer within $timeoutSeconds s. Is it online?")
+                ?: throw ElegooNoAnswer("The printer did not answer within $timeoutSeconds s. Is it online?")
             val code = (reply.el("result") as? JsonObject).int("error_code") ?: 0
             if (code != 0) throw ElegooPrinterError(code, method)
             return reply
@@ -70,6 +70,9 @@ class ElegooPrinterChannel private constructor(private val printerUser: String) 
         const val M_HOME = 1026
         const val M_MOVE = 1027
         const val M_SET_TEMPERATURE = 1028
+        const val M_HISTORY = 1036
+        const val M_FILE_DETAIL = 1046
+        const val M_CANVAS_STATUS = 2005
         const val M_DOWNLOAD_FILE = 1057
         const val M_CANCEL_DOWNLOAD = 1058
         const val M_DOWNLOAD_PROGRESS = 6006
@@ -82,10 +85,14 @@ class ElegooPrinterChannel private constructor(private val printerUser: String) 
     }
 }
 
+/** A request was sent, but no reply came: the printer may still have acted on it. */
+class ElegooNoAnswer(message: String) : IOException(message)
+
 class ElegooPrinterError(val code: Int, method: Int) : IOException(
     when (code) {
         1009 -> "The printer is busy (error 1009)"
         1010 -> "The printer is not printing (error 1010)"
+        1021 -> "The file is no longer on the printer (error 1021)"
         1026 -> "The printer has no bed mesh yet (error 1026)"
         else -> "The printer refused the request (method $method, error $code)"
     }

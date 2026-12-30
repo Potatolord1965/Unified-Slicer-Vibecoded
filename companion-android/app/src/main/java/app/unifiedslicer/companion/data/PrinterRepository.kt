@@ -7,8 +7,11 @@ import app.unifiedslicer.companion.core.model.PrinterStatus
 import app.unifiedslicer.companion.core.camera.CameraFeed
 import app.unifiedslicer.companion.core.model.PastPrint
 import app.unifiedslicer.companion.core.model.PrinterFile
+import app.unifiedslicer.companion.core.model.Reprint
+import app.unifiedslicer.companion.core.model.ReprintChoice
 import app.unifiedslicer.companion.core.source.PrintJob
 import app.unifiedslicer.companion.core.source.PrinterCommand
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
@@ -25,6 +28,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Live printer status for the UI. The activity drives [refresh] on a timer while it is visible, and
@@ -174,14 +179,53 @@ class PrinterRepository(
         }
     }
 
-    suspend fun history(printer: PrinterStatus): List<PastPrint> = withContext(Dispatchers.Default) { hub.history(printer.accountId, printer.deviceId) }
+    suspend fun history(printer: PrinterStatus): List<PastPrint> = connected { hub.history(printer.accountId, printer.deviceId) }
+
+    /** What starting [job] on [printer] again needs. Throws with a readable message when the printer can't. */
+    suspend fun reprint(printer: PrinterStatus, job: PastPrint): Reprint = connected {
+        requireNoSend()
+        hub.reprint(printer.accountId, printer.deviceId, job)
+    }
+
+    /** Starts [print] on [printer]; returns why it failed, or null. Leaving the screen doesn't cut it off halfway. */
+    suspend fun printAgain(printer: PrinterStatus, print: Reprint, choice: ReprintChoice): String? = scope.async {
+        try {
+            connected {
+                requireNoSend()
+                hub.printAgain(printer.accountId, printer.deviceId, print, choice)
+            }
+            scope.launch { delay(1500); refresh() }
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.message ?: e.javaClass.simpleName
+        }
+    }.await()
+
+    /** Elegoo's cloud allows one messaging session, which a send needs until it ends. */
+    private fun requireNoSend() {
+        if (_send.value?.running == true) throw IOException("A file is being sent to a printer. Try again when it finishes.")
+    }
+
+    private val inUse = AtomicInteger()
+
+    /** Runs [block], which may open connections, on a screen that keeps none open (Jobs). */
+    private suspend fun <T> connected(block: suspend () -> T): T = withContext(Dispatchers.Default) {
+        inUse.incrementAndGet()
+        try {
+            block()
+        } finally {
+            if (inUse.decrementAndGet() == 0 && !isLive()) disconnect()
+        }
+    }
 
     fun refreshAsync() { scope.launch { refresh() } }
 
-    /** Drops the open connections, unless a send is using one; the send then does it when it ends. */
+    /** Drops the open connections, unless a send or another request is using one; that then does it when it ends. */
     fun disconnect() { scope.launch { dropConnections() } }
 
-    private suspend fun dropConnections() { if (_send.value?.running != true) hub.disconnect() }
+    private suspend fun dropConnections() { if (_send.value?.running != true && inUse.get() == 0) hub.disconnect() }
 }
 
 data class SendState(

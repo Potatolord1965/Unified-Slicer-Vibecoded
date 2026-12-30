@@ -18,6 +18,8 @@
             <action android:name="android.intent.action.GET_CONTENT" />
             <data android:mimeType="*/*" />
         </intent>
+        <!-- Bambu Handy, which Print again hands Bambu Lab prints to. -->
+        <package android:name="bbl.intl.bambulab.com" />
     </queries>
 
     <!-- Printers on the local network speak plain HTTP/MQTT; accounts are kept encrypted

@@ -110,10 +110,29 @@ interface HistoryCapable {
     suspend fun history(deviceId: String): List<app.unifiedslicer.companion.core.model.PastPrint>
 }
 
+/** A source that can start a past print again from the file the printer still has. */
+interface ReprintCapable {
+    /** Checks that the printer is free and still has the file of [job]. Throws with a readable message when not. */
+    suspend fun reprint(deviceId: String, job: app.unifiedslicer.companion.core.model.PastPrint): app.unifiedslicer.companion.core.model.Reprint
+    /** Starts [print]. Throws with a readable message when it is refused. */
+    suspend fun printAgain(deviceId: String, print: app.unifiedslicer.companion.core.model.Reprint, choice: app.unifiedslicer.companion.core.model.ReprintChoice)
+}
+
+/** Throws unless a printer in [state] takes a new print. */
+internal fun requireReady(state: app.unifiedslicer.companion.core.model.PrinterState) {
+    if (state.ready) return
+    throw java.io.IOException(when {
+        state.active -> "The printer is busy with another print."
+        state == app.unifiedslicer.companion.core.model.PrinterState.OFFLINE -> "The printer is offline."
+        else -> "The printer's state isn't known yet, so it might be printing."
+    })
+}
+
 /** Whether printers of [account] can list their stored files in this app. */
 fun canBrowseFiles(account: Account): Boolean =
     account is LanPrinter && account.kind in setOf(LanKind.MOONRAKER, LanKind.OCTOPRINT, LanKind.PRUSALINK)
 
 /** Whether this app can read [account]'s print history. */
 fun hasHistory(account: Account): Boolean =
-    account is BambuAccount || account is LanPrinter && account.kind == LanKind.MOONRAKER
+    account is BambuAccount || account is ElegooAccount ||
+        account is LanPrinter && (account.kind == LanKind.MOONRAKER || account.kind == LanKind.ELEGOO_CC2)

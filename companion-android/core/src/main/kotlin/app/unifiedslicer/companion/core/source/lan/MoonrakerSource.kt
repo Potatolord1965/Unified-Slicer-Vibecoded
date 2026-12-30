@@ -4,6 +4,10 @@ import app.unifiedslicer.companion.core.source.FileBrowsable
 import app.unifiedslicer.companion.core.source.HistoryCapable
 import app.unifiedslicer.companion.core.model.PrinterFile
 import app.unifiedslicer.companion.core.model.PastPrint
+import app.unifiedslicer.companion.core.model.Reprint
+import app.unifiedslicer.companion.core.model.ReprintChoice
+import app.unifiedslicer.companion.core.source.ReprintCapable
+import app.unifiedslicer.companion.core.source.requireReady
 import app.unifiedslicer.companion.core.net.long
 import app.unifiedslicer.companion.core.source.motionGcode
 import app.unifiedslicer.companion.core.source.Controllable
@@ -31,7 +35,7 @@ import okhttp3.MultipartBody
 import kotlinx.serialization.json.JsonElement
 
 /** Klipper through Moonraker's HTTP API. */
-class MoonrakerSource(account: LanPrinter, ctx: SourceContext) : HttpPrinterSource(account, ctx), PrintCapable, Controllable, CameraCapable, FileBrowsable, HistoryCapable {
+class MoonrakerSource(account: LanPrinter, ctx: SourceContext) : HttpPrinterSource(account, ctx), PrintCapable, Controllable, CameraCapable, FileBrowsable, HistoryCapable, ReprintCapable {
     override val via = "LAN · Moonraker"
 
     override suspend fun read(): PrinterStatus {
@@ -89,6 +93,16 @@ class MoonrakerSource(account: LanPrinter, ctx: SourceContext) : HttpPrinterSour
     override suspend fun history(deviceId: String): List<PastPrint> =
         parseHistory(get("/server/history/list?limit=30&order=desc"))
 
+    override suspend fun reprint(deviceId: String, job: PastPrint): Reprint {
+        requireReady(refresh().single().state)
+        return Reprint(job.file ?: throw java.io.IOException("The file is no longer on the printer."))
+    }
+
+    override suspend fun printAgain(deviceId: String, print: Reprint, choice: ReprintChoice) {
+        requireReady(refresh().single().state)
+        printFile(deviceId, PrinterFile(print.file))
+    }
+
     fun parseHistory(reply: JsonElement): List<PastPrint> = reply.obj("result").arr("jobs").orEmpty().mapNotNull { j ->
         val name = j.str("filename") ?: return@mapNotNull null
         val status = j.str("status")
@@ -103,6 +117,8 @@ class MoonrakerSource(account: LanPrinter, ctx: SourceContext) : HttpPrinterSour
             startedAt = j.num("start_time")?.let { (it * 1000).toLong() },
             durationSeconds = j.num("print_duration")?.toLong()?.takeIf { it > 0 },
             note = when (status) { "cancelled" -> "Cancelled"; "klippy_shutdown", "klippy_disconnect" -> "Klipper stopped"; else -> null },
+            // Moonraker says when the file was deleted since.
+            file = name.takeIf { status != "in_progress" && j.bool("exists") != false },
         )
     }
 

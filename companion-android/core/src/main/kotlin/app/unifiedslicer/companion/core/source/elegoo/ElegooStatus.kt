@@ -68,8 +68,10 @@ object ElegooStatus {
                     type = type.ifEmpty { "Empty" },
                     color = tray.str("filament_color")?.let { c -> if (c.startsWith("#")) c.uppercase() else "#" + c.uppercase() }?.takeIf { it.length == 7 },
                     active = id == activeCanvas && trayId == activeTray,
-                    empty = type.isEmpty(),
+                    empty = type.isEmpty() || tray.int("status") == 0,
                     unit = if (many) "Canvas ${id + 1}" else "Canvas",
+                    canvasId = id,
+                    trayId = trayId,
                 )
             }
         }

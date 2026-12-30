@@ -36,7 +36,8 @@ The camera shows only for printers added by address on the local network, and co
 - **Filament:** Bambu AMS (and AMS HT) trays plus the external spool, from the `ams` / `vt_tray` report; Elegoo Canvas trays from `canvas_info` in the status. The tray feeding the nozzle is outlined.
 - **Move:** Home and relative X/Y/Z steps (0.1 / 1 / 10 mm) on an idle printer. Raw G-code where the printer takes it (Bambu `gcode_line`, Creality `gcodeCmd`, Moonraker), Elegoo methods 1026 / 1027, OctoPrint's printhead API. PrusaLink has no motion API.
 - **Files on the printer:** Moonraker, OctoPrint and PrusaLink list their stored print files and start one.
-- **History:** Bambu cloud task list (`/v1/user-service/my/tasks`) and Moonraker's job history.
+- **History:** Bambu cloud task list (`/v1/user-service/my/tasks`) Elegoo's cloud (`device/event-data/page`, key `history_task`), the Centauri Carbon 2 itself on the network (method 1036) and Moonraker's job history.
+- **Print again** (from the history): starts the file the printer still has. Moonraker by path; Elegoo with method 1020 after checking the file (`local-file/filename`, or 1046 on the network) and the Canvas slots (2005), asking which slot each filament uses. Bambu printers only start prints from Bambu's own apps, so the app opens Bambu Handy, whose Printing History has the same print.
 
 Elegoo light and speed (methods 1029 / 1031) are not wired: their parameters are not published.
 

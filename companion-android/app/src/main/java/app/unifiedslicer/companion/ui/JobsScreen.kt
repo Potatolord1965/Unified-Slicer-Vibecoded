@@ -51,6 +51,8 @@ fun JobsScreen(
     withHistory: List<PrinterStatus>,
     load: suspend (PrinterStatus) -> List<PastPrint>,
     onOpen: (String) -> Unit,
+    /** What Print again does for a past print; null when it can't be started again. */
+    onPrintAgain: (PrinterStatus, PastPrint) -> (() -> Unit)?,
 ) {
     var attempt by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
@@ -92,7 +94,7 @@ fun JobsScreen(
                 val list = entries
                 when {
                     !connecting && withHistory.isEmpty() -> item {
-                        Text("None of your printers keeps a history this app can read. Bambu Lab accounts and Klipper printers do.",
+                        Text("None of your printers keeps a history this app can read. Bambu Lab and Elegoo accounts, the Centauri Carbon 2 and Klipper printers do.",
                             style = MaterialTheme.typography.bodyMedium, color = muted)
                     }
                     list == null -> item {
@@ -104,7 +106,7 @@ fun JobsScreen(
                         Panel(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(horizontal = 16.dp)) {
                                 list.forEachIndexed { i, e ->
-                                    PastPrintRow(e.job, e.printer.name)
+                                    PastPrintRow(e.job, e.printer.name, onPrintAgain(e.printer, e.job))
                                     if (i < list.lastIndex) HorizontalDivider(color = LocalStudio.current.hairline)
                                 }
                             }
