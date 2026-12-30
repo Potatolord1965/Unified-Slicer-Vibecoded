@@ -15,11 +15,13 @@ import app.unifiedslicer.companion.core.net.bool
 import app.unifiedslicer.companion.core.model.LanPrinter
 import app.unifiedslicer.companion.core.model.PrinterState
 import app.unifiedslicer.companion.core.model.PrinterStatus
+import app.unifiedslicer.companion.core.model.Timelapse
 import app.unifiedslicer.companion.core.net.HttpException
 import app.unifiedslicer.companion.core.net.int
 import app.unifiedslicer.companion.core.net.num
 import app.unifiedslicer.companion.core.net.obj
 import app.unifiedslicer.companion.core.net.str
+import app.unifiedslicer.companion.core.net.download
 import app.unifiedslicer.companion.core.net.fetchText
 import app.unifiedslicer.companion.core.net.fileBody
 import app.unifiedslicer.companion.core.net.forUploads
@@ -27,11 +29,13 @@ import app.unifiedslicer.companion.core.source.PrintCapable
 import app.unifiedslicer.companion.core.source.PrintJob
 import app.unifiedslicer.companion.core.source.SendProgress
 import app.unifiedslicer.companion.core.source.SourceContext
+import app.unifiedslicer.companion.core.source.TimelapseCapable
 import okhttp3.MultipartBody
 import kotlinx.serialization.json.JsonElement
+import java.io.File
 
 /** Klipper through Moonraker's HTTP API. */
-class MoonrakerSource(account: LanPrinter, ctx: SourceContext) : HttpPrinterSource(account, ctx), PrintCapable, Controllable, CameraCapable, FileBrowsable, HistoryCapable {
+class MoonrakerSource(account: LanPrinter, ctx: SourceContext) : HttpPrinterSource(account, ctx), PrintCapable, Controllable, CameraCapable, FileBrowsable, HistoryCapable, TimelapseCapable {
     override val via = "LAN · Moonraker"
 
     override suspend fun read(): PrinterStatus {
@@ -85,6 +89,26 @@ class MoonrakerSource(account: LanPrinter, ctx: SourceContext) : HttpPrinterSour
 
     override suspend fun printFile(deviceId: String, file: PrinterFile) =
         post("/printer/print/start?filename=" + encodePath(file.path))
+
+    /** The videos of the moonraker-timelapse add-on, which registers its folder as "timelapse". */
+    override suspend fun timelapses(deviceId: String): List<Timelapse> {
+        val list = try {
+            get("/server/files/list?root=timelapse")
+        } catch (e: HttpException) {
+            if (e.code == 400 || e.code == 404) return emptyList() // the add-on isn't installed
+            throw e
+        }
+        return list.arr("result").orEmpty().mapNotNull { f ->
+            val path = f.str("path")?.takeIf { it.endsWith(".mp4", ignoreCase = true) } ?: return@mapNotNull null
+            val name = path.substringAfterLast('/')
+            Timelapse(path, name, title = name.substringBeforeLast('.'), sizeBytes = f.long("size"), recordedAt = f.num("modified")?.let { (it * 1000).toLong() })
+        }.sortedByDescending { it.recordedAt ?: 0 }
+    }
+
+    override suspend fun downloadTimelapse(deviceId: String, video: Timelapse, target: File, progress: SendProgress) {
+        progress.update(0, "Copying the video…")
+        ctx.http.download(request("/server/files/timelapse/" + encodePath(video.id)).build(), target, video.sizeBytes) { progress.update(it, null) }
+    }
 
     override suspend fun history(deviceId: String): List<PastPrint> =
         parseHistory(get("/server/history/list?limit=30&order=desc"))

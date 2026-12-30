@@ -9,6 +9,7 @@ import app.unifiedslicer.companion.core.model.Brand
 import app.unifiedslicer.companion.core.model.LanPrinter
 import app.unifiedslicer.companion.core.model.PrinterState
 import app.unifiedslicer.companion.core.model.PrinterStatus
+import app.unifiedslicer.companion.core.model.Timelapse
 import app.unifiedslicer.companion.core.net.MqttLink
 import app.unifiedslicer.companion.core.net.bambuPrinterSocketFactory
 import app.unifiedslicer.companion.core.net.bareHost
@@ -16,14 +17,17 @@ import app.unifiedslicer.companion.core.net.certificateProblem
 import app.unifiedslicer.companion.core.net.obj
 import app.unifiedslicer.companion.core.net.parseJson
 import app.unifiedslicer.companion.core.source.PrinterSource
+import app.unifiedslicer.companion.core.source.SendProgress
+import app.unifiedslicer.companion.core.source.TimelapseCapable
 import app.unifiedslicer.companion.core.source.awaitCondition
 import kotlinx.serialization.json.JsonObject
+import java.io.File
 
 /**
  * A Bambu printer in LAN mode: MQTT over TLS on port 8883, user "bblp", password = the access
  * code from the printer's screen. The printer's certificate must be Bambu Lab's and name [serial].
  */
-class BambuLanSource(override val account: LanPrinter) : PrinterSource, Controllable, CameraCapable {
+class BambuLanSource(override val account: LanPrinter) : PrinterSource, Controllable, CameraCapable, TimelapseCapable {
     private val serial = account.serial.trim()
     @Volatile private var report: JsonObject? = null
     @Volatile private var reportAt = 0L
@@ -81,6 +85,13 @@ class BambuLanSource(override val account: LanPrinter) : PrinterSource, Controll
             else -> throw java.io.IOException("Turn on LAN Only Liveview on the printer's screen to watch the camera")
         }
     }
+
+    private val storage = BambuTimelapses(bareHost(account.host), account.secret, serial)
+
+    override suspend fun timelapses(deviceId: String): List<Timelapse> = storage.list()
+
+    override suspend fun downloadTimelapse(deviceId: String, video: Timelapse, target: File, progress: SendProgress) =
+        storage.download(video, target, progress)
 
     override fun close() = link.close()
 

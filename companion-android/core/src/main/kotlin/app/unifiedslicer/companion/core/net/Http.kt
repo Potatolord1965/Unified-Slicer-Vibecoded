@@ -1,6 +1,8 @@
 package app.unifiedslicer.companion.core.net
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import okhttp3.MediaType.Companion.toMediaType
@@ -71,6 +73,34 @@ suspend fun OkHttpClient.fetchText(request: Request): String = withContext(Dispa
         if (resp.code == 401 || resp.code == 403) throw AuthException("The printer or service rejected the credentials (HTTP ${resp.code})")
         if (!resp.isSuccessful) throw HttpException(resp.code, "HTTP ${resp.code} from ${request.url.host}", text.take(2000))
         text
+    }
+}
+
+/** Copies this stream to [out], reporting the bytes so far; stops when the caller is cancelled. */
+suspend fun java.io.InputStream.copyTo(out: java.io.OutputStream, onProgress: (Long) -> Unit): Long {
+    val buf = ByteArray(64 * 1024)
+    var done = 0L
+    while (true) {
+        currentCoroutineContext().ensureActive()
+        val n = read(buf)
+        if (n < 0) return done
+        out.write(buf, 0, n)
+        done += n
+        onProgress(done)
+    }
+}
+
+/** Saves the answer to [request] in [target]. [knownSize] is used when the server doesn't give one. */
+suspend fun OkHttpClient.download(request: Request, target: File, knownSize: Long? = null, onPercent: (Int) -> Unit) = withContext(Dispatchers.IO) {
+    val client = newBuilder().callTimeout(0, TimeUnit.SECONDS).build()
+    client.newCall(request.newBuilder().header("User-Agent", USER_AGENT).build()).execute().use { resp ->
+        if (resp.code == 401 || resp.code == 403) throw AuthException("The printer or service rejected the credentials (HTTP ${resp.code})")
+        val body = resp.body
+        if (!resp.isSuccessful || body == null) throw HttpException(resp.code, "HTTP ${resp.code} from ${request.url.host}")
+        val size = body.contentLength().takeIf { it > 0 } ?: knownSize?.takeIf { it > 0 }
+        target.outputStream().use { out ->
+            body.byteStream().copyTo(out) { done -> size?.let { onPercent((done * 100 / it).toInt().coerceAtMost(100)) } }
+        }
     }
 }
 

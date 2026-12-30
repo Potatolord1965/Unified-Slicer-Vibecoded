@@ -97,3 +97,21 @@ data class PastPrint(
     /** Shown instead of the state when the service has its own word for it. */
     val note: String? = null,
 )
+
+/** A timelapse video kept by the printer. */
+data class Timelapse(
+    /** What the source needs to find it again, e.g. its path on the printer. */
+    val id: String,
+    /** With its extension, e.g. "video_2026-12-01_18-30-05.mp4". */
+    val fileName: String,
+    /** Shown instead of the date when the printer names the print. */
+    val title: String? = null,
+    val sizeBytes: Long? = null,
+    /** Epoch milliseconds. */
+    val recordedAt: Long? = null,
+    val durationSeconds: Long? = null,
+    /** The printer has only the pictures so far and makes the video when asked for it. */
+    val needsRender: Boolean = false,
+    /** The print it belongs to, where the printer keeps track. */
+    val taskId: String? = null,
+)

@@ -99,6 +99,13 @@ object BambuReport {
         return slots
     }
 
+    /** The printer's own network address: "net" → "info"[] → "ip" (little-endian), else the one in its camera address. */
+    fun address(print: JsonObject?): String? {
+        val ip = print.obj("net").arr("info").orEmpty().firstNotNullOfOrNull { n -> n.long("ip")?.takeIf { it != 0L } }
+        if (ip != null) return (0..3).joinToString(".") { (ip shr (it * 8) and 255).toString() }
+        return print.obj("ipcam").str("rtsp_url")?.let { Regex("""^rtsps?://(?:[^@/]*@)?([^:/]+)""").find(it) }?.groupValues?.get(1)
+    }
+
     /** "RRGGBBAA" → "#RRGGBB"; null for missing or fully transparent. */
     fun bambuColor(raw: String?): String? {
         val hex = raw?.trim()?.removePrefix("#") ?: return null

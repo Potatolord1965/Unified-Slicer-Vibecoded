@@ -10,6 +10,7 @@ import app.unifiedslicer.companion.core.model.BambuAccount
 import app.unifiedslicer.companion.core.model.Brand
 import app.unifiedslicer.companion.core.model.PrinterState
 import app.unifiedslicer.companion.core.model.PrinterStatus
+import app.unifiedslicer.companion.core.model.Timelapse
 import app.unifiedslicer.companion.core.net.AuthException
 import app.unifiedslicer.companion.core.net.MqttLink
 import app.unifiedslicer.companion.core.net.arr
@@ -20,7 +21,9 @@ import app.unifiedslicer.companion.core.net.parseJson
 import app.unifiedslicer.companion.core.net.str
 import app.unifiedslicer.companion.core.source.PartialRefreshException
 import app.unifiedslicer.companion.core.source.PrinterSource
+import app.unifiedslicer.companion.core.source.SendProgress
 import app.unifiedslicer.companion.core.source.SourceContext
+import app.unifiedslicer.companion.core.source.TimelapseCapable
 import app.unifiedslicer.companion.core.source.awaitCondition
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
@@ -31,6 +34,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import okhttp3.Request
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
@@ -42,11 +46,11 @@ class BambuCloudSource(
     account: BambuAccount,
     private val ctx: SourceContext,
     private val broker: String = "ssl://${BambuAuth.mqttHost(account.region)}:8883",
-) : PrinterSource, Controllable, HistoryCapable {
+) : PrinterSource, Controllable, HistoryCapable, TimelapseCapable {
     @Volatile override var account: BambuAccount = account
         private set
 
-    private data class Device(val id: String, val name: String, val model: String, val online: Boolean)
+    private data class Device(val id: String, val name: String, val model: String, val online: Boolean, val accessCode: String)
 
     private var devices: List<Device> = emptyList()
     private var devicesAt = 0L
@@ -148,6 +152,7 @@ class BambuCloudSource(
                 name = d.str("name") ?: id,
                 model = d.str("dev_product_name") ?: d.str("dev_model_name").orEmpty(),
                 online = d.bool("online") ?: true,
+                accessCode = d.str("dev_access_code").orEmpty(),
             )
         }
     }
@@ -187,6 +192,25 @@ class BambuCloudSource(
                 .header("Authorization", "Bearer ${account.accessToken}").build()
         ), deviceId)
     }
+
+    /**
+     * Bambu's cloud doesn't pass on what is in the printer's storage, but it knows the printer's
+     * address and access code. With those the phone reads the storage directly, nothing to set up.
+     */
+    private suspend fun storage(deviceId: String): BambuTimelapses {
+        if (devices.isEmpty()) loadDevices()
+        val device = devices.firstOrNull { it.id == deviceId } ?: throw IOException("This printer is no longer on your account")
+        if (!device.online) throw IOException("The printer is offline")
+        withRenewal { connectLink() }
+        val host = BambuReport.address(reports[deviceId]?.first) ?: throw IOException("The printer hasn't reported its network address yet. Try again in a moment.")
+        if (device.accessCode.isEmpty()) throw IOException("Bambu's cloud didn't give the printer's access code")
+        return BambuTimelapses(host, device.accessCode, deviceId)
+    }
+
+    override suspend fun timelapses(deviceId: String): List<Timelapse> = storage(deviceId).list()
+
+    override suspend fun downloadTimelapse(deviceId: String, video: Timelapse, target: File, progress: SendProgress) =
+        storage(deviceId).download(video, target, progress)
 
     override fun close() {
         link?.close()

@@ -40,6 +40,18 @@ The camera shows only for printers added by address on the local network, and co
 
 Elegoo light and speed (methods 1029 / 1031) are not wired: their parameters are not published.
 
+## Timelapses
+
+A printer's Timelapses tab lists the videos it keeps, copies one to the phone when tapped, plays it, and saves or shares it. No maker's cloud passes these videos on, so the phone has to reach the printer itself: its Wi-Fi, or a VPN to it. The printer's own cloud connection stays as it is.
+
+| Printer | Where the videos come from |
+| --- | --- |
+| Bambu (cloud account or LAN) | `/timelapse` in the printer's storage, FTP over TLS on port 990. With a cloud account, the address comes from the printer's report (`net.info` / `ipcam.rtsp_url`) and the access code from the device list, so there is nothing to set up |
+| Elegoo CC2 added by address | Print history (method 1036); a timelapse that is still pictures is made into a video first (1051); then `GET /download` |
+| Klipper, OctoPrint | The moonraker-timelapse folder; OctoPrint's timelapse list |
+
+Elegoo cloud accounts have no Timelapses tab: Elegoo leaves the feature out while a printer is connected to its cloud, in its own slicer too.
+
 ## Sending prints
 
 A phone cannot slice, so the app sends printer-ready files (G-code): one downloaded in the in-app MakerWorld / Nexprint / Creality Cloud browser, or one picked from the phone.

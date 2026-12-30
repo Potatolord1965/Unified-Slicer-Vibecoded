@@ -57,6 +57,7 @@ import app.unifiedslicer.companion.core.source.PrintJob
 import app.unifiedslicer.companion.core.source.canBrowseFiles
 import app.unifiedslicer.companion.core.source.controlsFor
 import app.unifiedslicer.companion.core.source.hasHistory
+import app.unifiedslicer.companion.core.source.hasTimelapses
 import app.unifiedslicer.companion.data.PrintFiles
 import app.unifiedslicer.companion.data.StatusWorker
 import app.unifiedslicer.companion.ui.add.AddScreen
@@ -260,6 +261,10 @@ fun CompanionNav(
                 files = if (printer != null && account != null && canBrowseFiles(account)) ({ app.printers.files(printer) }) else null,
                 printFile = { f -> printer?.let { app.printers.printFile(it, f) } ?: "The printer is gone" },
                 history = if (printer != null && account != null && hasHistory(account)) ({ app.printers.history(printer) }) else null,
+                timelapses = if (printer != null && account != null && hasTimelapses(account)) TimelapseAccess(
+                    load = { app.printers.timelapses(printer) },
+                    fetch = { video, onProgress -> app.printers.fetchTimelapse(app, printer, video, onProgress) },
+                ) else null,
             )
             PrinterScreen(
                 p = printer,
