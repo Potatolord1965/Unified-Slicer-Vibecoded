@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -54,6 +55,7 @@ import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -116,8 +118,9 @@ fun rememberCommandRunner(key: String, send: suspend (PrinterCommand) -> String?
 
 /** The row under the camera: Pause/Resume, Stop, Light and Speed, each where the printer has it. */
 @Composable
-fun ControlRow(p: PrinterStatus, controls: Set<Control>, commands: CommandRunner) {
-    var confirmStop by remember { mutableStateOf(false) }
+fun ControlRow(p: PrinterStatus, controls: Set<Control>, commands: CommandRunner, askStop: Boolean = false) {
+    // Saved, so coming back to the page does not ask again.
+    var confirmStop by rememberSaveable { mutableStateOf(askStop) }
     var speedMenu by remember { mutableStateOf(false) }
     val paused = p.state == PrinterState.PAUSED
     val online = p.state != PrinterState.OFFLINE
@@ -150,7 +153,8 @@ fun ControlRow(p: PrinterStatus, controls: Set<Control>, commands: CommandRunner
     commands.error?.let {
         Text(it, Modifier.fillMaxWidth().padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = LocalStudio.current.bad)
     }
-    if (confirmStop) AlertDialog(
+    // Not once the print has ended, also while the question is open.
+    if (confirmStop && Control.STOP in controls && p.state.active) AlertDialog(
         onDismissRequest = { confirmStop = false },
         title = { Text("Stop this print?") },
         text = { Text("A stopped print cannot be resumed.") },
@@ -159,6 +163,21 @@ fun ControlRow(p: PrinterStatus, controls: Set<Control>, commands: CommandRunner
         },
         dismissButton = { TextButton(onClick = { confirmStop = false }) { Text("Keep printing") } },
     )
+}
+
+/** Under the control row while a Bambu print runs: [onOpen] opens Bambu Handy, which skips the objects. */
+@Composable
+fun SkipObjectsRow(onOpen: () -> Unit) {
+    val studio = LocalStudio.current
+    Panel(Modifier.fillMaxWidth(), onClick = onOpen) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Skip objects", style = MaterialTheme.typography.titleSmall)
+                Text("Opens Bambu Handy to pick them", style = MaterialTheme.typography.bodySmall, color = studio.muted)
+            }
+            Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp), tint = studio.muted)
+        }
+    }
 }
 
 @Composable

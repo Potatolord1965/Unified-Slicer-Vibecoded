@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,17 +36,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import app.unifiedslicer.companion.core.model.Brand
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.unifiedslicer.companion.core.search.ModelHit
+import app.unifiedslicer.companion.core.search.ModelSearch
+import app.unifiedslicer.companion.core.search.ModelSite
 import app.unifiedslicer.companion.data.SendState
 import app.unifiedslicer.companion.ui.theme.LocalStudio
 import app.unifiedslicer.companion.ui.theme.color
-
-/** Model sites that offer printer-ready files, opened inside the app. */
-enum class ModelSite(val title: String, val subtitle: String, val url: String, val brand: Brand) {
-    MAKERWORLD("MakerWorld", "Print hands the job to Bambu Handy", "https://makerworld.com/", Brand.BAMBU),
-    NEXPRINT("Nexprint", "Download a sliced file to print it", "https://www.nexprint.com/", Brand.ELEGOO),
-    CREALITY("Creality Cloud", "Download a sliced file to print it", "https://www.crealitycloud.com/", Brand.CREALITY),
-}
 
 /** Cloud storage apps whose own file chooser other apps can open directly. */
 private val CLOUD_APPS = listOf(
@@ -81,6 +78,27 @@ fun installedCloudApps(context: Context): List<CloudApp> = CLOUD_APPS.mapNotNull
 @Composable
 fun DiscoverScreen(
     send: SendState?,
+    search: ModelSearch,
+    onOpenModel: (ModelHit) -> Unit,
+    onOpenSite: (ModelSite) -> Unit,
+    onPickFile: () -> Unit,
+    onPickFrom: (CloudApp) -> Unit,
+    onShowSend: () -> Unit,
+) {
+    val found by search.state.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxSize()) {
+        Text("Discover", Modifier.padding(start = 20.dp, top = 16.dp, bottom = 12.dp), style = MaterialTheme.typography.headlineMedium)
+        ModelSearchField(found?.query, onSearch = search::search, onClear = search::clear, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp))
+        val results = found
+        if (results != null) ModelResults(results, search, onOpenModel)
+        else DiscoverHome(send, onOpenSite, onPickFile, onPickFrom, onShowSend)
+    }
+}
+
+/** What Discover shows until something is searched for. */
+@Composable
+private fun DiscoverHome(
+    send: SendState?,
     onOpenSite: (ModelSite) -> Unit,
     onPickFile: () -> Unit,
     onPickFrom: (CloudApp) -> Unit,
@@ -90,7 +108,6 @@ fun DiscoverScreen(
     val context = LocalContext.current
     val drives = remember { installedCloudApps(context) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-        Text("Discover", Modifier.padding(top = 16.dp, bottom = 12.dp), style = MaterialTheme.typography.headlineMedium)
         if (send != null) {
             Panel(Modifier.fillMaxWidth().padding(bottom = 12.dp), onClick = onShowSend) {
                 Column(Modifier.padding(16.dp)) {

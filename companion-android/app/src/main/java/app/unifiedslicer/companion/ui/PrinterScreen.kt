@@ -47,7 +47,7 @@ import app.unifiedslicer.companion.ui.theme.LocalStudio
 import app.unifiedslicer.companion.ui.theme.NumberStyle
 import app.unifiedslicer.companion.ui.theme.color
 
-private enum class Section(val label: String) { OVERVIEW("Overview"), CONTROLS("Controls"), FILAMENT("Filament"), FILES("Files"), HISTORY("History") }
+private enum class Section(val label: String) { OVERVIEW("Overview"), CONTROLS("Controls"), FILAMENT("Filament"), FILES("Files"), HISTORY("History"), TIMELAPSES("Timelapses") }
 
 /** What the printer page can show besides status; null entries are hidden. */
 class PrinterPageExtras(
@@ -57,15 +57,22 @@ class PrinterPageExtras(
     val files: (suspend () -> List<PrinterFile>)?,
     val printFile: suspend (PrinterFile) -> String?,
     val history: (suspend () -> List<PastPrint>)?,
+    /** Opens the app that can skip objects of this print. */
+    val skipObjects: (() -> Unit)?,
+    val timelapses: TimelapseAccess?,
+    /** What Print again does for a past print; null when it can't be started again. */
+    val onPrintAgain: (PastPrint) -> (() -> Unit)?,
 )
 
-/** One printer: camera on top, a control row, then Overview · Controls · Filament · Files · History. */
+/** One printer: camera on top, a control row, then Overview · Controls · Filament · Files · History · Timelapses. */
 @Composable
 fun PrinterScreen(
     p: PrinterStatus?,
     /** Shown instead of the page while [p] is null. */
     missing: String,
     controls: Set<Control>,
+    /** Opened by Stop on the notification: asks right away. */
+    askStop: Boolean,
     pinned: Boolean,
     extras: PrinterPageExtras,
     /** Sends a command; returns why it failed, or null. */
@@ -105,6 +112,7 @@ fun PrinterScreen(
             if (p.filament.isNotEmpty()) add(Section.FILAMENT)
             if (extras.files != null) add(Section.FILES)
             if (extras.history != null) add(Section.HISTORY)
+            if (extras.timelapses != null) add(Section.TIMELAPSES)
         }
         // By name: a section that comes or goes moves the others.
         var selected by rememberSaveable(p.key) { mutableStateOf(Section.OVERVIEW.name) }
@@ -114,7 +122,11 @@ fun PrinterScreen(
             val camera = extras.camera
             if (camera != null) camera() else NoCamera(extras.noCamera, accent)
             Spacer(Modifier.height(12.dp))
-            ControlRow(p, controls, commands)
+            ControlRow(p, controls, commands, askStop)
+            extras.skipObjects?.let {
+                Spacer(Modifier.height(8.dp))
+                SkipObjectsRow(it)
+            }
             Spacer(Modifier.height(12.dp))
             if (sections.size > 1) {
                 PillTabs(sections.map { it.label }, sections.indexOf(section), { selected = sections[it].name })
@@ -128,7 +140,8 @@ fun PrinterScreen(
                 }
                 Section.FILAMENT -> FilamentGroups(p.filament, accent)
                 Section.FILES -> extras.files?.let { PrinterFilesList(notReadyReason(p.state), it, extras.printFile) }
-                Section.HISTORY -> extras.history?.let { PrintHistoryList(it) }
+                Section.HISTORY -> extras.history?.let { PrintHistoryList(it, extras.onPrintAgain) }
+                Section.TIMELAPSES -> extras.timelapses?.let { TimelapseList(it, accent) }
             }
             Spacer(Modifier.height(24.dp))
         }

@@ -7,6 +7,7 @@ import app.unifiedslicer.companion.core.model.ElegooAccount
 import app.unifiedslicer.companion.core.model.LanKind
 import app.unifiedslicer.companion.core.model.LanPrinter
 import app.unifiedslicer.companion.core.model.MarkforgedAccount
+import app.unifiedslicer.companion.core.model.PrinterState
 
 /** What a printer can be told to do from the app. */
 enum class Control { PAUSE, RESUME, STOP, NOZZLE_TEMP, BED_TEMP, LIGHT, SPEED, MOVE,
@@ -55,6 +56,18 @@ sealed interface PrinterCommand {
     data object MotorsOff : PrinterCommand { override val control get() = Control.MOTORS_OFF }
 }
 
+/** What a Pause or Resume pressed outside the app has to do, given what the printer reports now. */
+enum class LateCommand { SEND, ALREADY_DONE, TOO_LATE }
+
+/** The notification's button may be older than [state], so the command is only sent where it still fits. */
+fun lateCommand(state: PrinterState, command: PrinterCommand): LateCommand = when {
+    command == PrinterCommand.Pause && state == PrinterState.PRINTING -> LateCommand.SEND
+    command == PrinterCommand.Pause && state == PrinterState.PAUSED -> LateCommand.ALREADY_DONE
+    command == PrinterCommand.Resume && state == PrinterState.PAUSED -> LateCommand.SEND
+    command == PrinterCommand.Resume && state == PrinterState.PRINTING -> LateCommand.ALREADY_DONE
+    else -> LateCommand.TOO_LATE
+}
+
 /** A source whose printers take commands. */
 interface Controllable {
     /** Sends [command] to the printer [deviceId]. Throws with a readable message when it is refused. */
@@ -80,6 +93,13 @@ fun controlsFor(account: Account): Set<Control> = when (account) {
         LanKind.PRUSALINK, LanKind.ELEGOO_SDCP -> JOB
     }
 }
+
+/**
+ * Whether objects of the running print can be skipped in Bambu Handy. Newer Bambu firmware only takes
+ * cloud commands from Bambu's own apps, so this app opens Handy instead of sending "skip_objects".
+ */
+fun skipsInBambuHandy(account: Account, state: PrinterState): Boolean =
+    account is BambuAccount && (state == PrinterState.PRINTING || state == PrinterState.PAUSED)
 
 /** G-code for a move, home, extrude or motors-off, for printers that take raw G-code. Null for other commands. */
 fun motionGcode(command: PrinterCommand): String? = when (command) {
@@ -110,10 +130,29 @@ interface HistoryCapable {
     suspend fun history(deviceId: String): List<app.unifiedslicer.companion.core.model.PastPrint>
 }
 
+/** A source that can start a past print again from the file the printer still has. */
+interface ReprintCapable {
+    /** Checks that the printer is free and still has the file of [job]. Throws with a readable message when not. */
+    suspend fun reprint(deviceId: String, job: app.unifiedslicer.companion.core.model.PastPrint): app.unifiedslicer.companion.core.model.Reprint
+    /** Starts [print]. Throws with a readable message when it is refused. */
+    suspend fun printAgain(deviceId: String, print: app.unifiedslicer.companion.core.model.Reprint, choice: app.unifiedslicer.companion.core.model.ReprintChoice)
+}
+
+/** Throws unless a printer in [state] takes a new print. */
+internal fun requireReady(state: app.unifiedslicer.companion.core.model.PrinterState) {
+    if (state.ready) return
+    throw java.io.IOException(when {
+        state.active -> "The printer is busy with another print."
+        state == app.unifiedslicer.companion.core.model.PrinterState.OFFLINE -> "The printer is offline."
+        else -> "The printer's state isn't known yet, so it might be printing."
+    })
+}
+
 /** Whether printers of [account] can list their stored files in this app. */
 fun canBrowseFiles(account: Account): Boolean =
     account is LanPrinter && account.kind in setOf(LanKind.MOONRAKER, LanKind.OCTOPRINT, LanKind.PRUSALINK)
 
 /** Whether this app can read [account]'s print history. */
 fun hasHistory(account: Account): Boolean =
-    account is BambuAccount || account is LanPrinter && account.kind == LanKind.MOONRAKER
+    account is BambuAccount || account is ElegooAccount ||
+        account is LanPrinter && (account.kind == LanKind.MOONRAKER || account.kind == LanKind.ELEGOO_CC2)

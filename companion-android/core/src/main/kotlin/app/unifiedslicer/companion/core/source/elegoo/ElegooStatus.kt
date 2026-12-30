@@ -26,11 +26,14 @@ object ElegooStatus {
         2505 to "Paused", 2401 to "Resuming", 2402 to "Resuming", 2075 to "Printing",
         2077 to "Print finished", 2503 to "Stopping", 2504 to "Stopped",
     )
+    // Between prints, but not ready for one; the state stays unknown so it isn't announced as a change.
+    private const val MAKING_TIMELAPSE = 12
     private val PREPARING = setOf(1041, 1045, 1096, 1405, 1906, 2801, 2802, 2901, 2902, 1081, 1082, 1086)
 
     /** Says what the printer reported when the app can't map it, so it can be added. */
     fun unknownStage(status: Int?, sub: Int?): String =
         if (status == null) "The printer hasn't reported its status yet"
+        else if (status == MAKING_TIMELAPSE) "Making a timelapse video"
         else "Unrecognized printer status (code $status" + (sub?.let { ", $it" } ?: "") + ")"
 
     fun state(status: Int?, sub: Int?): PrinterState = when (status) {
@@ -68,8 +71,10 @@ object ElegooStatus {
                     type = type.ifEmpty { "Empty" },
                     color = tray.str("filament_color")?.let { c -> if (c.startsWith("#")) c.uppercase() else "#" + c.uppercase() }?.takeIf { it.length == 7 },
                     active = id == activeCanvas && trayId == activeTray,
-                    empty = type.isEmpty(),
+                    empty = type.isEmpty() || tray.int("status") == 0,
                     unit = if (many) "Canvas ${id + 1}" else "Canvas",
+                    canvasId = id,
+                    trayId = trayId,
                 )
             }
         }

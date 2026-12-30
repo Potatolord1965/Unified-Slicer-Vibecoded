@@ -2,30 +2,50 @@ package app.unifiedslicer.companion.core
 
 import app.unifiedslicer.companion.core.camera.bambuAuthPacket
 import app.unifiedslicer.companion.core.camera.readJpeg
+import app.unifiedslicer.companion.core.model.BambuAccount
 import app.unifiedslicer.companion.core.model.LanKind
 import app.unifiedslicer.companion.core.model.LanPrinter
 import app.unifiedslicer.companion.core.model.MarkforgedAccount
+import app.unifiedslicer.companion.core.model.PrinterState
 import app.unifiedslicer.companion.core.net.int
 import app.unifiedslicer.companion.core.net.obj
 import app.unifiedslicer.companion.core.net.parseJson
 import app.unifiedslicer.companion.core.net.str
 import app.unifiedslicer.companion.core.source.Control
+import app.unifiedslicer.companion.core.source.LateCommand
 import app.unifiedslicer.companion.core.source.PrinterCommand
 import app.unifiedslicer.companion.core.source.SpeedLevel
 import app.unifiedslicer.companion.core.source.bambu.BambuCommands
 import app.unifiedslicer.companion.core.source.bambu.BambuReport
 import app.unifiedslicer.companion.core.source.controlsFor
+import app.unifiedslicer.companion.core.source.skipsInBambuHandy
 import app.unifiedslicer.companion.core.source.creality.CrealityCloudSource
 import app.unifiedslicer.companion.core.source.elegoo.ElegooPrinterChannel
 import app.unifiedslicer.companion.core.source.elegoo.elegooRequest
+import app.unifiedslicer.companion.core.source.lateCommand
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ControlTest {
+    @Test
+    fun lateCommandsOnlyFitTheStateTheyWereMadeFor() {
+        assertEquals(LateCommand.SEND, lateCommand(PrinterState.PRINTING, PrinterCommand.Pause))
+        assertEquals(LateCommand.ALREADY_DONE, lateCommand(PrinterState.PAUSED, PrinterCommand.Pause))
+        assertEquals(LateCommand.SEND, lateCommand(PrinterState.PAUSED, PrinterCommand.Resume))
+        assertEquals(LateCommand.ALREADY_DONE, lateCommand(PrinterState.PRINTING, PrinterCommand.Resume))
+        for (state in PrinterState.entries - PrinterState.PRINTING - PrinterState.PAUSED) {
+            assertEquals(LateCommand.TOO_LATE, lateCommand(state, PrinterCommand.Pause))
+            assertEquals(LateCommand.TOO_LATE, lateCommand(state, PrinterCommand.Resume))
+        }
+        // Stop is never sent this way: the app asks first.
+        assertEquals(LateCommand.TOO_LATE, lateCommand(PrinterState.PRINTING, PrinterCommand.Stop))
+    }
+
     @Test
     fun bambuPayloads() {
         val pause = BambuCommands.payload(PrinterCommand.Pause, "7").obj("print")
@@ -95,5 +115,15 @@ class ControlTest {
         assertArrayEquals(b(0xFF, 0xD8, 5, 6, 0xFF, 0xD9), readJpeg(stream))
         assertArrayEquals(b(0xFF, 0xD8, 7, 0xFF, 0xD9), readJpeg(stream))
         assertNull(readJpeg(stream))
+    }
+
+    @Test
+    fun skippingObjectsIsOfferedOnlyDuringABambuCloudPrint() {
+        val bambu = BambuAccount("a", "Bambu", accessToken = "t", uid = "1")
+        assertEquals(
+            setOf(PrinterState.PRINTING, PrinterState.PAUSED),
+            PrinterState.entries.filter { skipsInBambuHandy(bambu, it) }.toSet(),
+        )
+        assertFalse(skipsInBambuHandy(LanPrinter("l", "X1C", LanKind.BAMBU, "10.0.0.2"), PrinterState.PRINTING))
     }
 }

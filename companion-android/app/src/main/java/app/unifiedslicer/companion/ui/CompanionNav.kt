@@ -52,11 +52,16 @@ import app.unifiedslicer.companion.core.model.ElegooAccount
 import app.unifiedslicer.companion.core.model.LanKind
 import app.unifiedslicer.companion.core.model.LanPrinter
 import app.unifiedslicer.companion.core.model.MarkforgedAccount
+import app.unifiedslicer.companion.core.model.PastPrint
 import app.unifiedslicer.companion.core.model.PrinterState
+import app.unifiedslicer.companion.core.model.PrinterStatus
+import app.unifiedslicer.companion.core.search.ModelSite
 import app.unifiedslicer.companion.core.source.PrintJob
 import app.unifiedslicer.companion.core.source.canBrowseFiles
 import app.unifiedslicer.companion.core.source.controlsFor
 import app.unifiedslicer.companion.core.source.hasHistory
+import app.unifiedslicer.companion.core.source.skipsInBambuHandy
+import app.unifiedslicer.companion.core.source.hasTimelapses
 import app.unifiedslicer.companion.data.PrintFiles
 import app.unifiedslicer.companion.data.StatusWorker
 import app.unifiedslicer.companion.ui.add.AddScreen
@@ -93,11 +98,14 @@ private fun isLive(route: String?, tab: Tab, connected: Boolean) = when {
     else -> route.startsWith("printer/") || route == "alerts" || route == "send"
 }
 
+/** A printer page to open from outside the app; [askStop] asks there whether to stop the print. */
+class PrinterLink(val key: String, val askStop: Boolean)
+
 @Composable
 fun CompanionNav(
     app: CompanionApp,
     dark: Boolean,
-    openPrinter: String?,
+    openPrinter: PrinterLink?,
     onPrinterOpened: () -> Unit,
     openSignIn: String?,
     onSignInOpened: () -> Unit,
@@ -165,7 +173,7 @@ fun CompanionNav(
 
     LaunchedEffect(openPrinter) {
         if (openPrinter != null) {
-            nav.navigate("printer/" + Uri.encode(openPrinter))
+            nav.navigate("printer/" + Uri.encode(openPrinter.key) + "?stop=${openPrinter.askStop}")
             onPrinterOpened()
         }
     }
@@ -176,6 +184,15 @@ fun CompanionNav(
         app.accounts.add(if (known.any { it.id == a.id }) a else mergeAccounts(known, listOf(a)).single())
         pages.requestScrollToPage(Tab.PRINTERS.ordinal)
         nav.popBackStack("home", inclusive = false)
+    }
+
+    var again by remember { mutableStateOf<JobEntry?>(null) }
+    fun printAgain(p: PrinterStatus, job: PastPrint): (() -> Unit)? =
+        if (canPrintAgain(accounts.firstOrNull { it.id == p.accountId }, job)) ({ again = JobEntry(p, job) }) else null
+    again?.let { e ->
+        val onClose = { again = null }
+        if (accounts.any { it.id == e.printer.accountId && it is BambuAccount }) BambuHandyDialog(e.job, onClose)
+        else PrintAgainDialog(e, { app.printers.reprint(e.printer, e.job) }, { print, choice -> app.printers.printAgain(e.printer, print, choice) }, onClose)
     }
 
     fun openPrinterPage(key: String) = nav.navigate("printer/" + Uri.encode(key))
@@ -218,10 +235,12 @@ fun CompanionNav(
                             withHistory = printers.filter { p -> byId[p.accountId]?.let(::hasHistory) == true },
                             load = { app.printers.history(it) },
                             onOpen = ::openPrinterPage,
+                            onPrintAgain = ::printAgain,
                         )
                     }
                     Tab.DISCOVER -> DiscoverScreen(
-                        send,
+                        send, app.search,
+                        onOpenModel = { nav.navigate("site/${it.site.name}?url=" + Uri.encode(it.url)) },
                         onOpenSite = { nav.navigate("site/${it.name}") },
                         onPickFile = { picker.launch(arrayOf("*/*")) },
                         onPickFrom = { c ->
@@ -241,7 +260,7 @@ fun CompanionNav(
                 }
             }
         }
-        composable("printer/{key}") { e ->
+        composable("printer/{key}?stop={stop}", listOf(navArgument("stop") { type = NavType.BoolType; defaultValue = false })) { e ->
             val key = e.arguments?.getString("key")?.let { Uri.decode(it) }
             val printer = snapshot?.printers?.firstOrNull { it.key == key }
             val account = accounts.firstOrNull { it.id == printer?.accountId }
@@ -260,6 +279,12 @@ fun CompanionNav(
                 files = if (printer != null && account != null && canBrowseFiles(account)) ({ app.printers.files(printer) }) else null,
                 printFile = { f -> printer?.let { app.printers.printFile(it, f) } ?: "The printer is gone" },
                 history = if (printer != null && account != null && hasHistory(account)) ({ app.printers.history(printer) }) else null,
+                skipObjects = if (printer != null && account != null && skipsInBambuHandy(account, printer.state)) ({ openBambuHandy(app) }) else null,
+                timelapses = if (printer != null && account != null && hasTimelapses(account)) TimelapseAccess(
+                    load = { app.printers.timelapses(printer) },
+                    fetch = { video, onProgress -> app.printers.fetchTimelapse(app, printer, video, onProgress) },
+                ) else null,
+                onPrintAgain = { job -> printer?.let { printAgain(it, job) } },
             )
             PrinterScreen(
                 p = printer,
@@ -271,6 +296,7 @@ fun CompanionNav(
                         ?: "This printer is no longer on your accounts."
                 },
                 controls = account?.let(::controlsFor).orEmpty(),
+                askStop = e.arguments?.getBoolean("stop") == true,
                 pinned = key != null && key in pinned,
                 extras = extras,
                 onCommand = { command -> printer?.let { app.printers.control(it, command) } },
@@ -281,9 +307,12 @@ fun CompanionNav(
         composable("alerts") {
             AlertsScreen(app.alerts, alerts, onOpenPrinter = ::openPrinterPage, onBack = { nav.popBackStack() })
         }
-        composable("site/{site}") { e ->
+        composable(
+            "site/{site}?url={url}",
+            arguments = listOf(navArgument("url") { type = NavType.StringType; nullable = true; defaultValue = null }),
+        ) { e ->
             val site = runCatching { ModelSite.valueOf(e.arguments?.getString("site").orEmpty()) }.getOrDefault(ModelSite.MAKERWORLD)
-            BrowserScreen(site, app.http, onBack = { nav.popBackStack() }, onFile = { offer(it) })
+            BrowserScreen(site, e.arguments?.getString("url") ?: site.url, app.http, onBack = { nav.popBackStack() }, onFile = { offer(it) })
         }
         composable("send") {
             SendScreen(

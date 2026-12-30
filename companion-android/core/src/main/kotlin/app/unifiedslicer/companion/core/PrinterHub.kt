@@ -4,12 +4,16 @@ import app.unifiedslicer.companion.core.source.FileBrowsable
 import app.unifiedslicer.companion.core.source.HistoryCapable
 import app.unifiedslicer.companion.core.model.PrinterFile
 import app.unifiedslicer.companion.core.model.PastPrint
+import app.unifiedslicer.companion.core.model.Reprint
+import app.unifiedslicer.companion.core.model.ReprintChoice
+import app.unifiedslicer.companion.core.source.ReprintCapable
 import app.unifiedslicer.companion.core.source.Controllable
 import app.unifiedslicer.companion.core.source.PrinterCommand
 import app.unifiedslicer.companion.core.camera.CameraCapable
 import app.unifiedslicer.companion.core.camera.CameraFeed
 import app.unifiedslicer.companion.core.model.Account
 import app.unifiedslicer.companion.core.model.PrinterStatus
+import app.unifiedslicer.companion.core.model.Timelapse
 import app.unifiedslicer.companion.core.net.AuthException
 import app.unifiedslicer.companion.core.source.PartialRefreshException
 import app.unifiedslicer.companion.core.source.PrintCapable
@@ -17,6 +21,7 @@ import app.unifiedslicer.companion.core.source.PrintJob
 import app.unifiedslicer.companion.core.source.PrinterSource
 import app.unifiedslicer.companion.core.source.SendProgress
 import app.unifiedslicer.companion.core.source.SourceContext
+import app.unifiedslicer.companion.core.source.TimelapseCapable
 import app.unifiedslicer.companion.core.source.createSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -25,6 +30,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /** Why an account's printers could not be read. */
@@ -133,6 +139,28 @@ class PrinterHub(private val ctx: SourceContext, private val factory: (Account, 
     suspend fun history(accountId: String, deviceId: String): List<PastPrint> {
         val src = source(accountId)
         return (src as? HistoryCapable ?: throw java.io.IOException("${src.account.kindLabel} keeps no print history this app can read")).history(deviceId)
+    }
+
+    /** Timelapses kept by a printer, newest first. */
+    suspend fun timelapses(accountId: String, deviceId: String): List<Timelapse> = withTimelapses(accountId).timelapses(deviceId)
+
+    suspend fun downloadTimelapse(accountId: String, deviceId: String, video: Timelapse, target: File, progress: SendProgress) =
+        withTimelapses(accountId).downloadTimelapse(deviceId, video, target, progress)
+
+    private suspend fun withTimelapses(accountId: String): TimelapseCapable {
+        val src = source(accountId)
+        return src as? TimelapseCapable ?: throw java.io.IOException("${src.account.kindLabel} offers no timelapses to this app")
+    }
+
+    /** What starting [job] again needs; throws when the printer can't. */
+    suspend fun reprint(accountId: String, deviceId: String, job: PastPrint): Reprint = reprinter(accountId).reprint(deviceId, job)
+
+    suspend fun printAgain(accountId: String, deviceId: String, print: Reprint, choice: ReprintChoice) =
+        reprinter(accountId).printAgain(deviceId, print, choice)
+
+    private suspend fun reprinter(accountId: String): ReprintCapable {
+        val src = source(accountId)
+        return src as? ReprintCapable ?: throw java.io.IOException("${src.account.kindLabel} prints cannot be started again from this app")
     }
 
     private suspend fun source(accountId: String) =

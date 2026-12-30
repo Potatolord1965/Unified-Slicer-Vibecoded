@@ -17,7 +17,7 @@ android {
         // CI numbers each build (100 + run number) so every published APK is newer than the last;
         // the in-app updater compares this number with the release's version.json.
         versionCode = System.getenv("COMPANION_BUILD_NUMBER")?.toIntOrNull()?.let { 100 + it } ?: 7
-        versionName = "2.1.2"
+        versionName = "2.2.0"
         // The Elegoo messaging SDK ships native code; phones are ARM.
         ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a") }
         buildConfigField("boolean", "UPDATES", "false")
@@ -83,6 +83,8 @@ dependencies {
     implementation(libs.androidx.media3.rtsp)
     implementation(libs.androidx.media3.ui)
     implementation(libs.zxing.embedded)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.tooling.preview)

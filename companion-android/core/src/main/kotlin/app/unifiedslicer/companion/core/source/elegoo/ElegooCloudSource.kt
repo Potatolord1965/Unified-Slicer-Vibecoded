@@ -1,6 +1,12 @@
 package app.unifiedslicer.companion.core.source.elegoo
 
 import app.unifiedslicer.companion.core.source.Controllable
+import app.unifiedslicer.companion.core.source.HistoryCapable
+import app.unifiedslicer.companion.core.source.ReprintCapable
+import app.unifiedslicer.companion.core.source.requireReady
+import app.unifiedslicer.companion.core.model.PastPrint
+import app.unifiedslicer.companion.core.model.Reprint
+import app.unifiedslicer.companion.core.model.ReprintChoice
 import app.unifiedslicer.companion.core.source.PrinterCommand
 import app.unifiedslicer.companion.core.model.ElegooAccount
 import app.unifiedslicer.companion.core.model.PrinterStatus
@@ -34,8 +40,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.putJsonArray
-import kotlinx.serialization.json.putJsonObject
 import app.unifiedslicer.companion.core.source.SourceContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -54,7 +58,7 @@ import java.util.concurrent.ConcurrentHashMap
  * Elegoo Cloud (matrix.elegoo.com), as used by ElegooSlicer and Unified Slicer: bound printers
  * from device/list, last reported status from device/report-data/list.
  */
-class ElegooCloudSource(account: ElegooAccount, private val ctx: SourceContext) : PrinterSource, PrintCapable, Controllable {
+class ElegooCloudSource(account: ElegooAccount, private val ctx: SourceContext) : PrinterSource, PrintCapable, Controllable, HistoryCapable, ReprintCapable {
     @Volatile override var account: ElegooAccount = account
         private set
     private val renewal = Mutex()
@@ -151,20 +155,7 @@ class ElegooCloudSource(account: ElegooAccount, private val ctx: SourceContext) 
             }
 
             progress.update(100, "Starting the print…")
-            fun start(force: Boolean) = buildJsonObject {
-                put("storage_media", "local")
-                put("filename", name)
-                putJsonObject("config") {
-                    put("delay_video", false); put("printer_check", true); put("print_layout", "A")
-                    put("bedlevel_force", force); putJsonArray("slot_map") {}
-                }
-            }
-            try {
-                channel.request(ElegooPrinterChannel.M_START_PRINT, start(false), 10)
-            } catch (e: ElegooPrinterError) {
-                if (e.code != 1026) throw e // no bed mesh saved yet: level first
-                channel.request(ElegooPrinterChannel.M_START_PRINT, start(true), 10)
-            }
+            ElegooJobs.start(name) { method, params -> channel.request(method, params, 10) }
             progress.update(100, "Print started")
         } finally {
             channel.close()
@@ -189,6 +180,44 @@ class ElegooCloudSource(account: ElegooAccount, private val ctx: SourceContext) 
             channel.close()
         }
     }
+
+    /** The print history Elegoo's cloud keeps, as the desktop app's printer page reads it. */
+    override suspend fun history(deviceId: String): List<PastPrint> {
+        val page = call("GET", "/api/v1/device-management-server/device/event-data/page?deviceCode=" + enc(deviceId) +
+                "&pageNo=1&pageSize=30&eventKey=history_task&sort=create_time,desc").obj("data")
+        return ElegooJobs.history(page.arr("list").orEmpty().mapNotNull { ElegooJobs.unpack(it.el("eventValue")) })
+    }
+
+    override suspend fun reprint(deviceId: String, job: PastPrint): Reprint {
+        if (ctx.rtm == null) throw IOException("Elegoo cloud printing is not available on this device")
+        val name = job.file ?: throw IOException("The file is no longer on the printer.")
+        val report = report(deviceId).first
+        requireReady(state(report))
+        val detail = call("GET", "/api/v1/device-management-server/local-file/filename?serialNo=" + enc(deviceId) + "&filename=" + enc(name)).obj("data")
+        if (detail.str("filename") == null) throw IOException("The file is no longer on the printer. Send it again from your computer.")
+        // Ask the printer itself which spools are loaded: the cloud's copy can be old.
+        val channel = openChannel(deviceId)
+        val canvas = try {
+            channel.request(ElegooPrinterChannel.M_CANVAS_STATUS).obj("result").obj("canvas_info")
+        } catch (e: ElegooPrinterError) {
+            report.obj("canvas_info")
+        } finally {
+            channel.close()
+        }
+        return ElegooJobs.reprint(name, ElegooJobs.unpack(detail.el("colorMap")), canvas)
+    }
+
+    override suspend fun printAgain(deviceId: String, print: Reprint, choice: ReprintChoice) {
+        requireReady(state(report(deviceId).first))
+        val channel = openChannel(deviceId)
+        try {
+            ElegooJobs.start(print, choice) { method, params -> channel.request(method, params, 10) }
+        } finally {
+            channel.close()
+        }
+    }
+
+    private fun state(report: JsonObject) = report.obj("machine_status").let { ElegooStatus.state(it.int("status"), it.int("sub_status")) }
 
     private suspend fun awaitDownload(channel: ElegooPrinterChannel, serial: String, name: String, before: String?, progress: SendProgress) {
         var lastPct = -1

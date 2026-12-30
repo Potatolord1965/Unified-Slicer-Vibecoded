@@ -18,6 +18,8 @@
             <action android:name="android.intent.action.GET_CONTENT" />
             <data android:mimeType="*/*" />
         </intent>
+        <!-- Bambu Handy, opened to skip objects of a Bambu print and to print one again. -->
+        <package android:name="bbl.intl.bambulab.com" />
     </queries>
 
     <!-- Printers on the local network speak plain HTTP/MQTT; accounts are kept encrypted
@@ -65,7 +67,20 @@
             android:name=".data.RefreshReceiver"
             android:exported="false" />
         <receiver
+            android:name=".data.PrintActionReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".update.UpdateReceiver"
             android:exported="false" />
+        <!-- Lets the app picked under Share read that one timelapse. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>

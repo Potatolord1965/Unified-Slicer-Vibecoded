@@ -36,9 +36,28 @@ The camera shows only for printers added by address on the local network, and co
 - **Filament:** Bambu AMS (and AMS HT) trays plus the external spool, from the `ams` / `vt_tray` report; Elegoo Canvas trays from `canvas_info` in the status. The tray feeding the nozzle is outlined.
 - **Move:** Home and relative X/Y/Z steps (0.1 / 1 / 10 mm) on an idle printer. Raw G-code where the printer takes it (Bambu `gcode_line`, Creality `gcodeCmd`, Moonraker), Elegoo methods 1026 / 1027, OctoPrint's printhead API. PrusaLink has no motion API.
 - **Files on the printer:** Moonraker, OctoPrint and PrusaLink list their stored print files and start one.
-- **History:** Bambu cloud task list (`/v1/user-service/my/tasks`) and Moonraker's job history.
+- **History:** Bambu cloud task list (`/v1/user-service/my/tasks`) Elegoo's cloud (`device/event-data/page`, key `history_task`), the Centauri Carbon 2 itself on the network (method 1036) and Moonraker's job history.
+- **Print again** (from the history): starts the file the printer still has. Moonraker by path; Elegoo with method 1020 after checking the file (`local-file/filename`, or 1046 on the network) and the Canvas slots (2005), asking which slot each filament uses. Bambu printers only start prints from Bambu's own apps, so the app opens Bambu Handy, whose Printing History has the same print.
+
+Skip objects on a Bambu cloud print opens Bambu Handy: newer Bambu firmware only takes cloud commands from Bambu's own apps.
 
 Elegoo light and speed (methods 1029 / 1031) are not wired: their parameters are not published.
+
+## Finding models
+
+Discover searches MakerWorld, Printables, Nexprint and Creality Cloud at once, with the public searches their own web pages use (`core/search/ModelSites.kt`); no account is needed. Tapping a result opens its page in the in-app browser, where a sliced file can be downloaded and sent. These searches are not published APIs, so a site can change its own at any time: that site is then listed as not answering and the others still work.
+
+## Timelapses
+
+A printer's Timelapses tab lists the videos it keeps, copies one to the phone when tapped, plays it, and saves or shares it. No maker's cloud offers these videos to other apps, so the phone has to reach the printer itself: its Wi-Fi, or a VPN to it. The printer's own cloud connection stays as it is.
+
+| Printer | Where the videos come from |
+| --- | --- |
+| Bambu (cloud account or LAN) | `/timelapse` in the printer's storage, FTP over TLS on port 990. With a cloud account, the address comes from the printer's report (`net.info` / `ipcam.rtsp_url`) and the access code from the device list, so there is nothing to set up |
+| Elegoo CC2 added by address | Print history (method 1036); a timelapse that is still pictures is made into a video first (1051); then `GET /download` |
+| Klipper, OctoPrint | The moonraker-timelapse folder; OctoPrint's timelapse list |
+
+Elegoo cloud accounts have no Timelapses tab: Elegoo leaves the feature out while a printer is connected to its cloud, in its own slicer too.
 
 ## Sending prints
 

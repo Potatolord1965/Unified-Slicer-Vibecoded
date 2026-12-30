@@ -3,6 +3,9 @@ package app.unifiedslicer.companion
 import android.app.Application
 import kotlinx.coroutines.flow.MutableStateFlow
 import app.unifiedslicer.companion.core.net.defaultHttpClient
+import app.unifiedslicer.companion.core.source.controlsFor
+import app.unifiedslicer.companion.core.search.ModelSearch
+import app.unifiedslicer.companion.core.search.searchModels
 import app.unifiedslicer.companion.data.AccountStore
 import app.unifiedslicer.companion.data.AlertStore
 import app.unifiedslicer.companion.data.PrinterRepository
@@ -17,10 +20,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import java.util.concurrent.TimeUnit
 
 class CompanionApp : Application() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val http by lazy { defaultHttpClient() }
+    /** Model search on Discover. One slow site must not hold up the others for long, so each gets 10 seconds. */
+    val search by lazy {
+        val client = http.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()
+        ModelSearch(scope) { site, query, page -> client.searchModels(site, query, page) }
+    }
     lateinit var accounts: AccountStore private set
     lateinit var settings: Settings private set
     lateinit var alerts: AlertStore private set
@@ -44,7 +53,9 @@ class CompanionApp : Application() {
         accounts = AccountStore(this)
         settings = Settings(this)
         alerts = AlertStore(this)
-        notifier = TransitionNotifier(this, settings, alerts)
+        notifier = TransitionNotifier(this, settings, alerts) { id ->
+            accounts.accounts.value.firstOrNull { it.id == id }?.let(::controlsFor).orEmpty()
+        }
         printers = PrinterRepository(http, accounts, notifier, { inForeground }, { inForeground && liveView.value })
         StatusWorker.schedule(this, settings.backgroundChecks.value)
         updater = Updater(this, http)

@@ -4,6 +4,10 @@ import app.unifiedslicer.companion.core.source.FileBrowsable
 import app.unifiedslicer.companion.core.source.HistoryCapable
 import app.unifiedslicer.companion.core.model.PrinterFile
 import app.unifiedslicer.companion.core.model.PastPrint
+import app.unifiedslicer.companion.core.model.Reprint
+import app.unifiedslicer.companion.core.model.ReprintChoice
+import app.unifiedslicer.companion.core.source.ReprintCapable
+import app.unifiedslicer.companion.core.source.requireReady
 import app.unifiedslicer.companion.core.net.long
 import app.unifiedslicer.companion.core.source.motionGcode
 import app.unifiedslicer.companion.core.source.Controllable
@@ -15,11 +19,13 @@ import app.unifiedslicer.companion.core.net.bool
 import app.unifiedslicer.companion.core.model.LanPrinter
 import app.unifiedslicer.companion.core.model.PrinterState
 import app.unifiedslicer.companion.core.model.PrinterStatus
+import app.unifiedslicer.companion.core.model.Timelapse
 import app.unifiedslicer.companion.core.net.HttpException
 import app.unifiedslicer.companion.core.net.int
 import app.unifiedslicer.companion.core.net.num
 import app.unifiedslicer.companion.core.net.obj
 import app.unifiedslicer.companion.core.net.str
+import app.unifiedslicer.companion.core.net.download
 import app.unifiedslicer.companion.core.net.fetchText
 import app.unifiedslicer.companion.core.net.fileBody
 import app.unifiedslicer.companion.core.net.forUploads
@@ -27,11 +33,13 @@ import app.unifiedslicer.companion.core.source.PrintCapable
 import app.unifiedslicer.companion.core.source.PrintJob
 import app.unifiedslicer.companion.core.source.SendProgress
 import app.unifiedslicer.companion.core.source.SourceContext
+import app.unifiedslicer.companion.core.source.TimelapseCapable
 import okhttp3.MultipartBody
 import kotlinx.serialization.json.JsonElement
+import java.io.File
 
 /** Klipper through Moonraker's HTTP API. */
-class MoonrakerSource(account: LanPrinter, ctx: SourceContext) : HttpPrinterSource(account, ctx), PrintCapable, Controllable, CameraCapable, FileBrowsable, HistoryCapable {
+class MoonrakerSource(account: LanPrinter, ctx: SourceContext) : HttpPrinterSource(account, ctx), PrintCapable, Controllable, CameraCapable, FileBrowsable, HistoryCapable, ReprintCapable, TimelapseCapable {
     override val via = "LAN · Moonraker"
 
     override suspend fun read(): PrinterStatus {
@@ -86,8 +94,38 @@ class MoonrakerSource(account: LanPrinter, ctx: SourceContext) : HttpPrinterSour
     override suspend fun printFile(deviceId: String, file: PrinterFile) =
         post("/printer/print/start?filename=" + encodePath(file.path))
 
+    /** The videos of the moonraker-timelapse add-on, which registers its folder as "timelapse". */
+    override suspend fun timelapses(deviceId: String): List<Timelapse> {
+        val list = try {
+            get("/server/files/list?root=timelapse")
+        } catch (e: HttpException) {
+            if (e.code == 400 || e.code == 404) return emptyList() // the add-on isn't installed
+            throw e
+        }
+        return list.arr("result").orEmpty().mapNotNull { f ->
+            val path = f.str("path")?.takeIf { it.endsWith(".mp4", ignoreCase = true) } ?: return@mapNotNull null
+            val name = path.substringAfterLast('/')
+            Timelapse(path, name, title = name.substringBeforeLast('.'), sizeBytes = f.long("size"), recordedAt = f.num("modified")?.let { (it * 1000).toLong() })
+        }.sortedByDescending { it.recordedAt ?: 0 }
+    }
+
+    override suspend fun downloadTimelapse(deviceId: String, video: Timelapse, target: File, progress: SendProgress) {
+        progress.update(0, "Copying the video…")
+        ctx.http.download(request("/server/files/timelapse/" + encodePath(video.id)).build(), target, video.sizeBytes) { progress.update(it, null) }
+    }
+
     override suspend fun history(deviceId: String): List<PastPrint> =
         parseHistory(get("/server/history/list?limit=30&order=desc"))
+
+    override suspend fun reprint(deviceId: String, job: PastPrint): Reprint {
+        requireReady(refresh().single().state)
+        return Reprint(job.file ?: throw java.io.IOException("The file is no longer on the printer."))
+    }
+
+    override suspend fun printAgain(deviceId: String, print: Reprint, choice: ReprintChoice) {
+        requireReady(refresh().single().state)
+        printFile(deviceId, PrinterFile(print.file))
+    }
 
     fun parseHistory(reply: JsonElement): List<PastPrint> = reply.obj("result").arr("jobs").orEmpty().mapNotNull { j ->
         val name = j.str("filename") ?: return@mapNotNull null
@@ -103,6 +141,8 @@ class MoonrakerSource(account: LanPrinter, ctx: SourceContext) : HttpPrinterSour
             startedAt = j.num("start_time")?.let { (it * 1000).toLong() },
             durationSeconds = j.num("print_duration")?.toLong()?.takeIf { it > 0 },
             note = when (status) { "cancelled" -> "Cancelled"; "klippy_shutdown", "klippy_disconnect" -> "Klipper stopped"; else -> null },
+            // Moonraker says when the file was deleted since.
+            file = name.takeIf { status != "in_progress" && j.bool("exists") != false },
         )
     }
 
