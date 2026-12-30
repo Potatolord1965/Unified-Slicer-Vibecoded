@@ -56,7 +56,7 @@ class BambuTimelapses(
 
     companion object {
         private const val FOLDER = "/timelapse"
-        const val UNREACHABLE = "Couldn't reach the printer. Bambu's cloud doesn't pass timelapses on, so the phone copies them " +
+        const val UNREACHABLE = "Couldn't reach the printer. Bambu's cloud doesn't give this app timelapses, so the phone copies them " +
             "straight from the printer: connect to the printer's Wi-Fi or a VPN to it. The printer can stay in cloud mode."
 
         private val ENTRY = Regex("""^-\S*\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\S+\s+\S+\s+\S+\s(.+)$""")

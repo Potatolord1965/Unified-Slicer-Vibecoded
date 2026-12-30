@@ -42,7 +42,7 @@ Elegoo light and speed (methods 1029 / 1031) are not wired: their parameters are
 
 ## Timelapses
 
-A printer's Timelapses tab lists the videos it keeps, copies one to the phone when tapped, plays it, and saves or shares it. No maker's cloud passes these videos on, so the phone has to reach the printer itself: its Wi-Fi, or a VPN to it. The printer's own cloud connection stays as it is.
+A printer's Timelapses tab lists the videos it keeps, copies one to the phone when tapped, plays it, and saves or shares it. No maker's cloud offers these videos to other apps, so the phone has to reach the printer itself: its Wi-Fi, or a VPN to it. The printer's own cloud connection stays as it is.
 
 | Printer | Where the videos come from |
 | --- | --- |
