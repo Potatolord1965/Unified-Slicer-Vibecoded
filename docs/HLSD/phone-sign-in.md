@@ -20,7 +20,8 @@ the saved sign-in and the phone's form.
 | Markforged Eiger | access and secret keys | `MarkforgedAccount` |
 
 Model sites (Unlayered, MakerWorld, Nexprint, Thingiverse) keep their sign-ins in page cookies or
-in accounts the phone has no client for, so they are not synced. Neither are printers on the local network.
+in accounts the phone has no client for, so they are not synced. Nor are Anycubic accounts
+(`PhoneSignIn::has_phone_client`). Neither are printers on the local network.
 
 Bambu's networking plugin does not expose its tokens. `BBLCloudServiceAgent::change_user` therefore
 keeps the session the sign-in page reported in `<data_dir>/bambu_phone_session.bin`, sealed with

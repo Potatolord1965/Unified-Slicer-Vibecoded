@@ -34,7 +34,7 @@ and filament tracking.
 | **Snapmaker** | U1 printing over the local network and through Snapmaker's cloud, plus a Snapmaker Space home tab. |
 | **UltiMaker** | Printing to UltiMaker printers over the local network, through Digital Factory, and to MakerBot printers. |
 | **Markforged** | Profiles for Mark Two, Onyx One/Pro, X3/X5/X7, FX10 and FX20. Printers and job progress from Eiger in the Device tab. Print sends the plate to Eiger, which slices it and starts or queues it. |
-| **Resin printing** | MSLA slicing with editable supports, hollowing (with an infill lattice), drain holes, variable layer height, an exposure test, and resin profiles from each brand's own settings. Writes Chitubox `.ctb` (including encrypted), Elegoo `.goo`, Anycubic Photon files (`.pwmx`, `.pm4n`, `.pm7` and others), Creality Halot `.cxdlp`, and `.sl1`. Sends to Elegoo resin printers (SDCP) and Creality Halot printers over the network. Anycubic Wi-Fi printers print from Anycubic's own app, so the file is saved for you to send there. Formlabs Form 4 jobs open in PreForm. Imports Lychee and Chitubox profiles. |
+| **Resin printing** | MSLA slicing with editable supports, hollowing (with an infill lattice), drain holes, variable layer height, an exposure test, and resin profiles from each brand's own settings. Writes Chitubox `.ctb` (including encrypted), Elegoo `.goo`, Anycubic Photon files (`.pwmx`, `.pm4n`, `.pm7` and others), Creality Halot `.cxdlp`, and `.sl1`. Sends to Elegoo resin printers (SDCP) and Creality Halot printers over the network. Anycubic Wi-Fi printers print through Anycubic Cloud. Formlabs Form 4 jobs open in PreForm. Imports Lychee and Chitubox profiles. |
 | **Device tab** | One tab for all your printers. A button rail on the side switches between Bambu, Elegoo, Creality, Snapmaker, UltiMaker and Markforged clouds. |
 | **Accounts tab** | Every sign-in in one list, with several accounts per service signed in at once. |
 | **Model browser** | Home-screen tabs to browse and import `.3mf` files from Unlayered Universe, MakerWorld, Elegoo's model site (Nexprint) and Thingiverse. |
@@ -101,6 +101,8 @@ All of these are part of the app; nothing is installed as a plugin:
 - [Unlayered Slicer](https://github.com/Unlayered3D/Unlayered-Slicer) for the non-planar slicing engine.
 - [ElegooSlicer](https://github.com/ELEGOO-3D/ElegooSlicer) and Elegoo's open-source elegoo-link SDK
   for how Elegoo printers and the Elegoo cloud talk.
+- [hass-anycubic_cloud](https://github.com/WaresWichall/hass-anycubic_cloud) (Copyright (c) WaresWichall
+  and contributors, GPL-3.0) for the Anycubic Cloud calls and request signing.
 - Resin printing builds on the documented formats and protocols of other open-source projects:
   [UVtools](https://github.com/sn4k3/UVtools) (AGPL-3.0) for the resin file formats,
   [mslicer](https://github.com/connorslade/mslicer) (GPL-3.0) and

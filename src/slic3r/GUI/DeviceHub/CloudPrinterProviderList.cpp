@@ -1,3 +1,4 @@
+#include "AnycubicProvider.hpp"
 #include "BuiltinCloudProviders.hpp"
 #include "CloudPrinterProvider.hpp"
 #include "LocalPrintersProvider.hpp"
@@ -27,6 +28,8 @@ void CloudPrinterProviders::register_builtin()
     // Snapmaker: cloud agent "snapmaker_cloud" with account "snapmaker" (Snapmaker ID).
     add(std::make_shared<PrinterAgentCloudProvider>("snapmaker", "Snapmaker", 35, "snapmaker_cloud", "snapmaker",
                                                     wxColour("#0F8BD6")));
+    // Anycubic: printers of the Anycubic Cloud accounts (the only way to print on its Wi-Fi resin printers).
+    add(std::make_shared<AnycubicProvider>());
     // UltiMaker: printers on the network (mDNS, print-host presets) and the Digital Factory workspace (API token).
     add(std::make_shared<UltimakerProvider>());
     // Markforged: Eiger cloud agent "markforged_eiger", API keys.

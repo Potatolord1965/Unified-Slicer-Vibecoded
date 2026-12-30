@@ -11,6 +11,7 @@ shows the selected one.
 | Bambu Lab   |   or of the printer opened from it         |
 | Elegoo      |                                            |
 | Creality    |                                            |
+| Anycubic    |                                            |
 | UltiMaker   |                                            |
 | Markforged  |                                            |
 | USB & LAN   |                                            |
@@ -136,6 +137,8 @@ user looks at it.
   `cloud_provider`; otherwise the provider counts as signed in once a device is announced.
   Used for Elegoo (`elegoo_cc2`, account `elegoo`) and Creality (`creality_cloud`, account
   `creality`).
+- `AnycubicProvider` (`anycubic`): the printers of the signed-in Anycubic Cloud accounts, with each
+  account's own token. Opening one shows its status page. See [anycubic-cloud.md](anycubic-cloud.md).
 - `UltimakerProvider` (`ultimaker`): UltiMaker printers on the local network (printer presets with an
   UltiMaker print host and printers found over mDNS) and the printers of the Digital Factory
   workspace of the saved API token. Opening one shows its status page. See [ultimaker.md](ultimaker.md).
@@ -189,7 +192,7 @@ repository's `main` branch turns a service off in apps already installed, withou
 {"off": {"creality": true, "snapmaker": "1.6.0"}}
 ```
 
-Keys are provider ids (`elegoo`, `creality`, `snapmaker`, `ultimaker`, `markforged`). `true` turns the
+Keys are provider ids (`elegoo`, `creality`, `snapmaker`, `ultimaker`, `markforged`, `anycubic`). `true` turns the
 service off in every version, a version in the versions before it. The file can only turn services off.
 
 `CloudServiceStatus` (`src/slic3r/Utils/`) reads it once per start (not in stealth mode) and keeps the
