@@ -11,9 +11,9 @@ namespace Slic3r {
 
 class DynamicPrintConfig;
 
-// The print host for host type `anycubic_cloud`. Anycubic's Wi-Fi printers print only what Anycubic's own
-// app or website sends them, so "sending" saves the sliced file in the download folder and tells the user
-// to print it from there (GUI/AnycubicHandoffDialog). Nothing is sent to Anycubic.
+// Prints on an Anycubic printer without the app's own Anycubic Cloud sign-in ("Save file instead" in the send
+// dialog of AnycubicCloudHost): "sending" saves the sliced file in the download folder and tells the user to
+// print it from Anycubic's app or website (GUI/AnycubicHandoffDialog). Nothing is sent to Anycubic.
 class AnycubicHandoff : public PrintHost
 {
 public:
