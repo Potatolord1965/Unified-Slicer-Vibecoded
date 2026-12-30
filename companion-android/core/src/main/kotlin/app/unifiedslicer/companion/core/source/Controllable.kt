@@ -7,6 +7,7 @@ import app.unifiedslicer.companion.core.model.ElegooAccount
 import app.unifiedslicer.companion.core.model.LanKind
 import app.unifiedslicer.companion.core.model.LanPrinter
 import app.unifiedslicer.companion.core.model.MarkforgedAccount
+import app.unifiedslicer.companion.core.model.PrinterState
 
 /** What a printer can be told to do from the app. */
 enum class Control { PAUSE, RESUME, STOP, NOZZLE_TEMP, BED_TEMP, LIGHT, SPEED, MOVE,
@@ -80,6 +81,13 @@ fun controlsFor(account: Account): Set<Control> = when (account) {
         LanKind.PRUSALINK, LanKind.ELEGOO_SDCP -> JOB
     }
 }
+
+/**
+ * Whether objects of the running print can be skipped in Bambu Handy. Newer Bambu firmware only takes
+ * cloud commands from Bambu's own apps, so this app opens Handy instead of sending "skip_objects".
+ */
+fun skipsInBambuHandy(account: Account, state: PrinterState): Boolean =
+    account is BambuAccount && (state == PrinterState.PRINTING || state == PrinterState.PAUSED)
 
 /** G-code for a move, home, extrude or motors-off, for printers that take raw G-code. Null for other commands. */
 fun motionGcode(command: PrinterCommand): String? = when (command) {

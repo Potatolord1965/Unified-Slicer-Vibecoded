@@ -57,6 +57,8 @@ class PrinterPageExtras(
     val files: (suspend () -> List<PrinterFile>)?,
     val printFile: suspend (PrinterFile) -> String?,
     val history: (suspend () -> List<PastPrint>)?,
+    /** Opens the app that can skip objects of this print. */
+    val skipObjects: (() -> Unit)?,
 )
 
 /** One printer: camera on top, a control row, then Overview · Controls · Filament · Files · History. */
@@ -115,6 +117,10 @@ fun PrinterScreen(
             if (camera != null) camera() else NoCamera(extras.noCamera, accent)
             Spacer(Modifier.height(12.dp))
             ControlRow(p, controls, commands)
+            extras.skipObjects?.let {
+                Spacer(Modifier.height(8.dp))
+                SkipObjectsRow(it)
+            }
             Spacer(Modifier.height(12.dp))
             if (sections.size > 1) {
                 PillTabs(sections.map { it.label }, sections.indexOf(section), { selected = sections[it].name })

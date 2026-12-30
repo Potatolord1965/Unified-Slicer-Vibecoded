@@ -38,6 +38,8 @@ The camera shows only for printers added by address on the local network, and co
 - **Files on the printer:** Moonraker, OctoPrint and PrusaLink list their stored print files and start one.
 - **History:** Bambu cloud task list (`/v1/user-service/my/tasks`) and Moonraker's job history.
 
+Skip objects on a Bambu cloud print opens Bambu Handy: newer Bambu firmware only takes cloud commands from Bambu's own apps.
+
 Elegoo light and speed (methods 1029 / 1031) are not wired: their parameters are not published.
 
 ## Sending prints
