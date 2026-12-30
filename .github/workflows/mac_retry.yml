@@ -10,7 +10,8 @@ name: Mac retry
 
 on:
   schedule:
-    - cron: '40 */3 * * *'
+    # GitHub skips many scheduled runs, so ask every hour to get a few tries a day.
+    - cron: '40 * * * *'
   workflow_dispatch:
 
 permissions:
