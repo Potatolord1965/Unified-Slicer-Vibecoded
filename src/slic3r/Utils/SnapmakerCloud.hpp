@@ -79,6 +79,9 @@ public:
     static Session get();
     static void    set(const Session& session);
     static void    clear();
+    // Whether the service refused the saved session's token, asked for its printers in this run.
+    static void    set_rejected(const std::string& token, bool rejected);
+    static bool    rejected();
     // Defaults to <data_dir>/snapmaker_cloud.json; tests point it elsewhere.
     static void    set_file(const std::string& path);
 };

@@ -338,7 +338,7 @@ CloudProviderPage::CloudProviderPage(wxWindow* parent, CloudPrinterProviderPtr p
             return;
         if (m_provider->supports_multiple_accounts() && m_provider->is_logged_in())
             show_accounts_menu();
-        else if (m_provider->has_account() && m_provider->is_logged_in())
+        else if (m_provider->has_account() && m_provider->is_logged_in() && !m_provider->sign_in_refused())
             m_provider->sign_out();
         else
             m_provider->sign_in(this);
@@ -499,22 +499,25 @@ void CloudProviderPage::update_header()
         m_account->SetLabelText(m_provider->account_name());
         m_login_btn->SetLabel(_L("Add printer"));
         style_primary(m_login_btn, ButtonType::Window, m_accent);
-    } else if (m_provider->is_logged_in()) {
+    } else if (m_provider->is_logged_in() && !m_provider->sign_in_refused()) {
+        bool     signed_in = true;
         wxString name = m_provider->account_name();
         if (m_provider->supports_multiple_accounts()) {
             // Every signed-in account, the active one (the Printer page's) first.
-            // Accounts turned off on the Accounts tab are left out, like their printers.
+            // Accounts turned off on the Accounts tab are left out, like their printers, and so are
+            // those the service signed out.
             std::vector<CloudAccountInfo> accounts = m_provider->accounts();
-            accounts.erase(std::remove_if(accounts.begin(), accounts.end(), [](const CloudAccountInfo& a) { return !a.enabled; }), accounts.end());
+            accounts.erase(std::remove_if(accounts.begin(), accounts.end(), [](const CloudAccountInfo& a) { return !a.enabled || !a.signed_in; }), accounts.end());
             std::stable_partition(accounts.begin(), accounts.end(), [](const CloudAccountInfo& a) { return a.active; });
-            if (accounts.size() > 1) {
+            signed_in = !accounts.empty();
+            if (signed_in) {
                 name.clear();
                 for (const CloudAccountInfo& a : accounts)
                     name += (name.empty() ? "" : ", ") + a.label;
             }
         }
         // TRN %1% is the account name of a printer cloud service, or several separated by commas.
-        m_account->SetLabelText(name.empty() ? _L("Signed in") : format_wxstr(_L("Signed in as %1%"), name));
+        m_account->SetLabelText(!signed_in ? _L("Not signed in") : name.empty() ? _L("Signed in") : format_wxstr(_L("Signed in as %1%"), name));
         m_login_btn->SetLabel(m_provider->supports_multiple_accounts() ? _L("Accounts") : _L("Log out"));
         m_login_btn->SetStyle(ButtonStyle::Regular, ButtonType::Window);
     } else {

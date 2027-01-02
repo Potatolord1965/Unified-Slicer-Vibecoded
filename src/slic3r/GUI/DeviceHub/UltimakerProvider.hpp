@@ -23,6 +23,7 @@ public:
     wxColour    brand_colour() const override;
 
     bool     is_logged_in() const override;
+    bool     sign_in_refused() const override;
     wxString account_name() const override;
     void     login(wxWindow* parent) override;
     void     logout() override;

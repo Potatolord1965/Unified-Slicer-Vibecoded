@@ -131,6 +131,7 @@ std::vector<std::string> string_list(const json& v)
 std::mutex  s_session_mutex;
 bool        s_session_loaded = false;
 Session     s_session;
+std::string s_rejected_token; // refused by the service in this run
 std::string s_session_file;
 
 std::string session_file_locked()
@@ -239,6 +240,22 @@ void SessionStore::clear()
     s_session           = Session();
     s_session.region    = region;
     save_locked();
+}
+
+void SessionStore::set_rejected(const std::string& token, bool rejected)
+{
+    std::lock_guard<std::mutex> lock(s_session_mutex);
+    if (rejected)
+        s_rejected_token = token;
+    else if (s_rejected_token == token)
+        s_rejected_token.clear();
+}
+
+bool SessionStore::rejected()
+{
+    std::lock_guard<std::mutex> lock(s_session_mutex);
+    load_locked();
+    return s_session.valid() && s_session.token == s_rejected_token;
 }
 
 void SessionStore::set_file(const std::string& path)
@@ -880,7 +897,10 @@ int Client::list_devices(std::vector<Device>& devices, std::string& error)
                     {"productCode", nullptr}, {"pageIndex", nullptr}, {"pageRows", nullptr}};
     std::string reply;
     const int   code = post_json("/user/device/list", body, reply, error);
-    return result_of(code, reply, error, [&devices](const std::string& r, std::string& e) { return parse_devices(r, devices, e); });
+    const int result = result_of(code, reply, error, [&devices](const std::string& r, std::string& e) { return parse_devices(r, devices, e); });
+    if (result == CODE_OK || result == CODE_UNAUTHORIZED)
+        SessionStore::set_rejected(m_session.token, result != CODE_OK);
+    return result;
 }
 
 int Client::mqtt_cert(MqttCert& cert, std::string& error)

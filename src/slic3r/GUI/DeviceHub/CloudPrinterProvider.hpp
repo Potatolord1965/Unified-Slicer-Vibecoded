@@ -47,6 +47,7 @@ struct CloudAccountInfo
     bool        has_nickname{false};
     bool        enabled{true};  // off: kept signed in, but its printers are not listed or used
     bool        active{false};  // the one sending, the Printer page and the service's model site use
+    bool        signed_in{true}; // false: the service no longer takes its sign-in, the user has to sign in again
 };
 
 // What the Plater hands a provider when the user prints to one of its printers.
@@ -92,6 +93,9 @@ public:
     // button runs login() as "Add printer".
     virtual bool     has_account() const { return true; }
     virtual bool     is_logged_in() const = 0;
+    // For a service with a single account: it refused the saved sign-in, which is_logged_in() still
+    // counts. A service with several tells it per account (CloudAccountInfo::signed_in).
+    virtual bool     sign_in_refused() const { return false; }
     virtual wxString account_name() const { return {}; }
     virtual void     login(wxWindow* parent) = 0;
     virtual void     logout() = 0;

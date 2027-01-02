@@ -41,6 +41,7 @@ struct UltimakerProvider::State
     std::atomic<bool>                          busy{false};
     std::vector<CloudPrinter>                  last;
     std::map<std::string, UltimakerPrinterRef> refs; // CloudPrinter::id -> what the status page needs
+    std::string                                refused_token; // the one Digital Factory refused when last asked
 };
 
 bool is_ultimaker_printer(const DynamicPrintConfig& config)
@@ -58,6 +59,13 @@ UltimakerProvider::UltimakerProvider() : m_state(std::make_shared<State>()) {}
 wxColour UltimakerProvider::brand_colour() const { return wxColour("#196EF0"); }
 
 bool UltimakerProvider::is_logged_in() const { return UM::SessionStore::get().valid(); }
+
+bool UltimakerProvider::sign_in_refused() const
+{
+    const std::string           token = UM::SessionStore::get().token;
+    std::lock_guard<std::mutex> lock(m_state->mutex);
+    return !token.empty() && token == m_state->refused_token;
+}
 
 wxString UltimakerProvider::account_name() const
 {
@@ -146,6 +154,10 @@ void UltimakerProvider::refresh_printers(PrintersCallback done)
             std::vector<UM::Cluster> clusters;
             std::string              err;
             const int                code = UM::CloudClient(session).clusters(clusters, err);
+            if (code == UM::CODE_OK || code == UM::CODE_UNAUTHORIZED) {
+                std::lock_guard<std::mutex> lock(state->mutex);
+                state->refused_token = code == UM::CODE_OK ? std::string() : session.token;
+            }
             if (code == UM::CODE_OK) {
                 for (const UM::Cluster& c : clusters) {
                     CloudPrinter p;

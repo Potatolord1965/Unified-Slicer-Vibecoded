@@ -141,6 +141,18 @@ public:
     static ElegooCloudAccount account_from_json(const nlohmann::json& j);
     static std::string        account_key(const ElegooCloudAccount& account);
 
+    // Called (on any thread) when the cloud ends a sign-in of this client on its own: `renewed` is null
+    // when it refused to renew `before`, which is then signed out. Else it holds the tokens that
+    // replaced `before`'s after another account was signed in, which only the listener can still save.
+    using SignInChangedFn = std::function<void(const ElegooCloudAccount& before, const ElegooCloudAccount* renewed)>;
+    void set_sign_in_listener(SignInChangedFn fn);
+
+    // Replaces the HTTPS calls of the REST API in tests: fills `reply` and returns the HTTP status (0: no
+    // connection). Null goes back to the network.
+    using Transport = std::function<unsigned(const std::string& method, const std::string& path, const std::string& token,
+                                             const nlohmann::json* body, std::string& reply)>;
+    static void set_transport(Transport transport);
+
     bool               signed_in() const;
     ElegooCloudAccount account() const;
     std::string        account_label() const;
@@ -218,11 +230,16 @@ private:
     nlohmann::json request(const std::string& method, const std::string& path, const nlohmann::json* body, bool auth);
     nlohmann::json call(const std::string& method, const std::string& path, const nlohmann::json* body = nullptr);
     void           ensure_token();
-    void           refresh();
-    void           sign_out_if_unchanged(const std::string& access_token);
+    // Renews the sign-in, unless `rejected` (the access token that no longer works) was replaced meanwhile.
+    void           refresh(const std::string& rejected);
+    // Another running copy of the app shares the saved sign-in and may have renewed it, which retires
+    // the tokens this one holds: takes over the saved ones. `newer`: only when they expire later.
+    bool           adopt_saved(const ElegooCloudAccount& current, bool newer);
+    // The cloud refused `account`: signs out, unless another sign-in replaced it meanwhile.
+    void           refused(const ElegooCloudAccount& account);
     // Checks the sign-in and fills in the nickname and email from the account profile.
     void           load_profile();
-    void           load();
+    static ElegooCloudAccount read_saved();
     void           save() const;
     std::string    upload_to_storage(const std::string& server_name, const boost::filesystem::path& file,
                                      const std::string& md5_base64, const ElegooProgressFn& progress);
@@ -233,6 +250,7 @@ private:
     std::mutex m_refresh_mutex;
     ElegooCloudAccount           m_account;
     bool                         m_detached{false}; // for_account(): never saved
+    SignInChangedFn              m_sign_in_listener; // guarded by m_mutex
     // One RTM session per account at a time: the cloud allows a single messaging login.
     // Held by a print send for the whole printer download (one messaging login per account), so
     // the live calls wait for it only briefly and then report that a send is in progress.

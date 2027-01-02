@@ -1,16 +1,25 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
+#include <atomic>
+#include <exception>
+#include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
+#include <utility>
 #include <vector>
 
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
 #include <nlohmann/json.hpp>
+#include <wx/string.h>
 
 #include "libslic3r/Utils.hpp"
 #include "slic3r/GUI/DeviceHub/CloudAccounts.hpp"
+#include "slic3r/GUI/DeviceHub/CloudPrinterProvider.hpp"
 #include "slic3r/Utils/CrealityCloud.hpp"
 #include "slic3r/Utils/ElegooCloud.hpp"
 
@@ -363,4 +372,195 @@ TEST_CASE("Cloud accounts: a refused Creality token marks only its own session",
     CC::SessionStore::set(s);
     CHECK_FALSE(CC::SessionStore::rejected());
     CC::SessionStore::clear();
+}
+
+namespace {
+
+// Elegoo's cloud as far as a sign-in goes: one valid access and refresh token, both replaced by a
+// renewal. Answers ElegooCloud instead of the network while it lives.
+struct FakeElegoo
+{
+    std::mutex            mutex;
+    std::string           access{"a1"}, refresh{"r1"};
+    int                   renewals{0};
+    std::string           renewal_reply; // answers a renewal instead, with renewal_status
+    unsigned              renewal_status{200};
+    std::function<void()> during_renewal;
+
+    FakeElegoo()
+    {
+        Slic3r::ElegooCloud::set_transport([this](const std::string&, const std::string& path, const std::string& token,
+                                                  const nlohmann::json* body, std::string& reply) -> unsigned {
+            if (path.find("token/refresh") != std::string::npos) {
+                if (during_renewal)
+                    during_renewal();
+                std::lock_guard<std::mutex> lock(mutex);
+                ++renewals;
+                if (!renewal_reply.empty() || renewal_status != 200) {
+                    reply = renewal_reply;
+                    return renewal_status;
+                }
+                if (body == nullptr || body->value("refreshToken", std::string()) != refresh) {
+                    reply = R"({"code":400,"msg":"invalid refresh token"})";
+                    return 200;
+                }
+                const std::string n = std::to_string(renewals + 1);
+                access              = "a" + n;
+                refresh             = "r" + n;
+                reply = nlohmann::json{{"code", 0}, {"data", {{"accessToken", access}, {"refreshToken", refresh}}}}.dump();
+                return 200;
+            }
+            std::lock_guard<std::mutex> lock(mutex);
+            reply = token == access ? R"({"code":0,"data":{}})" : R"({"code":401})";
+            return 200;
+        });
+    }
+    ~FakeElegoo() { Slic3r::ElegooCloud::set_transport(nullptr); }
+};
+
+Slic3r::ElegooCloudAccount elegoo_account(const std::string& access, const std::string& refresh)
+{
+    Slic3r::ElegooCloudAccount a;
+    a.user_id       = "7";
+    a.access_token  = access;
+    a.refresh_token = refresh;
+    return a;
+}
+
+// A provider that only has accounts.
+class FakeProvider : public Slic3r::GUI::CloudPrinterProvider
+{
+public:
+    explicit FakeProvider(std::shared_ptr<CloudAccountSet> set) { m_account_set = std::move(set); }
+    std::string id() const override { return "test"; }
+    wxString    display_name() const override { return "Test"; }
+    bool        is_logged_in() const override { return true; }
+    void        login(wxWindow*) override {}
+    void        logout() override {}
+    void        refresh_printers(PrintersCallback) override {}
+};
+
+} // namespace
+
+TEST_CASE("Cloud accounts: an account the service signed out is not shown as signed in", "[CloudAccounts]")
+{
+    TempDataDir dir;
+    FakeService svc;
+    svc.active = "a";
+    svc.tokens = {{"a", "ta"}};
+    auto         set = std::make_shared<CloudAccountSet>("test", svc.hooks());
+    FakeProvider provider(set);
+    REQUIRE(provider.accounts().size() == 1);
+    CHECK(provider.accounts()[0].signed_in);
+
+    svc.active.clear();
+    set->set_refused("a", {{"user", "a"}, {"token", "ta"}});
+    REQUIRE(provider.accounts().size() == 1); // still listed, to sign in again
+    CHECK_FALSE(provider.accounts()[0].signed_in);
+    CHECK(CloudAccountSet("test", svc.hooks()).accounts()[0].expired); // after a restart too
+
+    svc.active = "a";
+    svc.tokens = {{"a", "new"}};
+    CHECK(provider.accounts()[0].signed_in);
+}
+
+TEST_CASE("Cloud accounts: a cancelled sign-in goes back with tokens renewed meanwhile", "[CloudAccounts]")
+{
+    TempDataDir dir;
+    FakeService svc;
+    svc.active = "a";
+    svc.tokens = {{"a", "old"}};
+    auto        hooks = svc.hooks();
+    std::string applied;
+    hooks.apply = [&](const nlohmann::json& d) {
+        applied         = d.value("token", std::string());
+        svc.active      = d.value("user", std::string());
+        svc.tokens["a"] = applied;
+        return true;
+    };
+    CloudAccountSet set("test", hooks);
+    set.add([&set] { set.update("a", {{"user", "a"}, {"token", "old"}}, {{"user", "a"}, {"token", "renewed"}}); });
+    CHECK(applied == "renewed");
+}
+
+TEST_CASE("Elegoo sign-in: renewing an expired token", "[CloudAccounts]")
+{
+    using Slic3r::ElegooCloud;
+    using Slic3r::ElegooCloudAccount;
+    TempDataDir  dir;
+    FakeElegoo   service;
+    ElegooCloud& cloud = ElegooCloud::instance();
+    cloud.set_account(elegoo_account("expired", "r1"));
+    std::vector<std::pair<std::string, std::string>> changes; // refresh token before, and after ("" when refused)
+    cloud.set_sign_in_listener([&changes](const ElegooCloudAccount& before, const ElegooCloudAccount* renewed) {
+        changes.emplace_back(before.refresh_token, renewed != nullptr ? renewed->refresh_token : std::string());
+    });
+
+    SECTION("calls side by side renew it once")
+    {
+        std::vector<std::thread> threads;
+        std::atomic<int>         failed{0};
+        for (int i = 0; i < 8; ++i)
+            threads.emplace_back([&] {
+                try {
+                    cloud.check_sign_in();
+                } catch (const std::exception&) {
+                    ++failed;
+                }
+            });
+        for (std::thread& t : threads)
+            t.join();
+        CHECK(failed == 0);
+        CHECK(service.renewals == 1);
+        CHECK(cloud.account().refresh_token == "r2");
+        CHECK(changes.empty());
+    }
+    SECTION("refused, the account is signed out and reported")
+    {
+        service.refresh = "renewed elsewhere";
+        cloud.set_account(elegoo_account("expired", "retired"));
+        CHECK_THROWS_AS(cloud.check_sign_in(), Slic3r::ElegooAuthError);
+        CHECK_FALSE(cloud.signed_in());
+        REQUIRE(changes.size() == 1);
+        CHECK(changes[0].first == "retired");
+        CHECK(changes[0].second.empty());
+        // The retired token is not sent again.
+        CHECK_THROWS_AS(ElegooCloud::for_account(elegoo_account("expired", "retired"))->check_sign_in(), Slic3r::ElegooAuthError);
+        CHECK(service.renewals == 1);
+    }
+    SECTION("a fault at the service or its firewall keeps the sign-in")
+    {
+        const auto [status, reply] = GENERATE(table<unsigned, std::string>({{200u, R"({"code":500,"msg":"system busy"})"},
+                                                                             {200u, R"({"code":429})"},
+                                                                             {502u, "<html>Bad gateway</html>"},
+                                                                             {403u, "error code: 1010"},
+                                                                             {0u, ""}}));
+        service.renewal_status = status;
+        service.renewal_reply  = reply;
+        CHECK_THROWS_AS(cloud.check_sign_in(), Slic3r::ElegooCloudError);
+        CHECK(cloud.signed_in());
+        CHECK(changes.empty());
+    }
+    SECTION("set aside meanwhile, the new tokens are reported")
+    {
+        service.during_renewal = [&cloud] { cloud.sign_out(); };
+        CHECK_THROWS(cloud.check_sign_in());
+        REQUIRE(changes.size() == 1);
+        CHECK(changes[0].second == "r2");
+    }
+    SECTION("another copy of the app renewed it")
+    {
+        // What that copy saved, while this one still holds the old tokens.
+        namespace fs        = boost::filesystem;
+        const fs::path file = ElegooCloud::data_folder() / "account.dat";
+        cloud.set_account(elegoo_account("a1", "r1"));
+        fs::copy_file(file, file.string() + ".new");
+        cloud.set_account(elegoo_account("expired", "r0"));
+        fs::remove(file);
+        fs::rename(file.string() + ".new", file);
+        CHECK_NOTHROW(cloud.check_sign_in());
+        CHECK(cloud.account().refresh_token == "r1");
+    }
+    cloud.set_sign_in_listener(nullptr);
+    cloud.sign_out();
 }

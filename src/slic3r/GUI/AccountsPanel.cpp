@@ -16,6 +16,7 @@
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 #include <wx/textdlg.h>
+#include <wx/timer.h>
 
 #include "slic3r/GUI/DeviceHub/BambuLiveAccounts.hpp"
 #include "slic3r/GUI/DeviceHub/CloudPrinterProvider.hpp"
@@ -40,6 +41,7 @@ namespace Slic3r { namespace GUI {
 namespace {
 
 constexpr int REFRESH_INTERVAL_MS = 2000;
+constexpr int CHECK_SIGN_INS_TICKS = 30; // every minute
 
 // Opens `site` on the Home tab's model-site pane and returns its view.
 ModelSiteView* show_model_site(const std::string& site)
@@ -160,7 +162,11 @@ AccountsPanel::AccountsPanel(wxWindow* parent)
     outer->Add(m_list, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(24));
     SetSizer(outer);
 
-    Bind(wxEVT_TIMER, [this](wxTimerEvent&) { update_rows(); }, m_timer.GetId());
+    Bind(wxEVT_TIMER, [this](wxTimerEvent&) {
+        if (++m_ticks >= CHECK_SIGN_INS_TICKS)
+            check_sign_ins();
+        update_rows();
+    }, m_timer.GetId());
     m_listener = CloudPrinterProviders::listen([this](const std::string& provider_id) {
         if (provider_id.empty() && m_busy == 0)
             rebuild();
@@ -177,16 +183,23 @@ bool AccountsPanel::Show(bool show)
     const bool changed = wxScrolledWindow::Show(show);
     // Sign-ins finish in their own windows, so the list follows them while it is in view.
     if (show) {
-        // Asks the services for their printers, which finds expired sign-ins before a phone sync hands them over.
-        for (const CloudPrinterProviderPtr& p : CloudPrinterProviders::all())
-            if (p->supports_multiple_accounts() && p->is_logged_in())
-                p->refresh_printers([](std::vector<CloudPrinter>, wxString) {});
+        // Also before a phone sync hands the sign-ins over.
+        check_sign_ins();
         update_rows();
         m_timer.Start(REFRESH_INTERVAL_MS);
     } else {
         m_timer.Stop();
     }
     return changed;
+}
+
+void AccountsPanel::check_sign_ins()
+{
+    m_ticks = 0;
+    // With saved accounts, also while the service itself is signed out: they are asked one by one.
+    for (const CloudPrinterProviderPtr& p : CloudPrinterProviders::all())
+        if (p->has_account() && p->is_available() && (p->is_logged_in() || !p->accounts().empty()))
+            p->refresh_printers([](std::vector<CloudPrinter>, wxString) {});
 }
 
 void AccountsPanel::rebuild()
@@ -204,7 +217,7 @@ void AccountsPanel::rebuild()
         row.name               = p->display_name();
         row.purpose            = provider_purpose(p->id());
         row.brand              = p->brand_colour();
-        row.signed_in          = [wp] { auto s = wp.lock(); return s && s->is_logged_in(); };
+        row.signed_in          = [wp] { auto s = wp.lock(); return s && s->is_logged_in() && !s->sign_in_refused(); };
         row.account            = [wp] { auto s = wp.lock(); return s ? s->account_name() : wxString(); };
         row.sign_in            = [wp](wxWindow* parent) { if (auto s = wp.lock()) s->sign_in(parent); };
         row.sign_out           = [wp] { if (auto s = wp.lock()) s->sign_out(); };
@@ -248,10 +261,9 @@ void AccountsPanel::rebuild()
             acc.name   = a.label;
             acc.brand  = p->brand_colour();
             acc.branch = n + 1 == accounts.size() ? Row::Branch::Last : Row::Branch::Middle;
-            // Every account stays signed in: nothing to switch to, only to log out of. A service whose
+            // Every account is used at once: nothing to switch to, only to log out of. A service whose
             // own code takes one account at a time (Bambu's plug-in) is switched to a printer's account
             // when that printer is opened.
-            acc.signed_in = [] { return true; };
             acc.sign_out  = [wp, key = a.key] { if (auto s = wp.lock()) s->sign_out(key); };
             // Read when shown, so a switch on the Device tab shows without a rebuild.
             auto info = [wp, key = a.key]() -> CloudAccountInfo {
@@ -260,6 +272,18 @@ void AccountsPanel::rebuild()
                         if (i.key == key)
                             return i;
                 return {};
+            };
+            // The service may have ended the sign-in (expired, or renewed on another device).
+            acc.signed_in = [info] { return info().signed_in; };
+            acc.sign_in   = [wp, info](wxWindow* parent) {
+                auto s = wp.lock();
+                if (!s)
+                    return;
+                // Another account in use is set aside first, so that it stays signed in.
+                if (s->is_logged_in() && !info().active)
+                    s->add_account(parent);
+                else
+                    s->sign_in(parent);
             };
             acc.signed_in_status = [info] {
                 const CloudAccountInfo i = info();
@@ -302,6 +326,9 @@ void AccountsPanel::rebuild()
                                                         s->display_name(), wxOK | wxICON_WARNING)
                                               .ShowModal();
                                   }});
+            // While signed in the main button logs out.
+            acc.extras.push_back({[info] { return info().signed_in ? wxString() : _L("Remove"); },
+                                  [sign_out = acc.sign_out](wxWindow*) { sign_out(); }});
             add_row(std::move(acc));
         }
     }

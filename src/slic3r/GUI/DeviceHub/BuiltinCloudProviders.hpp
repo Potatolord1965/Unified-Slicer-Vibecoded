@@ -141,6 +141,14 @@ private:
     std::shared_ptr<OtherAccountPrinters> m_others;
 };
 
+// Snapmaker: the Snapmaker ID account, whose printers the "snapmaker_cloud" agent announces.
+class SnapmakerCloudProvider : public PrinterAgentCloudProvider
+{
+public:
+    SnapmakerCloudProvider() : PrinterAgentCloudProvider("snapmaker", "Snapmaker", 35, "snapmaker_cloud", "snapmaker", wxColour("#0F8BD6")) {}
+    bool sign_in_refused() const override;
+};
+
 // Elegoo: the Elegoo cloud account (native client, slic3r/Utils/ElegooCloud) lists the account's
 // printers; printers on the local network also show through the CC2 LAN agent.
 class ElegooCloudProvider : public PrinterAgentCloudProvider

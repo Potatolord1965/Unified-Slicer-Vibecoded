@@ -197,16 +197,8 @@ void CloudAccountSet::add(const std::function<void()>& login, std::function<void
 {
     sync();
     const std::string before = m_hooks.active_key();
-    nlohmann::json    before_data;
-    if (!before.empty()) {
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-            for (const SavedCloudAccount& a : m_accounts)
-                if (a.key == before)
-                    before_data = a.data;
-        }
+    if (!before.empty())
         m_hooks.detach();
-    }
     {
         struct Adding
         {
@@ -220,24 +212,31 @@ void CloudAccountSet::add(const std::function<void()>& login, std::function<void
     // event loop (tests) or a shared owner, nothing is queued, so decide now.
     std::weak_ptr<CloudAccountSet> weak = weak_from_this();
     if (weak.expired() || wxTheApp == nullptr || !wxApp::IsMainLoopRunning()) {
-        finish_add(before_data);
+        finish_add(before);
         if (done)
             done();
         return;
     }
-    wxTheApp->CallAfter([weak, before_data, done = std::move(done)] {
+    wxTheApp->CallAfter([weak, before, done = std::move(done)] {
         if (std::shared_ptr<CloudAccountSet> self = weak.lock())
-            self->finish_add(before_data);
+            self->finish_add(before);
         if (done)
             done();
     });
 }
 
-void CloudAccountSet::finish_add(const nlohmann::json& before_data)
+void CloudAccountSet::finish_add(const std::string& before)
 {
-    // Cancelled: back to the account that was in use.
-    if (m_hooks.active_key().empty() && !before_data.is_null())
-        m_hooks.apply(before_data);
+    // Cancelled: back to the account that was in use, with the tokens saved now: a refresh that was
+    // running when it was set aside may have replaced them.
+    if (!before.empty() && m_hooks.active_key().empty()) {
+        nlohmann::json data;
+        for (const SavedCloudAccount& a : saved())
+            if (a.key == before)
+                data = a.data;
+        if (!data.is_null())
+            m_hooks.apply(data);
+    }
     sync();
 }
 
@@ -387,6 +386,22 @@ void CloudAccountSet::set_expired(const std::string& key, const nlohmann::json& 
             // Not a sign-in saved while the service was asked.
             if (a.key == key && a.data == data && a.expired != expired) {
                 a.expired = expired;
+                save_locked();
+                break;
+            }
+    }
+    notify_changed();
+}
+
+void CloudAccountSet::set_refused(const std::string& key, const nlohmann::json& data)
+{
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        load_locked();
+        for (SavedCloudAccount& a : m_accounts)
+            if (a.key == key) {
+                a.data    = data;
+                a.expired = true;
                 save_locked();
                 break;
             }

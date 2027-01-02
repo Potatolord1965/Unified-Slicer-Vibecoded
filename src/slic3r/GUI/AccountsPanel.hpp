@@ -85,6 +85,8 @@ private:
     // The account row of a service signed in to one account at a time, shown while it is signed in.
     void add_single_account(const Row& service);
     void update_rows();
+    // Asks the services for their printers, which is how a sign-in they no longer take shows up.
+    void check_sign_ins();
     void update_row(Row& row);
     // The saved accounts of every service signed in to several, as one string.
     std::string accounts_signature() const;
@@ -95,6 +97,7 @@ private:
     std::string      m_accounts_shown; // the saved accounts the rows show, to rebuild when they change
     wxTimer          m_timer;
     int              m_listener{0};
+    int              m_ticks{0}; // of m_timer since the last check_sign_ins()
     int              m_busy{0}; // a button's action is running
 };
 

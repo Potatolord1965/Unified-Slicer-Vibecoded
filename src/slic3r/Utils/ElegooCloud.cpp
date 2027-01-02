@@ -17,6 +17,7 @@
 
 #include <boost/beast/core/detail/base64.hpp>
 #include <boost/filesystem.hpp>
+#include <boost/filesystem/operations.hpp>
 #include <boost/log/trivial.hpp>
 #include <boost/nowide/fstream.hpp>
 #include <openssl/evp.h>
@@ -760,7 +761,7 @@ struct ElegooCloud::LiveSession
     std::unique_ptr<PrinterChannel> channel;
 };
 
-ElegooCloud::ElegooCloud() { load(); }
+ElegooCloud::ElegooCloud() : m_account(read_saved()) {}
 
 ElegooCloud::ElegooCloud(const ElegooCloudAccount& account) : m_account(account), m_detached(true) {}
 
@@ -1001,77 +1002,87 @@ bool ElegooCloud::import_from_elegooslicer(std::string& error)
 }
 #endif
 
-void ElegooCloud::load()
+ElegooCloudAccount ElegooCloud::read_saved()
 {
     const fs::path p = data_folder() / "account.dat";
     try {
-        if (!fs::exists(p))
-            return;
-        const std::string text = SecretBox::open(read_file(p), "elegoo");
-        const json j = json::parse(text, nullptr, false);
-        if (!j.is_object())
-            return;
-        m_account.region           = j.value("region", "global");
-        m_account.access_token     = j.value("access_token", "");
-        m_account.refresh_token    = j.value("refresh_token", "");
-        m_account.access_expire_ms = j.value("access_expire_ms", int64_t(0));
-        m_account.user_id          = j.value("user_id", "");
-        m_account.nickname         = j.value("nickname", "");
-        m_account.email            = j.value("email", "");
-        m_account.avatar           = j.value("avatar", "");
+        if (fs::exists(p))
+            return account_from_json(json::parse(SecretBox::open(read_file(p), "elegoo"), nullptr, false));
     } catch (const std::exception& e) {
         BOOST_LOG_TRIVIAL(warning) << "ElegooCloud: could not read the saved sign-in: " << e.what();
     }
+    return {};
 }
 
 void ElegooCloud::save() const
 {
     if (m_detached)
         return;
-    const json j = {{"region", m_account.region},           {"access_token", m_account.access_token},
-                    {"refresh_token", m_account.refresh_token}, {"access_expire_ms", m_account.access_expire_ms},
-                    {"user_id", m_account.user_id},         {"nickname", m_account.nickname},
-                    {"email", m_account.email},             {"avatar", m_account.avatar}};
     try {
         // Owner-only from creation, so the sign-in is never readable by others.
-        SecretBox::write_private_file((data_folder() / "account.dat").string(), SecretBox::seal(j.dump(), "elegoo"));
+        SecretBox::write_private_file((data_folder() / "account.dat").string(), SecretBox::seal(account_to_json(m_account).dump(), "elegoo"));
     } catch (const std::exception& e) {
         BOOST_LOG_TRIVIAL(error) << "ElegooCloud: could not save the sign-in: " << e.what();
     }
+}
+
+static std::mutex             s_transport_mutex;
+static ElegooCloud::Transport s_transport; // guarded by s_transport_mutex
+
+static ElegooCloud::Transport current_transport()
+{
+    std::lock_guard<std::mutex> lock(s_transport_mutex);
+    return s_transport;
+}
+
+void ElegooCloud::set_transport(Transport transport)
+{
+    std::lock_guard<std::mutex> lock(s_transport_mutex);
+    s_transport = std::move(transport);
 }
 
 json ElegooCloud::request(const std::string& method, const std::string& path, const json* body, bool auth)
 {
     if (CloudServiceStatus::is_off("elegoo"))
         throw ElegooCloudError(CloudServiceStatus::off_message("Elegoo"));
-    const std::string url = api_base() + path;
-    Http http = method == "POST" ? Http::post(url) : method == "DELETE" ? Http::del(url) : Http::get(url);
-    http.header("User-Agent", user_agent()).header("Accept", "application/json").tls_verify(true).timeout_connect(15).timeout_max(30);
-    if (auth)
-        http.header("Authorization", "Bearer " + account().access_token);
-    if (body != nullptr) {
-        http.header("Content-Type", "application/json");
-        http.set_post_body(body->dump());
+    std::string       reply;
+    std::string       error;
+    unsigned          status = 0;
+    const std::string token  = auth ? account().access_token : std::string();
+    if (const Transport transport = current_transport()) {
+        status = transport(method, path, token, body, reply);
+        if (status != 200)
+            error = "HTTP " + std::to_string(status);
+    } else {
+        const std::string url  = api_base() + path;
+        Http              http = method == "POST" ? Http::post(url) : method == "DELETE" ? Http::del(url) : Http::get(url);
+        http.header("User-Agent", user_agent()).header("Accept", "application/json").tls_verify(true).timeout_connect(15).timeout_max(30);
+        if (auth)
+            http.header("Authorization", "Bearer " + token);
+        if (body != nullptr) {
+            http.header("Content-Type", "application/json");
+            http.set_post_body(body->dump());
+        }
+        http.on_complete([&](std::string b, unsigned s) {
+                reply  = std::move(b);
+                status = s;
+            })
+            .on_error([&](std::string b, std::string err, unsigned s) {
+                error  = err;
+                status = s;
+                reply  = std::move(b);
+            })
+            .perform_sync();
     }
-    std::string reply;
-    std::string error;
-    unsigned    status = 0;
-    http.on_complete([&](std::string b, unsigned s) {
-            reply  = std::move(b);
-            status = s;
-        })
-        .on_error([&](std::string b, std::string err, unsigned s) {
-            error  = err;
-            status = s;
-            reply  = std::move(b);
-        })
-        .perform_sync();
     const std::string short_path = path.substr(0, path.find('?'));
-    if (status == 401 || status == 403)
+    const json j = json::parse(reply, nullptr, false);
+    // A 403 that is not the API's own answer comes from the web firewall in front of it, and says
+    // nothing about the sign-in.
+    if (status == 401 || (status == 403 && j.is_object()))
         throw ElegooAuthError(_u8L("Elegoo rejected the sign-in. Sign in to your Elegoo account again."));
     if (!error.empty())
-        throw ElegooCloudError("Elegoo API " + method + " " + short_path + " failed: " + error + " " + reply.substr(0, 200));
-    const json j = json::parse(reply, nullptr, false);
+        throw ElegooCloudError("Elegoo API " + method + " " + short_path + " failed: " + error + " " + reply.substr(0, 200),
+                               status >= 400 && status < 500 && j.is_object() ? int(json_int(find_key(j, {"code"}))) : 0);
     if (!j.is_object())
         throw ElegooCloudError("Unexpected reply from the Elegoo API for " + short_path);
     // The API answers HTTP 200 with its own code; the text is in "msg" (older replies: "message").
@@ -1090,16 +1101,13 @@ json ElegooCloud::request(const std::string& method, const std::string& path, co
 json ElegooCloud::call(const std::string& method, const std::string& path, const json* body)
 {
     ensure_token();
+    const std::string used = account().access_token;
     try {
         return request(method, path, body, true);
     } catch (const ElegooAuthError&) {
         // One retry with a refreshed token, only when the sign-in itself was rejected: the access
         // token may have been revoked early. Other errors are not fixed by a new token.
-        if (account().refresh_token.empty()) {
-            sign_out();
-            throw;
-        }
-        refresh();
+        refresh(used);
         return request(method, path, body, true);
     }
 }
@@ -1115,53 +1123,119 @@ void ElegooCloud::ensure_token()
     else if (exp < 10000000000LL) // seconds, not ms
         exp *= 1000;
     if (exp != 0 && exp - 60000 < now_ms() && !a.refresh_token.empty())
-        refresh();
+        refresh(a.access_token);
 }
 
-void ElegooCloud::refresh()
+// Whether the API's answer `code` to a renewal says nothing about the sign-in: no answer, an answer
+// without a code, too many requests, or a fault on Elegoo's side.
+static bool is_temporary(int code) { return code <= 0 || code == 408 || code == 425 || code == 429 || (code >= 500 && code < 600); }
+
+// Refresh tokens the cloud refused in this run. They never work again, and an account saved with one is
+// still asked for its printers from time to time.
+static std::mutex            s_refused_mutex;
+static std::set<std::string> s_refused_tokens; // guarded by s_refused_mutex
+
+void ElegooCloud::refresh(const std::string& rejected)
 {
     // Not m_mutex: the request can take up to its timeout, and the UI thread reads the account.
     std::lock_guard<std::mutex> refresh_lock(m_refresh_mutex);
     const ElegooCloudAccount    before = account();
     if (before.access_token.empty())
         throw ElegooAuthError(_u8L("Not signed in to an Elegoo account."));
-    BOOST_LOG_TRIVIAL(info) << "ElegooCloud: refreshing the access token";
+    // Calls run side by side, and all of them see an expired token. Every renewal retires the one before
+    // it, so only the first renews and the others use its result.
+    if (before.access_token != rejected || adopt_saved(before, true))
+        return;
     const std::string expired = _u8L("Your Elegoo sign-in has expired. Sign in to your Elegoo account again.");
+    bool known_refused = before.refresh_token.empty();
+    if (!known_refused) {
+        std::lock_guard<std::mutex> lock(s_refused_mutex);
+        known_refused = s_refused_tokens.count(before.refresh_token) != 0;
+    }
+    if (known_refused) {
+        refused(before);
+        throw ElegooAuthError(expired);
+    }
+    BOOST_LOG_TRIVIAL(info) << "ElegooCloud: refreshing the access token";
     // Same request as Elegoo's own client: refresh token in the body, current access token as Bearer.
     const json body = {{"refreshToken", before.refresh_token}, {"clientId", "Slicer"}};
-    json       j;
+    json       d;
+    std::string reason = "no token in the reply";
     try {
-        j = request("POST", "/api/v1/account-center-server/account-auth/token/refresh", &body, true);
+        d = request("POST", "/api/v1/account-center-server/account-auth/token/refresh", &body, true).value("data", json::object());
     } catch (const ElegooCloudError& e) {
         // An answer from the API (e.g. 400 "invalid refresh token": another app signed in with this
         // session and rotated it) means the saved sign-in is dead; a network error does not.
-        if (e.api_code == 0 && dynamic_cast<const ElegooAuthError*>(&e) == nullptr)
+        if (dynamic_cast<const ElegooAuthError*>(&e) == nullptr && is_temporary(e.api_code))
             throw;
-        BOOST_LOG_TRIVIAL(warning) << "ElegooCloud: token refresh rejected (" << e.what() << "), signing out";
-        sign_out_if_unchanged(before.access_token);
+        reason = e.what();
+    }
+    if (!d.is_object() || !d.contains("accessToken") || !d["accessToken"].is_string() || d["accessToken"].get<std::string>().empty()) {
+        if (adopt_saved(before, false))
+            return;
+        BOOST_LOG_TRIVIAL(warning) << "ElegooCloud: token refresh rejected (" << reason << "), signing out";
+        {
+            std::lock_guard<std::mutex> lock(s_refused_mutex);
+            s_refused_tokens.insert(before.refresh_token);
+        }
+        refused(before);
         throw ElegooAuthError(expired);
     }
-    const json d = j.value("data", json::object());
-    if (!d.contains("accessToken") || !d["accessToken"].is_string() || d["accessToken"].get<std::string>().empty()) {
-        sign_out_if_unchanged(before.access_token);
-        throw ElegooAuthError(expired);
+    ElegooCloudAccount renewed = before;
+    renewed.access_token       = d["accessToken"].get<std::string>();
+    if (const std::string token = json_str(find_key(d, {"refreshToken"})); !token.empty())
+        renewed.refresh_token = token;
+    renewed.access_expire_ms = json_int(d.contains("expiresTime") ? &d["expiresTime"] : nullptr);
+    if (const std::string id = json_str(find_key(d, {"accountId"})); !id.empty())
+        renewed.user_id = id;
+    SignInChangedFn listener;
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
+        if (m_account.access_token == before.access_token) {
+            m_account = renewed;
+            save();
+            return;
+        }
+        listener = m_sign_in_listener; // signed out or signed in again meanwhile: keep that account
     }
-    std::lock_guard<std::recursive_mutex> lock(m_mutex);
-    if (m_account.access_token != before.access_token)
-        return; // signed out or signed in again meanwhile: keep that account
-    m_account.access_token     = d["accessToken"].get<std::string>();
-    m_account.refresh_token    = d.value("refreshToken", m_account.refresh_token);
-    m_account.access_expire_ms = json_int(d.contains("expiresTime") ? &d["expiresTime"] : nullptr);
-    if (const json* id = find_key(d, {"accountId"}))
-        m_account.user_id = json_str(id);
-    save();
+    if (listener)
+        listener(before, &renewed);
 }
 
-void ElegooCloud::sign_out_if_unchanged(const std::string& access_token)
+bool ElegooCloud::adopt_saved(const ElegooCloudAccount& current, bool newer)
+{
+    if (m_detached)
+        return false;
+    const ElegooCloudAccount saved = read_saved();
+    if (saved.access_token.empty() || saved.access_token == current.access_token || account_key(saved) != account_key(current) ||
+        (newer && saved.access_expire_ms <= current.access_expire_ms))
+        return false;
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
+    if (m_account.access_token == current.access_token) {
+        BOOST_LOG_TRIVIAL(info) << "ElegooCloud: using the sign-in another copy of the app renewed";
+        m_account = saved;
+    }
+    return true;
+}
+
+void ElegooCloud::refused(const ElegooCloudAccount& account)
+{
+    SignInChangedFn listener;
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
+        if (m_account.access_token != account.access_token)
+            return;
+        sign_out();
+        listener = m_sign_in_listener;
+    }
+    if (listener)
+        listener(account, nullptr);
+}
+
+void ElegooCloud::set_sign_in_listener(SignInChangedFn fn)
 {
     std::lock_guard<std::recursive_mutex> lock(m_mutex);
-    if (m_account.access_token == access_token)
-        sign_out();
+    m_sign_in_listener = std::move(fn);
 }
 
 std::vector<ElegooCloudPrinter> ElegooCloud::printers()

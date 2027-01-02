@@ -10,7 +10,9 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <string>
 #include <utility>
+#include <vector>
 
 #include <boost/algorithm/string/predicate.hpp>
 #include <boost/log/trivial.hpp>
@@ -44,6 +46,7 @@
 #include "slic3r/Utils/Http.hpp"
 #include "slic3r/Utils/MarkforgedEiger.hpp"
 #include "slic3r/Utils/PhoneSignIn.hpp"
+#include "slic3r/Utils/SnapmakerCloud.hpp"
 #include "slic3r/GUI/ElegooLoginDialog.hpp"
 #include "slic3r/GUI/ElegooCloudMonitor.hpp"
 #include <wx/utils.h>
@@ -704,6 +707,8 @@ void CrealityCloudProvider::refresh_printers(PrintersCallback done)
     });
 }
 
+bool SnapmakerCloudProvider::sign_in_refused() const { return SnapmakerCloud::SessionStore::rejected(); }
+
 // ---------------------------------------------------------------------------------------------
 // MarkforgedCloudProvider
 // ---------------------------------------------------------------------------------------------
@@ -720,8 +725,14 @@ MarkforgedCloudProvider::MarkforgedCloudProvider() : PrinterAgentCloudProvider("
 {
     // Each key pair is an account (an Eiger organisation); the others' printers come from Eiger directly.
     m_others = std::make_shared<OtherAccountPrinters>(id(), [](nlohmann::json& data) {
-        std::vector<CloudPrinter> out;
-        for (const nlohmann::json& d : Eiger({data.value("access_key", std::string()), data.value("secret_key", std::string())}).devices()) {
+        std::vector<CloudPrinter>   out;
+        std::vector<nlohmann::json> devices;
+        try {
+            devices = Eiger({data.value("access_key", std::string()), data.value("secret_key", std::string())}).devices();
+        } catch (const EigerKeysRefused& e) {
+            throw AccountExpired(e.what());
+        }
+        for (const nlohmann::json& d : devices) {
             auto str = [&d](const char* key) { return d.contains(key) && d[key].is_string() ? d[key].get<std::string>() : std::string(); };
             CloudPrinter p;
             p.id = str("id");
@@ -754,6 +765,7 @@ MarkforgedCloudProvider::MarkforgedCloudProvider() : PrinterAgentCloudProvider("
         m_others->invalidate();
         return ok;
     };
+    hooks.active_expired = [] { return Eiger::keys_refused(read_markforged_settings().value("access_key", std::string())); };
     hooks.detach  = [this] { logout(); };
     m_account_set = std::make_shared<CloudAccountSet>(id(), std::move(hooks));
 }
@@ -952,7 +964,10 @@ ElegooCloudProvider::ElegooCloudProvider()
         try {
             out = elegoo_printers(*cloud, provider);
         } catch (const ElegooAuthError& e) {
-            data = ElegooCloud::account_to_json(cloud->account());
+            // Signed out, the client has no tokens left. The saved ones stay: a print being sent with
+            // this account may just have renewed them, and saves the new ones in their place.
+            if (cloud->signed_in())
+                data = ElegooCloud::account_to_json(cloud->account());
             throw AccountExpired(e.what());
         } catch (...) {
             data = ElegooCloud::account_to_json(cloud->account());
@@ -967,7 +982,12 @@ ElegooCloudProvider::ElegooCloudProvider()
         return cloud.signed_in() ? ElegooCloud::account_key(cloud.account()) : std::string();
     };
     hooks.active_label = [] { return ElegooCloud::instance().account_label(); };
-    hooks.capture      = []() -> nlohmann::json { return ElegooCloud::account_to_json(ElegooCloud::instance().account()); };
+    hooks.capture      = []() -> nlohmann::json {
+        const ElegooCloudAccount account = ElegooCloud::instance().account();
+        if (account.access_token.empty()) // signed out since the set asked for the active account
+            return nullptr;
+        return ElegooCloud::account_to_json(account);
+    };
     hooks.apply        = [this](const nlohmann::json& data) {
         const ElegooCloudAccount account = ElegooCloud::account_from_json(data);
         if (account.access_token.empty())
@@ -988,6 +1008,18 @@ ElegooCloudProvider::ElegooCloudProvider()
         ElegooCloud::instance().sign_out();
     };
     m_account_set = std::make_shared<CloudAccountSet>(provider, std::move(hooks));
+    ElegooCloud::instance().set_sign_in_listener(
+        [provider, weak = std::weak_ptr<CloudAccountSet>(m_account_set)](const ElegooCloudAccount& before, const ElegooCloudAccount* renewed) {
+            std::shared_ptr<CloudAccountSet> set = weak.lock();
+            if (!set)
+                return;
+            const std::string key = ElegooCloud::account_key(before);
+            if (renewed != nullptr)
+                set->update(key, ElegooCloud::account_to_json(before), ElegooCloud::account_to_json(*renewed));
+            else
+                set->set_refused(key, ElegooCloud::account_to_json(before));
+            CloudPrinterProviders::notify_changed(provider);
+        });
 }
 
 // The CC2 LAN agent lists its printer as "cc2-<host>"; the accounts list theirs by serial number.

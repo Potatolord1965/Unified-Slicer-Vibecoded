@@ -10,6 +10,7 @@
 #include <functional>
 #include <iomanip>
 #include <mutex>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -145,7 +146,7 @@ json perform(Http&& http)
         })
         .perform_sync();
     if (status == 401 || status == 403)
-        throw std::runtime_error(_u8L("Eiger rejected the API keys. Check the access key and secret key."));
+        throw EigerKeysRefused(_u8L("Eiger rejected the API keys. Check the access key and secret key."));
     if (!error.empty())
         throw std::runtime_error("Eiger API " + std::to_string(status) + ": " + (body.empty() ? error : body.substr(0, 300)));
     return body.empty() ? json() : json::parse(body, nullptr, false);
@@ -316,11 +317,31 @@ void Eiger::post(const std::string& path, const json& body)
     perform(std::move(http));
 }
 
+static std::mutex            s_refused_mutex;
+static std::set<std::string> s_refused_keys; // access keys; guarded by s_refused_mutex
+
+bool Eiger::keys_refused(const std::string& access_key)
+{
+    std::lock_guard<std::mutex> lock(s_refused_mutex);
+    return s_refused_keys.count(access_key) != 0;
+}
+
 std::vector<json> Eiger::devices()
 {
     std::vector<json> out;
     for (int page = 1;; ++page) {
-        const json res = get("/devices?page%5Bnumber%5D=" + std::to_string(page) + "&page%5Bsize%5D=100");
+        json res;
+        try {
+            res = get("/devices?page%5Bnumber%5D=" + std::to_string(page) + "&page%5Bsize%5D=100");
+        } catch (const EigerKeysRefused&) {
+            std::lock_guard<std::mutex> lock(s_refused_mutex);
+            s_refused_keys.insert(m_keys.access);
+            throw;
+        }
+        {
+            std::lock_guard<std::mutex> lock(s_refused_mutex);
+            s_refused_keys.erase(m_keys.access);
+        }
         for (const json& d : items_of(res))
             out.push_back(d);
         if (!(res.is_object() && res.value("has_more_items", false)) || page > 50)
