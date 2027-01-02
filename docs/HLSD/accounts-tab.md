@@ -82,12 +82,34 @@ for Open Bambu Networking, built by this project to connect every account that i
 printers and opening one never switches the account. The same button then reads **Use Bambu
 plug-in** and switches back.
 
+### Ended sign-ins
+
+A service can end a sign-in on its own: the token expired, was revoked, or was renewed by another
+device that shares it. `SavedCloudAccount::expired` records that, and `CloudAccountInfo::signed_in` is
+what the rows and the Device tab's header show. It is set when the service refuses an account:
+
+- an account that is not active, or any saved account while the service itself is signed out: when
+  `OtherAccountPrinters` lists its printers;
+- the active account: through the `active_expired` hook (Creality, Anycubic, Markforged), or, for
+  Elegoo, whose client signs out at once, by `CloudAccountSet::set_refused` from
+  `ElegooCloud::set_sign_in_listener`;
+- a service with one account (Snapmaker, UltiMaker) reports it with `sign_in_refused()`.
+
+Bambu Lab and OrcaCloud sign out when their cloud answers 401. Services are only found out when asked,
+so the tab asks for every account's printers when it opens and once a minute while it is shown.
+
+Elegoo replaces both tokens on every renewal and then refuses the old ones, so `ElegooCloud::refresh`
+makes sure that only one renewal uses a refresh token: calls running side by side share one, and the
+tokens another running copy of the app saved are taken over. Tokens that arrive after the account was set
+aside go to the saved account. Only a refusal by Elegoo's API signs the account out; a fault, a rate
+limit or a block by its firewall does not.
+
 ### On this tab and the Device tab
 
 For every service each account's row says it is signed in (or that it is off) and has **Rename**,
-**Turn off** / **Turn on** (hidden on the only account that is on) and **Log out**. Saved accounts
-are listed while the service's own sign-in is gone too (an expired token), so they can still be
-logged out of. The Device tab's **Accounts** menu only adds accounts and signs out of them; nothing
+**Turn off** / **Turn on** (hidden on the only account that is on) and **Log out**. An account whose
+sign-in the service no longer takes stays listed as "Not signed in", with **Sign in** and **Remove**
+(see [Ended sign-ins](#ended-sign-ins)). The Device tab's **Accounts** menu only adds accounts and signs out of them; nothing
 switches accounts by hand. The Device tab, the send dialogs and the account lists show each account
 by its own name when it has one.
 

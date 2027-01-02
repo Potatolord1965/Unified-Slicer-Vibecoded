@@ -26,8 +26,7 @@ void CloudPrinterProviders::register_builtin()
     // Creality: cloud agent "creality_cloud" with account "creality".
     add(std::make_shared<CrealityCloudProvider>());
     // Snapmaker: cloud agent "snapmaker_cloud" with account "snapmaker" (Snapmaker ID).
-    add(std::make_shared<PrinterAgentCloudProvider>("snapmaker", "Snapmaker", 35, "snapmaker_cloud", "snapmaker",
-                                                    wxColour("#0F8BD6")));
+    add(std::make_shared<SnapmakerCloudProvider>());
     // Anycubic: printers of the Anycubic Cloud accounts (the only way to print on its Wi-Fi resin printers).
     add(std::make_shared<AnycubicProvider>());
     // UltiMaker: printers on the network (mDNS, print-host presets) and the Digital Factory workspace (API token).

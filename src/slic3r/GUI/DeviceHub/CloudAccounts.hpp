@@ -93,6 +93,9 @@ public:
     void                           update(const std::string& key, const nlohmann::json& before, const nlohmann::json& data);
     // Whether the service refused a saved account that is not active, asked with `data`.
     void                           set_expired(const std::string& key, const nlohmann::json& data, bool expired);
+    // The service refused the active account and signed it out: `data` is the sign-in it had last. The
+    // account stays listed, as one to sign in to again.
+    void                           set_refused(const std::string& key, const nlohmann::json& data);
 
 private:
     // The saved accounts merged into m_accounts (an account already there keeps its entry).
@@ -100,8 +103,8 @@ private:
     bool read_locked();
     void load_locked();
     void save_locked();
-    // The end of add(): back to `before_data` when the sign-in was cancelled, then saves the new account.
-    void finish_add(const nlohmann::json& before_data);
+    // The end of add(): back to account `before` when the sign-in was cancelled, then saves the new account.
+    void finish_add(const std::string& before);
     // sync() without notify_changed(), for the methods that notify once at their end.
     void sync_active();
     // Runs Hooks::changed once for the saves made since the last call.

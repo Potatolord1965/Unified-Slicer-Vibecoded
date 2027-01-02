@@ -42,6 +42,7 @@ std::vector<CloudAccountInfo> CloudPrinterProvider::accounts()
         info.has_nickname = !a.nickname.empty();
         info.enabled      = a.enabled;
         info.active       = a.key == active;
+        info.signed_in    = !a.expired && (info.active || !a.data.is_null());
         out.push_back(std::move(info));
     }
     return out;

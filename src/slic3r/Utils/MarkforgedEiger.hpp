@@ -7,6 +7,7 @@
 
 #include <functional>
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -27,6 +28,13 @@ struct EigerKeys
     bool        empty() const { return access.empty() || secret.empty(); }
 };
 
+// Eiger no longer takes the key pair.
+class EigerKeysRefused : public std::runtime_error
+{
+public:
+    using std::runtime_error::runtime_error;
+};
+
 class Eiger
 {
 public:
@@ -45,6 +53,9 @@ public:
     static bool has_keys();
     static std::string          saved_settings_preset();
     static boost::filesystem::path settings_file();
+
+    // Whether Eiger refused this key pair when it was last asked for its printers, in this run.
+    static bool keys_refused(const std::string& access_key);
 
     // All throw std::runtime_error. Blocking.
     std::vector<nlohmann::json>                      devices();

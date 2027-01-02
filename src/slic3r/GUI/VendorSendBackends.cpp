@@ -136,10 +136,14 @@ template<class Fn> void with_elegoo_account(const SavedCloudAccount& account, Fn
 {
     std::unique_ptr<ElegooCloud> cloud = ElegooCloud::for_account(ElegooCloud::account_from_json(account.data));
     auto save = [&] {
+        std::shared_ptr<CloudAccountSet> set = account_set_of(ELEGOO_CLOUD_PROVIDER);
+        if (!set)
+            return;
         const nlohmann::json now = ElegooCloud::account_to_json(cloud->account());
-        if (now != account.data)
-            if (std::shared_ptr<CloudAccountSet> set = account_set_of(ELEGOO_CLOUD_PROVIDER))
-                set->update(account.key, account.data, now);
+        if (!cloud->signed_in()) // the cloud refused it
+            set->set_expired(account.key, account.data, true);
+        else if (now != account.data)
+            set->update(account.key, account.data, now);
     };
     try {
         fn(*cloud);
