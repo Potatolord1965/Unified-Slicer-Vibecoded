@@ -17,4 +17,4 @@ dependencyResolutionManagement {
 rootProject.name = "UnifiedSlicerCompanion"
 
 // The printer protocols live in a plain Kotlin/JVM module so they can be unit tested on the JVM.
-include(":core", ":app", ":halink")
+include(":core", ":app")

@@ -1,13 +1,17 @@
 # Home Assistant printer link
 
-`companion-android/halink` is a service that shows the printers of the Device tab in Home Assistant, so
-dashboards, automations and voice assistants can use them. It runs on an always-on Linux machine, because the
-slicer runs only while someone uses it. It reads printers with the Android app's `core` module, so it
+`plugins/printer-link` is a Unified Slicer plugin and a service. The service shows the printers of the
+Device tab in Home Assistant, so dashboards, automations and voice assistants can use them. It runs on an
+always-on Linux machine, because the slicer runs only while someone uses it; the plugin installs it there
+and hands it printers and accounts. The service reads printers with the Android app's `core` module, so it
 covers what that app covers: Bambu Lab, Elegoo, Creality and Markforged accounts, and printers added
 by address. Anycubic and UltiMaker have no client in `core` and are not shown.
 
+It is its own Gradle build outside `companion-android`, and has its own releases, because every change under
+`companion-android` publishes a new phone app.
+
 ```
-printer clouds, LAN printers  <-- core (PrinterHub) -- halink -- MQTT broker -- Home Assistant
+printer clouds, LAN printers  <-- core (PrinterHub) -- service -- MQTT broker -- Home Assistant
 ```
 
 ## What Home Assistant gets
@@ -34,9 +38,9 @@ so an old one can't act after a restart.
 
 ## Accounts
 
-`deploy/set-up-printers.ps1` runs on the computer with the slicer. The accounts come from the slicer's QR code
-([phone-sign-in.md](phone-sign-in.md)): the script sends a picture of it over SSH to a drop folder, and
-the service fetches the accounts like a phone does. Nothing listens on the network for setup, and a
+A plugin can't read the slicer's account tokens, so accounts come from the slicer's QR code
+([phone-sign-in.md](phone-sign-in.md)): the user pastes a picture of it into the plugin's window, the plugin
+sends it over SSH to a drop folder, and the service fetches the accounts like a phone does. Nothing listens on the network for setup, and a
 dropped file is deleted as soon as it is read. Accounts are kept in a file only the service's user can read.
 
 A printer on both an account and the local network is one printer, matched by serial number; the network
@@ -48,8 +52,16 @@ read from it can't be paused.
 Printers are read every 15 seconds while one has a job and every minute otherwise, and again before a
 command. Status of an account that has failed for three minutes is shown as unknown.
 
-## Install
+## The plugin
 
-`./gradlew :halink:installDist` builds `halink/build/install/unified-printer-link`. `install.sh` in it
-sets up Java, a Mosquitto broker that only the machine itself and Home Assistant can reach, and the service. Packed as
-`unified-printer-link.tar` beside `set-up-printers.ps1`, the script installs it over SSH.
+The plugin only runs `ssh`. Its background command is always the same, `python3 -`, and the program and its
+data go over standard input: no password or code is on a command line, and the slicer's permission for that
+exact command covers every step. Programs start on the slicer's UI thread, the only place where
+the slicer can ask for a permission, and are waited for on another thread.
+
+`install.sh` needs the server's password, so it runs in a console window of its own; the plugin never sees
+the password. It sets up Java, a Mosquitto broker that only the machine itself and Home Assistant can
+reach, and the service, and can be run again to update.
+
+`./gradlew wheel` packs the plugin with the service inside. Releases are tagged `printer-link-<version>`, which
+the slicer's updater ignores.

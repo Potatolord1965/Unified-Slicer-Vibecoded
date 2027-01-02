@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Printers in Home Assistant</title>
+<style>
+  :root { --bg: var(--orca-bg, #fff); --fg: var(--orca-fg, #222); --muted: var(--orca-muted, #6b6b6b);
+          --border: var(--orca-border, #d0d0d0); --accent: var(--orca-accent, #1f7a4d); --on-accent: var(--orca-accent-fg, #fff); }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px 24px; background: var(--bg); color: var(--fg); font: 14px/1.5 var(--orca-font, "Segoe UI", sans-serif); }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 6px; }
+  p { margin: 0 0 10px; }
+  .muted { color: var(--muted); }
+  section { border-top: 1px solid var(--border); padding: 16px 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 10px; }
+  label { display: flex; flex-direction: column; gap: 3px; flex: 1 1 150px; font-size: 12px; color: var(--muted); }
+  input, select { font: inherit; font-size: 14px; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; width: 100%; }
+  button { font: inherit; padding: 7px 16px; border-radius: 4px; border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent); cursor: pointer; }
+  button.plain { background: none; color: var(--fg); border-color: var(--border); }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #drop { border: 1px dashed var(--border); border-radius: 6px; padding: 18px; text-align: center; cursor: text; }
+  .result { white-space: pre-wrap; margin: 10px 0 0; }
+  .result:empty { display: none; }
+  .bad { color: #d0443e; }
+  ol { margin: 0 0 10px; padding-left: 20px; }
+</style>
+</head>
+<body>
+<h1>Printers in Home Assistant</h1>
+<p class="muted">Installs a small service on your home server. It keeps working when Unified Slicer is closed.</p>
+
+<section>
+  <h2>1. Server</h2>
+  <div class="row">
+    <label>Server <input id="server" spellcheck="false"></label>
+    <label>Home Assistant's address <input id="home_assistant" spellcheck="false"></label>
+    <label>SSH key <input id="key" spellcheck="false"></label>
+  </div>
+  <button data-action="install">Install or update</button>
+  <button class="plain" data-action="status">Check</button>
+  <p class="result" id="r-install" role="status"></p>
+</section>
+
+<section>
+  <h2>2. Printers on your network</h2>
+  <p class="muted">Add the Centauri Carbon 2 here, so it can be paused. The address and access code are on its screen.</p>
+  <div class="row">
+    <label>Kind
+      <select id="kind">
+        <option value="ELEGOO_CC2">Centauri Carbon 2</option>
+        <option value="ELEGOO_SDCP">Other Elegoo</option>
+        <option value="MOONRAKER">Klipper</option>
+        <option value="OCTOPRINT">OctoPrint</option>
+        <option value="PRUSALINK">PrusaLink</option>
+      </select></label>
+    <label>IP address <input id="host" spellcheck="false"></label>
+    <label>Name <input id="name"></label>
+    <label id="secret-label">Access code or API key <input id="secret" type="password" autocomplete="off"></label>
+  </div>
+  <button data-action="printer">Add printer</button>
+  <p class="result" id="r-printer" role="status"></p>
+</section>
+
+<section>
+  <h2>3. Printer accounts</h2>
+  <p>Open <b>Accounts &gt; Sync accounts</b> in Unified Slicer. Press Windows+Shift+S and draw a box around the code. Then click below and press Ctrl+V.</p>
+  <div id="drop" tabindex="0" role="button" aria-label="Paste the picture of the code here">Click here and press Ctrl+V</div>
+  <p class="result" id="r-accounts" role="status"></p>
+</section>
+
+<section>
+  <h2>4. Home Assistant</h2>
+  <ol>
+    <li>Go to <b>Settings &gt; Devices &amp; services &gt; Add integration &gt; MQTT</b>. Enter the details the install window showed.</li>
+    <li>Import the voice commands, create an automation from them and pick your voice device.</li>
+  </ol>
+  <button class="plain" id="blueprint">Import voice commands</button>
+  <p class="result" id="r-blueprint" role="status"></p>
+</section>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const fields = ["server", "home_assistant", "key"];
+  const waiting = { install: "Copying to the server…", console: "Type the server's password in the window that opened.",
+                    status: "Checking…", printer: "Adding the printer…", accounts: "Signing in…" };
+  const place = { install: "r-install", console: "r-install", status: "r-install", printer: "r-printer", accounts: "r-accounts", blueprint: "r-blueprint" };
+  const services = { active: "Installed and running.", missing: "Not installed yet." };
+  let busy = false;
+
+  function show(action, text, bad) {
+    const el = $(place[action]);
+    el.textContent = text;
+    el.classList.toggle("bad", !!bad);
+  }
+  function setBusy(on) {
+    busy = on;
+    document.querySelectorAll("button").forEach(b => b.disabled = on);
+  }
+  function send(action, more) {
+    if (busy) return;
+    setBusy(true);
+    show(action, waiting[action]);
+    const settings = Object.fromEntries(fields.map(f => [f, $(f).value]));
+    orca.postMessage(Object.assign({ action, settings }, more));
+  }
+
+  document.querySelectorAll("button[data-action]").forEach(b => b.addEventListener("click", () => {
+    const a = b.dataset.action;
+    send(a, a === "printer" ? { kind: $("kind").value, host: $("host").value, name: $("name").value, secret: $("secret").value } : {});
+  }));
+  $("blueprint").addEventListener("click", () => orca.postMessage({ action: "blueprint" }));
+  $("kind").addEventListener("change", () => $("secret-label").style.visibility = $("kind").value === "ELEGOO_SDCP" ? "hidden" : "");
+
+  document.addEventListener("paste", e => {
+    const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith("image/"));
+    if (!item) { if (document.activeElement === $("drop")) show("accounts", "There's no picture on the clipboard. Snip the code again.", true); return; }
+    e.preventDefault();
+    const url = URL.createObjectURL(item.getAsFile());
+    const img = new Image();
+    img.onload = () => {
+      // Always a PNG, whatever the clipboard held.
+      const c = document.createElement("canvas");
+      c.width = img.width; c.height = img.height;
+      c.getContext("2d").drawImage(img, 0, 0);
+      URL.revokeObjectURL(url);
+      send("accounts", { png: c.toDataURL("image/png") });
+    };
+    img.src = url;
+  });
+
+  orca.onMessage(m => {
+    if (m.settings) { fields.forEach(f => $(f).value = m.settings[f]); return; }
+    setBusy(false);
+    if (m.next) return send(m.next);
+    let text = m.text;
+    if (m.ok && m.action === "console") text = "Installed. Next, add your printers.";
+    if (!m.ok && m.action === "console") text = "The install didn't finish. Try again and read what the window says.";
+    if (!m.ok && m.action === "blueprint") text = "Open this address in your browser: " + text;
+    if (m.ok && m.action === "status") text = services[text] || "Installed, but not running.";
+    if (m.ok && m.action === "printer") $("secret").value = "";
+    show(m.action, text || (m.ok ? "Done." : "Couldn't reach the server."), !m.ok);
+  });
+  orca.postMessage({ action: "ready" });
+</script>
+</body>
+</html>

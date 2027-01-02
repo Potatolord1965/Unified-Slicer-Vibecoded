@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.serialization) apply false
     application
 }
 
@@ -22,6 +23,12 @@ distributions { main { contents { from("deploy") } } }
 dependencies {
     implementation(project(":core"))
     implementation(libs.paho)
-    implementation(libs.zxing.core)
+    implementation("com.google.zxing:core:3.5.3")
     testImplementation(libs.junit)
+}
+
+// The plugin file Unified Slicer installs, with the service inside it.
+tasks.register<Exec>("wheel") {
+    dependsOn("installDist")
+    commandLine("python3", "build_wheel.py", "build/install/unified-printer-link", "build/dist")
 }
