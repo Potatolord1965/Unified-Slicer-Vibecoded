@@ -274,8 +274,13 @@ class ElegooCloudSource(account: ElegooAccount, private val ctx: SourceContext) 
         when (val code = reply.int("code") ?: -1) {
             0 -> return reply
             401, 403 -> throw AuthException("Elegoo sign-in expired")
-            else -> throw IOException("Elegoo API: code $code ${reply.str("msg") ?: reply.str("message").orEmpty()}".trim())
+            else -> throw ApiException(code, "Elegoo API: code $code ${reply.str("msg") ?: reply.str("message").orEmpty()}".trim())
         }
+    }
+
+    /** An answer of the API with its own [code]. */
+    private class ApiException(val code: Int, message: String) : IOException(message) {
+        val isFault get() = code < 0 || code >= 500 || code == 408 || code == 425 || code == 429
     }
 
     private suspend fun ensureFreshToken() {
@@ -300,7 +305,8 @@ class ElegooCloudSource(account: ElegooAccount, private val ctx: SourceContext) 
             if (isOutage(e)) throw e // says nothing about the sign-in
             throw AuthException("Elegoo sign-in expired")
         } catch (e: IOException) {
-            if (e is AuthException || e.message?.startsWith("Elegoo API") == true) throw AuthException("Elegoo sign-in expired")
+            // A refused refresh token is code 400; a server fault says nothing about the sign-in.
+            if (e is AuthException || e is ApiException && !e.isFault) throw AuthException("Elegoo sign-in expired")
             throw e
         }
         val token = d.str("accessToken") ?: throw AuthException("Elegoo sign-in expired")

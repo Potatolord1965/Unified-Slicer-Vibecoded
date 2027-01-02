@@ -52,7 +52,7 @@ import okhttp3.OkHttpClient
  *
  * [askFirst]: the code came in as a link, which any web page or app can open, so nothing is
  * fetched until the person taps Continue. A code scanned in this app is fetched straight away.
- * [expired]: the ids of the [saved] accounts whose sign-in no longer works.
+ * [endedSignIns] asks the services for the ids of the [saved] accounts whose sign-in no longer works.
  * [onImport] saves the accounts; the screen stays open until [onDone].
  */
 @Composable
@@ -61,13 +61,13 @@ fun ComputerSignInScreen(
     askFirst: Boolean,
     http: OkHttpClient,
     saved: List<Account>,
-    expired: Set<String>,
+    endedSignIns: suspend () -> Set<String>,
     onBack: () -> Unit,
     onScanAgain: () -> Unit,
     onImport: (List<Account>) -> Unit,
     onDone: () -> Unit,
 ) {
-    val sync = viewModel(key = codeText) { AccountSync(codeText, askFirst, http) }
+    val sync = viewModel(key = codeText) { AccountSync(codeText, askFirst, http, endedSignIns) }
     val code = sync.code
     // Here, not in AccountSync: after a rotation these are the new screen's.
     LaunchedEffect(sync.received) {
@@ -96,15 +96,15 @@ fun ComputerSignInScreen(
                 Spacer(Modifier.width(12.dp))
                 Hint("Getting your accounts from the computer…")
             }
-            else -> SyncChoices(sync, r, saved, expired, onScanAgain)
+            else -> SyncChoices(sync, r, saved, onScanAgain)
         }
     }
 }
 
 /** The accounts each side would get, each with a checkbox, and the button that syncs the ticked ones. */
 @Composable
-private fun ColumnScope.SyncChoices(sync: AccountSync, r: HandedOver, saved: List<Account>, expired: Set<String>, onScanAgain: () -> Unit) {
-    val c = sync.choices ?: Choices(r, saved, expired).also { sync.choices = it }
+private fun ColumnScope.SyncChoices(sync: AccountSync, r: HandedOver, saved: List<Account>, onScanAgain: () -> Unit) {
+    val c = sync.choices ?: Choices(r, saved, sync.ended).also { sync.choices = it }
 
     if (r.accounts.isEmpty() && c.toSend.isEmpty()) {
         Hint("Neither ${r.computer} nor this phone is signed in to a printer service yet.")
@@ -130,7 +130,7 @@ private fun ColumnScope.SyncChoices(sync: AccountSync, r: HandedOver, saved: Lis
  * One scanned code. The computer hands its accounts over only once, so they are kept here, where a
  * rotation doesn't lose them. In memory only: sign-ins don't go into the saved state of the screen.
  */
-private class AccountSync(codeText: String, askFirst: Boolean, http: OkHttpClient) : ViewModel() {
+private class AccountSync(codeText: String, askFirst: Boolean, http: OkHttpClient, private val endedSignIns: suspend () -> Set<String>) : ViewModel() {
     val code = SignInCode.parse(codeText)
     private val handoff = SignInHandoff(http)
     var confirmed by mutableStateOf(false)
@@ -138,6 +138,9 @@ private class AccountSync(codeText: String, askFirst: Boolean, http: OkHttpClien
     var result by mutableStateOf<HandedOver?>(null)
         private set
     var error by mutableStateOf<String?>(null)
+        private set
+    /** The ids of this phone's accounts whose sign-in no longer works; set before [result]. */
+    var ended = emptySet<String>()
         private set
     var choices: Choices? = null
     var busy by mutableStateOf(false)
@@ -163,7 +166,11 @@ private class AccountSync(codeText: String, askFirst: Boolean, http: OkHttpClien
         confirmed = true
         viewModelScope.launch {
             try {
-                result = handoff.fetch(code)
+                val offer = handoff.fetch(code)
+                // Asked now, not taken from the last status check: signing in on the computer ends this
+                // phone's Elegoo sign-in, and the phone would keep that one over the computer's.
+                ended = endedSignIns()
+                result = offer
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

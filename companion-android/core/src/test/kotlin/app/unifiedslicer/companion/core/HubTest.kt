@@ -2,6 +2,7 @@ package app.unifiedslicer.companion.core
 
 import app.unifiedslicer.companion.core.model.Account
 import app.unifiedslicer.companion.core.model.Brand
+import app.unifiedslicer.companion.core.model.ElegooAccount
 import app.unifiedslicer.companion.core.model.LanKind
 import app.unifiedslicer.companion.core.model.LanPrinter
 import app.unifiedslicer.companion.core.model.PrinterState
@@ -11,6 +12,7 @@ import app.unifiedslicer.companion.core.net.defaultHttpClient
 import app.unifiedslicer.companion.core.source.PartialRefreshException
 import app.unifiedslicer.companion.core.source.PrinterSource
 import app.unifiedslicer.companion.core.source.SourceContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -61,6 +63,18 @@ class HubTest {
         // Neither did the old result become the new account's last known one.
         fakes.last().fail = IOException("down")
         assertTrue(hub.refresh().printers.isEmpty())
+    }
+
+    @Test fun endedSignInsAreTheRefusedOnes() = runTest {
+        val fakes = mutableMapOf<String, Fake>()
+        val hub = PrinterHub(SourceContext(defaultHttpClient())) { a, _ -> Fake(a).also { fakes[a.id] = it } }
+        fun elegoo(id: String) = ElegooAccount(id, id, "global", "t", "r", 0, id)
+        hub.setAccounts(listOf("works", "refused", "down", "slow").map(::elegoo) + LanPrinter("lan", "L", LanKind.OCTOPRINT, "h"))
+        fakes.getValue("refused").fail = AuthException("expired")
+        fakes.getValue("down").fail = IOException("down")
+        fakes.getValue("slow").before = { delay(60_000) }
+        fakes.getValue("lan").fail = AuthException("wrong key")
+        assertEquals(setOf("refused"), hub.endedSignIns(10_000))
     }
 
     @Test fun disconnectKeepsTheRunningRefresh() = runTest {

@@ -354,7 +354,7 @@ fun CompanionNav(
                 askFirst = e.arguments?.getBoolean("ask") ?: true,
                 http = app.http,
                 saved = accounts,
-                expired = snapshot?.problems.orEmpty().filterValues { it.signInExpired }.keys,
+                endedSignIns = app.printers::endedSignIns,
                 onBack = { nav.popBackStack() },
                 onScanAgain = { nav.navigate("scan") { popUpTo("home") } },
                 onImport = { incoming ->
