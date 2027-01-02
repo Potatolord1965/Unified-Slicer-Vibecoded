@@ -75,6 +75,7 @@ A phone cannot slice, so the app sends printer-ready files (G-code): one downloa
 ## Layout
 
 - `core/` — plain Kotlin/JVM: account model, one `PrinterSource` per service, `PrinterHub` that refreshes them in parallel. Unit tested on the JVM.
+- `halink/` — a small service for a home server that shows the same printers in Home Assistant. See `docs/HLSD/home-assistant-link.md`.
 - `app/` — Android UI (Jetpack Compose, Material 3), encrypted account store (Android Keystore AES-GCM), WorkManager background check, notifications.
 
 ## Build

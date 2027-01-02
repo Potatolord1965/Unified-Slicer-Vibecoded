@@ -1,0 +1,101 @@
+blueprint:
+  name: Unified Slicer printers by voice
+  description: >-
+    Ask how your prints are doing, pause or resume one, and hear when a print finishes, fails or
+    pauses. Needs the Unified Slicer printer link and the MQTT integration.
+  domain: automation
+  author: Unified Slicer
+  input:
+    speaker:
+      name: Voice device
+      description: Where print news is read out.
+      selector:
+        entity:
+          filter:
+            domain: assist_satellite
+    summary:
+      name: Print summary
+      default: sensor.printer_summary
+      selector:
+        entity:
+          filter:
+            integration: mqtt
+            domain: sensor
+    quiet_from:
+      name: No announcements from
+      default: "23:00:00"
+      selector:
+        time:
+    quiet_to:
+      name: No announcements until
+      default: "08:00:00"
+      selector:
+        time:
+
+mode: queued
+max: 10
+
+triggers:
+  - trigger: conversation
+    id: ask
+    command:
+      - "how (is|are|'s) [my|the] (print|prints|printer|printers) [doing|going]"
+      - "how's [my|the] (print|printer) [doing|going]"
+      - "how (long|much [time|longer]) [is|until|till] [left] [on|for] [my|the] (print|prints|printer) [is] [left|done|finished]"
+      - "(what is|what's) [my|the] (print|printer) status"
+      - "(what is|what's|whats) printing"
+      - "is [my|the] print (done|finished|ready)"
+  - trigger: conversation
+    id: pause
+    command:
+      - "pause [my|the] (print|printer|3d printer)"
+      - "pause [my|the] print on [the] {printer}"
+  - trigger: conversation
+    id: resume
+    command:
+      - "(resume|continue|unpause) [my|the] (print|printer|3d printer)"
+      - "(resume|continue|unpause) [my|the] print on [the] {printer}"
+  - trigger: mqtt
+    id: news
+    topic: unified_slicer/announce
+
+variables:
+  quiet_from: !input quiet_from
+  quiet_to: !input quiet_to
+
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: ask
+        sequence:
+          - variables:
+              summary: !input summary
+          - set_conversation_response: >-
+              {{ states(summary) if has_value(summary) else "I can't reach the printers right now." }}
+      - conditions:
+          - condition: trigger
+            id:
+              - pause
+              - resume
+        sequence:
+          - action: mqtt.publish
+            data:
+              topic: unified_slicer/command
+              payload: >-
+                {{ {"action": trigger.id, "printer": (trigger.slots | default({})).get("printer", "")} | to_json }}
+          - set_conversation_response: "Asking the printer to {{ trigger.id }}."
+      - conditions:
+          - condition: trigger
+            id: news
+          # Quiet hours may span midnight.
+          - condition: template
+            value_template: >-
+              {% set now_ = now().strftime('%H:%M:%S') %}
+              {{ not ((quiet_from <= now_ < quiet_to) if quiet_from <= quiet_to else (now_ >= quiet_from or now_ < quiet_to)) }}
+        sequence:
+          - action: assist_satellite.announce
+            target:
+              entity_id: !input speaker
+            data:
+              message: "{{ trigger.payload }}"

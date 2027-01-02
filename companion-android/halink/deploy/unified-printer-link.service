@@ -1,0 +1,33 @@
+[Unit]
+Description=Unified Slicer printers for Home Assistant
+After=network-online.target mosquitto.service
+Wants=network-online.target
+
+[Service]
+User=printer-link
+Group=printer-link
+EnvironmentFile=/etc/unified-printer-link.env
+ExecStart=/opt/unified-printer-link/bin/unified-printer-link
+Restart=always
+RestartSec=10
+SuccessExitStatus=143
+# Home Assistant and the voice assistant on the same machine come first.
+Nice=10
+MemoryMax=400M
+# The owner of the drop folder reads the answers left there.
+UMask=0022
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+StateDirectory=unified-printer-link
+StateDirectoryMode=0700
+ReadWritePaths=/var/spool/unified-printer-link
+
+[Install]
+WantedBy=multi-user.target
