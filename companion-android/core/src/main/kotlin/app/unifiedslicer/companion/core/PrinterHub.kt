@@ -12,6 +12,7 @@ import app.unifiedslicer.companion.core.source.PrinterCommand
 import app.unifiedslicer.companion.core.camera.CameraCapable
 import app.unifiedslicer.companion.core.camera.CameraFeed
 import app.unifiedslicer.companion.core.model.Account
+import app.unifiedslicer.companion.core.model.LanPrinter
 import app.unifiedslicer.companion.core.model.PrinterStatus
 import app.unifiedslicer.companion.core.model.Timelapse
 import app.unifiedslicer.companion.core.net.AuthException
@@ -30,6 +31,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -108,6 +110,25 @@ class PrinterHub(private val ctx: SourceContext, private val factory: (Account, 
             }
         }
         HubSnapshot(printers, problems)
+    }
+
+    /** Asks the services now which sign-ins they refuse. One that gives no answer in time isn't among them. */
+    suspend fun endedSignIns(timeoutMs: Long): Set<String> = coroutineScope {
+        val current = lock.withLock { sources.values.map { it.second }.filter { it.account !is LanPrinter } }
+        current.map { src ->
+            async {
+                try {
+                    withTimeoutOrNull(timeoutMs) { src.refresh() }
+                    null
+                } catch (e: AuthException) {
+                    src.account.id
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null // says nothing about the sign-in
+                }
+            }
+        }.awaitAll().filterNotNull().toSet()
     }
 
     /** Sends [job] to a printer and starts it. Throws with a readable message on failure. */

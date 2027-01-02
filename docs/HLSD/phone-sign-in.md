@@ -34,14 +34,19 @@ A Bambu account from the phone signs the plug-in in with a `user_login` message 
 tokens, like the one the sign-in page reports. The plug-in must be installed, and the account must be
 of the region the app is set to.
 
-An account both sides have keeps each side's own sign-in: a copied sign-in shares one refresh token,
-and a service that replaces it on every refresh (Elegoo) then signs out the side that didn't refresh.
-Accounts copied by a sync share theirs, so this can still happen to them; syncing again fixes it,
-because a sign-in that ended is replaced by the other side's. The phone knows its own ended sign-ins
-from its last status check. The computer learns of them when it lists an account's printers, which opening
-the Accounts tab does: `SavedCloudAccount::expired` marks an account whose sign-in the service refused. The
-dialog leaves such an account out of the offer and says so, which makes the phone send its own sign-in to it,
-and `import_account` replaces an expired sign-in, for the active account and the others alike.
+An account both sides have keeps each side's own sign-in, unless that one ended; then the other side's
+replaces it. Elegoo allows one signed-in client per account (its elegoo-link SDK documents this) and
+replaces the refresh token on every renewal. So a new Elegoo sign-in on one side, or a renewal there, can
+end the other side's. Another sync fixes it. Two separate sign-ins would end each other, so the sync
+copies one.
+
+Because a sign-in on the computer may have ended the phone's moments before the scan, the phone asks the
+services which of its sign-ins they still accept after it gets the offer and before it shows the lists
+(`PrinterHub.endedSignIns`). The last status check can be older than that sign-in. A service that gives no
+answer doesn't count as an ended sign-in. The computer learns of them when it lists an account's printers,
+which opening the Accounts tab does: `SavedCloudAccount::expired` marks an account whose sign-in the service
+refused. The dialog leaves such an account out of the offer and says so, which makes the phone send its own
+sign-in to it, and `import_account` replaces an expired sign-in, for the active account and the others alike.
 
 ## Transfer
 

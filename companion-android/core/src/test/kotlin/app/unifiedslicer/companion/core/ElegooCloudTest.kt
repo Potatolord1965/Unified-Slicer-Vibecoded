@@ -64,6 +64,8 @@ class ElegooCloudTest {
         assertFalse(errorOf(renewalAnswers(503, "")) is AuthException)
         assertFalse(errorOf(renewalAnswers(429, "")) is AuthException)
         assertTrue(errorOf(renewalAnswers(400, "")) is AuthException)
+        assertFalse(errorOf(renewalAnswers(200, """{"code":500}""")) is AuthException)
+        assertTrue(errorOf(renewalAnswers(200, """{"code":400}""")) is AuthException)
         assertTrue(errorOf(renewalAnswers(200, """{"code":401}""")) is AuthException)
     }
 

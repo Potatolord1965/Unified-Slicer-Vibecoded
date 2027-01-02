@@ -274,6 +274,12 @@ class PrinterRepository(
         }
     }
 
+    /** The ids of the accounts whose sign-in the service refuses right now. */
+    suspend fun endedSignIns(): Set<String> = withContext(Dispatchers.Default) {
+        hub.setAccounts(store.accounts.value)
+        hub.endedSignIns(10_000)
+    }
+
     fun refreshAsync() { scope.launch { refresh() } }
 
     /** Drops the open connections, unless a send or another request is using one; that then does it when it ends. */
