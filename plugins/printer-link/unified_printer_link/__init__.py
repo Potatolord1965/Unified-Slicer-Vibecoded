@@ -24,9 +24,11 @@ DEFAULTS = {
     "home_assistant": "192.168.1.233",
     "key": str(Path.home() / ".ssh" / "homeserver"),
 }
+# A fixed commit, so an installed plugin keeps getting the voice commands it was made with.
 BLUEPRINT = (
     "https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FPotatolord1965"
-    f"%2FUnified-Slicer-Vibecoded%2Fblob%2Fprinter-link-{__version__}%2Fplugins%2Fprinter-link%2Fdeploy%2Fprinters-blueprint.yaml"
+    "%2FUnified-Slicer-Vibecoded%2Fblob%2Fbf472c932682617ee590007207db6f582319d68a"
+    "%2Fplugins%2Fprinter-link%2Fdeploy%2Fprinters-blueprint.yaml"
 )
 KINDS = {"ELEGOO_CC2", "ELEGOO_SDCP", "MOONRAKER", "OCTOPRINT", "PRUSALINK"}
 PNG = b"\x89PNG\r\n\x1a\n"
